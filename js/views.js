@@ -3,7 +3,8 @@
 import { html, useState } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, TxRow, Seg, MonthNav, Bar, Donut, LineChart, Sparkline, Sheet, ConfirmButton } from './components.js';
+import { Icon, Glyph, Mark, TxRow, txView, Seg, MonthNav, Bar, StackBar, Ring, Donut, Columns, Heatmap, LineChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
+import { Num, reduced } from './motion.js';
 import { newDraft } from './txsheet.js';
 import * as Sync from './sync.js';
 
@@ -13,6 +14,8 @@ const Header = ({ title, sub, back, children }) => html`<header class="viewhead"
   <div class="actions">${children}</div>
 </header>`;
 
+const CardHead = ({ title, href, link, children }) => html`<div class="cardhead"><h2>${title}</h2>${children}${href && html`<a class="more" href=${href}>${link || 'More'}<${Icon} name="right" size=${14} stroke=${2} /></a>`}</div>`;
+
 // Where spending stands against a budget on this day of the month.
 function pace(month, spent, budget) {
   if (month !== S.currentMonth() || !budget) return null;
@@ -21,13 +24,22 @@ function pace(month, spent, budget) {
   return { share, diff, text: Math.abs(diff) < 1 ? 'On pace' : `${F.rupees(Math.abs(diff))} ${diff > 0 ? 'over' : 'under'} pace` };
 }
 
+// A change against an earlier figure, as an arrow and a percentage. For spending, up is bad.
+function Delta({ now, before, goodWhenUp }) {
+  if (!(before > 0)) return null;
+  const d = (now - before) / before;
+  if (Math.abs(d) < 0.005) return html`<span class="delta">same</span>`;
+  const up = d > 0;
+  return html`<span class=${'delta ' + (up === !!goodWhenUp ? 'good' : 'bad')}><${Icon} name=${up ? 'up' : 'fall'} size=${12} stroke=${2.25} />${F.percent(Math.abs(d))}</span>`;
+}
+
 // One line on where the data stands; tapping it syncs, or signs in if the pass ran out.
 export function SyncPill() {
   if (S.mode() !== 'real') return html`<a class="pill" href="#prefs"><i class="dot" style=${{ background: 'var(--warn)' }}></i>Sample data · not saved to a Sheet</a>`;
   const st = Sync.status();
   const n = S.pendingCount();
-  const waiting = n ? `${n} ${n === 1 ? 'change' : 'changes'} to upload` : '';
-  if (st.phase === 'syncing') return html`<span class="pill"><i class="dot" style=${{ background: 'var(--usd)' }}></i>Syncing…</span>`;
+  const waiting = n ? `${F.count(n, 'change')} to upload` : '';
+  if (st.phase === 'syncing') return html`<span class="pill"><i class="dot live" style=${{ background: 'var(--usd)' }}></i>Syncing…</span>`;
   if (st.phase === 'auth' || !Sync.signedIn()) return html`<button type="button" class="pill act" onClick=${() => Sync.signIn('sync')}><i class="dot" style=${{ background: 'var(--warn)' }}></i>Sign in to sync${waiting && ' · ' + waiting}</button>`;
   if (st.phase === 'offline') return html`<button type="button" class="pill" onClick=${() => Sync.sync()}><i class="dot" style=${{ background: 'var(--dim)' }}></i>Offline${waiting && ' · ' + waiting}</button>`;
   if (st.phase === 'error') return html`<a class="pill" href="#prefs"><i class="dot" style=${{ background: 'var(--warn)' }}></i>Sync problem · see Preferences</a>`;
@@ -35,32 +47,88 @@ export function SyncPill() {
   return html`<button type="button" class="pill" onClick=${() => Sync.sync()}><i class="dot" style=${{ background: 'var(--accent)' }}></i>${waiting || (last ? 'Synced ' + F.timeLabel(last) : 'Not synced yet')}</button>`;
 }
 
+// Short facts worked out from this month's ledger.
+function highlights(month) {
+  const out = [];
+  const stats = S.monthStats(month);
+  const big = S.largestExpense(month);
+  if (big) out.push({ k: 'Biggest expense', v: F.rupees(big.value), d: `${txView(big.t).title} · ${F.shortDate(big.t.ts)}` });
+  if (stats.income > 0) out.push({ k: 'Savings rate', v: F.percent(Math.max(0, stats.income - stats.spent) / stats.income), d: `${F.rupees(stats.income - stats.spent)} kept of ${F.rupees(stats.income)}` });
+  const days = S.monthDays(month).filter((d) => !d.future);
+  if (days.length) out.push({ k: 'No-spend days', v: String(days.filter((d) => d.spent === 0).length), d: `of ${days.length} so far this month` });
+  const wk = S.weekdayAverages();
+  const hi = wk.indexOf(Math.max(...wk));
+  if (wk[hi] > 0) out.push({ k: 'Priciest weekday', v: F.WEEKDAYS[hi], d: `${F.rupees(wk[hi])} on average` });
+  const freq = new Map();
+  for (const t of S.transactions()) {
+    if (t.type !== 'expense' || S.monthKey(t.ts) !== month) continue;
+    const key = t.category + '/' + t.subcategory;
+    const e = freq.get(key) || { t, n: 0, total: 0 };
+    e.n++; e.total += S.toInr(t.amount, t.currency, S.dayKey(t.ts));
+    freq.set(key, e);
+  }
+  const top = [...freq.values()].sort((a, b) => b.n - a.n)[0];
+  if (top) {
+    const c = S.category(top.t.category), s = top.t.subcategory && S.subcategory(top.t.category, top.t.subcategory);
+    out.push({ k: 'Most frequent', v: (s || c || { name: 'Other' }).name, d: `${F.count(top.n, 'time')} · ${F.rupees(top.total)}` });
+  }
+  const parts = S.dayparts(month);
+  const busiest = [...parts].sort((a, b) => b.total - a.total)[0];
+  if (busiest && busiest.total > 0) out.push({ k: 'Busiest time', v: busiest.label, d: `${F.rupees(busiest.total)} between ${busiest.hint.replace(' to ', ' and ')}` });
+  return out;
+}
+
 // ---- Home ---------------------------------------------------------------
 
 export function Home({ ui }) {
+  const today = S.today();
+  const [weekDay, setWeekDay] = useState(today);
+  const [heatDay, setHeatDay] = useState(today);
   const nw = S.netWorth();
-  const series = S.netWorthSeries(6);
+  const series = S.netWorthSeries(12);
   const month = S.currentMonth();
+  const monthName = F.monthLabel(month).split(' ')[0];
   const stats = S.monthStats(month);
   const budget = S.budgetFor('*');
   const p = pace(month, stats.spent, budget);
   const prev = series.length > 1 ? series[series.length - 2].total : nw.total;
   const delta = nw.total - prev;
   const held = nw.inr + nw.usdInInr || 1;
-  const recent = S.transactions().slice(0, 6);
+  const dom = new Date().getDate();
+  const daysLeft = S.daysInMonth(month) - dom + 1;
+  const safe = budget ? Math.max(0, (budget - stats.spent) / daysLeft) : 0;
+  const saved = stats.income - stats.spent;
+
+  const two = S.recentDays(14);
+  const week = two.slice(7), before = two.slice(0, 7);
+  const weekTotal = week.reduce((s, d) => s + d.spent, 0), beforeTotal = before.reduce((s, d) => s + d.spent, 0);
+  const todayStats = S.dayStats(today);
+  const picked = S.dayStats(weekDay);
+
+  const lastThrough = S.statsThrough(S.shiftMonth(month, -1), dom);
+  const cats = S.categories('expense').map((c) => ({ ...c, value: stats.byCat[c.id] || 0, before: lastThrough.byCat[c.id] || 0 })).filter((c) => c.value > 0).sort((a, b) => b.value - a.value);
+  const bal = S.balances(), moved = S.accountChanges();
+  const heat = S.monthDays(month);
+  const heatStats = S.dayStats(heatDay);
+  const recent = S.transactions().slice(0, 7);
+  const facts = highlights(month);
+  const empty = S.transactions().length === 0;
+  const openPeople = S.people().map((p) => ({ p, owes: p.kind === 'receivable', amount: Math.abs(bal[p.id] || 0) })).filter((x) => x.amount > 0.004).sort((a, b) => b.amount - a.amount);
+
   return html`<div class="view">
-    <${Header} title="Overview" sub=${F.todayLabel()}>
+    <${Header} title=${F.greeting()} sub=${F.todayLabel()}>
       <a class="iconbtn" href="#categories" aria-label="Categories and tags"><${Icon} name="tree" /></a>
       <a class="iconbtn" href="#prefs" aria-label="Preferences"><${Icon} name="sliders" /></a>
     <//>
     <div class="pillrow"><${SyncPill} /></div>
-    <div class="cols">
-      <section class="card big">
+
+    <div class="dash">
+      <section class="card big span2">
         <div class="split">
           <div class="stack">
             <span class="meta">Net worth</span>
-            <span class="hero">${F.rupees(nw.total)}</span>
-            <span class=${delta >= 0 ? 'pos small' : 'warn small'}>${F.rupees(delta, { sign: 'always' })} since ${F.monthLabel(month).split(' ')[0]} began</span>
+            <${Num} cls="hero" value=${nw.total} fmt=${F.rupees} />
+            <span class=${delta >= 0 ? 'pos small' : 'warn small'}>${F.rupees(delta, { sign: 'always' })} since 1 ${monthName.slice(0, 3)}</span>
           </div>
           <${Sparkline} series=${series} />
         </div>
@@ -72,18 +140,86 @@ export function Home({ ui }) {
         <a class="strip" href="#people"><span>Owed to you <b>${F.rupees(nw.owedToYou)}</b></span><span>You owe <b class="warn">${F.rupees(nw.youOwe)}</b></span><${Icon} name="right" size=${16} stroke=${2} /></a>
       </section>
 
-      <a class="card" href="#budgets">
-        <div class="between"><span class="meta">Spent in ${F.monthLabel(month).split(' ')[0]}</span><span class="meta">${budget ? 'of ' + F.rupees(budget) : 'no budget set'}</span></div>
-        <div class="between baseline"><span class="num xl">${F.rupees(stats.spent)}</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>
-        <${Bar} used=${stats.spent} total=${budget} pace=${p && p.share} warn=${stats.spent > budget && budget > 0} />
-        <div class="between"><span class="meta dim">Income ${F.rupees(stats.income)}</span><span class="meta dim">Saved ${F.rupees(stats.income - stats.spent)}</span></div>
-      </a>
-    </div>
+      <section class="card">
+        <${CardHead} title="Today" href="#activity" link="Activity" />
+        <div class="between end">
+          <div class="stack"><${Num} cls="num xl" value=${todayStats.spent} fmt=${F.rupees} /><span class="meta">${todayStats.count ? F.count(todayStats.count, 'expense') + ' today' : 'Nothing spent yet today'}</span></div>
+          <div class="stack right"><span class="strong">${F.rupees(weekTotal)}</span><span class="meta">last 7 days <${Delta} now=${weekTotal} before=${beforeTotal} /></span></div>
+        </div>
+        <${Columns} items=${week.map((d) => ({ label: F.weekdayLetter(d.day), name: F.dayLong(d.day), value: d.spent }))} on=${week.findIndex((d) => d.day === weekDay)} pick=${(i) => setWeekDay(week[i].day)} height=${64} />
+        <p class="readline"><span class="strong">${weekDay === today ? 'Today' : F.dayLong(weekDay)}</span><span>${F.rupees(picked.spent)} · ${F.count(picked.count, 'expense')}</span></p>
+      </section>
 
-    <div class="between"><h2>Recent</h2><a class="link" href="#activity">See all</a></div>
-    ${recent.length
-      ? html`<section class="card list">${recent.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}</section>`
-      : html`<p class="empty">${S.realAccounts().length ? 'No transactions yet. Add your first with the + button.' : 'Start by adding an account in Wallet, then record your first transaction.'}</p>`}
+      <a class="card" href="#budgets">
+        <${CardHead} title=${monthName}><span class="more">Budgets<${Icon} name="right" size=${14} stroke=${2} /></span><//>
+        <div class="between">
+          <div class="stats3">
+            <div class="stack"><span class="meta">Income</span><span class="strong pos">${F.rupees(stats.income)}</span></div>
+            <div class="stack"><span class="meta">Spent</span><span class="strong">${F.rupees(stats.spent)}</span></div>
+            <div class="stack"><span class="meta">Saved</span><span class=${'strong' + (saved < 0 ? ' warn' : '')}>${F.rupees(saved)}</span></div>
+          </div>
+          <${Ring} share=${stats.income > 0 ? saved / stats.income : 0} label=${stats.income > 0 ? F.percent(Math.max(0, saved) / stats.income) : '–'} size=${64} />
+        </div>
+        <${Bar} used=${stats.spent} total=${budget} pace=${p && p.share} warn=${stats.spent > budget && budget > 0} />
+        <div class="between"><span class="meta">${budget ? `${F.rupees(stats.spent)} of ${F.rupees(budget)}` : 'No budget set'}</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>
+        ${budget > 0 && html`<div class="strip quiet"><span>Safe to spend today</span><b class=${safe > 0 ? 'pos' : 'warn'}>${F.rupees(safe)}</b></div>`}
+      </a>
+
+      ${S.realAccounts().length > 0 && html`<section class="wide">
+        <${CardHead} title="Accounts" href="#wallet" link="Wallet" />
+        <div class="scroller">
+          ${S.realAccounts().map((a) => html`<button type="button" class="mini" onClick=${() => ui.showAccount(a.id)}>
+            <${Glyph} row=${a} fallback="wallet" size=${32} />
+            <span class="meta">${a.name}</span>
+            <span class="strong">${F.money(bal[a.id] || 0, a.currency)}</span>
+            <span class=${'tiny ' + ((moved[a.id] || 0) >= 0 ? 'pos' : 'warn')}>${Math.abs(moved[a.id] || 0) < 0.005 ? 'No change' : F.money(moved[a.id], a.currency, { sign: 'always' })}</span>
+          </button>`)}
+        </div>
+      </section>`}
+
+      ${facts.length > 0 && html`<section class="wide">
+        <${CardHead} title="Highlights" href="#insights" link="Insights" />
+        <div class="scroller">
+          ${facts.map((f) => html`<div class="mini fact"><span class="meta">${f.k}</span><span class="num">${f.v}</span><span class="tiny dim">${f.d}</span></div>`)}
+        </div>
+      </section>`}
+
+      ${cats.length > 0 && html`<section class="card">
+        <${CardHead} title="Where it went" href="#insights" link="Spending" />
+        <${StackBar} parts=${cats.map((c) => ({ name: c.name, value: c.value, color: c.color }))} />
+        <div class="rows">
+          ${cats.slice(0, 5).map((c) => html`<div class="row static slim">
+            <${Glyph} row=${c} size=${32} /><span class="grow"><span class="title">${c.name}</span><span class="meta">${F.percent(c.value / stats.spent)} of spending</span></span>
+            <span class="amt"><span class="title">${F.rupees(c.value)}</span><${Delta} now=${c.value} before=${c.before} /></span>
+          </div>`)}
+        </div>
+        <p class="tiny dim">Arrows compare with the same days of last month.</p>
+      </section>`}
+
+      ${!empty && html`<section class="card">
+        <${CardHead} title=${monthName + ' day by day'} />
+        <${Heatmap} days=${heat} selected=${heatDay} onSelect=${setHeatDay} />
+        <p class="readline"><span class="strong">${heatDay === today ? 'Today' : F.dayLong(heatDay)}</span><span>${F.rupees(heatStats.spent)} · ${F.count(heatStats.count, 'expense')}</span></p>
+      </section>`}
+
+      ${openPeople.length > 0 && html`<section class="card">
+        <${CardHead} title="Lent and borrowed" href="#people" link="All" />
+        <div class="rows">
+          ${openPeople.slice(0, 4).map((x) => html`<div class="row static slim">
+            <span class=${'avatar sm' + (x.owes ? '' : ' owe')} aria-hidden="true">${x.p.name.slice(0, 1).toUpperCase()}</span>
+            <span class="grow"><span class="title">${x.p.name}</span><span class="meta">${x.owes ? 'owes you' : 'you owe'}</span></span>
+            <span class=${'title' + (x.owes ? '' : ' warn')}>${F.money(x.amount, x.p.currency)}</span>
+          </div>`)}
+        </div>
+      </section>`}
+
+      <section class="span2">
+        <${CardHead} title="Recent" href="#activity" link="See all" />
+        ${recent.length
+          ? html`<div class="card list">${recent.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}</div>`
+          : html`<p class="empty">${S.realAccounts().length ? 'No transactions yet. Add your first with the + button.' : 'Start by adding an account in Wallet, then record your first transaction.'}</p>`}
+      </section>
+    </div>
   </div>`;
 }
 
@@ -116,29 +252,45 @@ export function Activity({ ui, filters, setFilters }) {
   }
   const acc = filters.account && S.account(filters.account);
   const chips = [['all', 'All'], ['expense', 'Expenses'], ['income', 'Income'], ['transfer', 'Transfers'], ['people', 'Lent and borrowed']];
+  const strip = S.monthDays(month);
+  const elapsed = strip.filter((d) => !d.future).length || 1;
+  const big = S.largestExpense(month);
+  const jump = (i) => { const el = document.getElementById('day-' + strip[i].day); if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
   return html`<div class="view">
     <${Header} title="Activity">
       <button type="button" class="iconbtn" aria-label="Search" aria-pressed=${searching} onClick=${() => { setSearching(!searching); if (searching) setFilters({ q: '' }); }}><${Icon} name="search" /></button>
     <//>
     ${searching && html`<div><label class="sr" for="tx-search">Search transactions</label>
       <input id="tx-search" class="search" type="search" placeholder="Search notes, categories, accounts, tags" value=${filters.q} onInput=${(e) => setFilters({ q: e.target.value })} /></div>`}
-    <section class="card tight">
-      <${MonthNav} month=${month} onChange=${(m) => setFilters({ month: m })} />
-      <div class="three">
-        <div class="stack"><span class="meta">In</span><span class="strong pos">${F.rupees(stats.income, { sign: 'always' })}</span></div>
-        <div class="stack"><span class="meta">Out</span><span class="strong">${F.rupees(-stats.spent)}</span></div>
-        <div class="stack"><span class="meta">Saved</span><span class="strong">${F.rupees(stats.income - stats.spent)}</span></div>
-      </div>
-    </section>
+    <div class="dash">
+      <section class="card tight">
+        <${MonthNav} month=${month} onChange=${(m) => setFilters({ month: m })} />
+        <div class="three">
+          <div class="stack"><span class="meta">In</span><span class="strong pos">${F.rupees(stats.income, { sign: 'always' })}</span></div>
+          <div class="stack"><span class="meta">Out</span><span class="strong">${F.rupees(-stats.spent)}</span></div>
+          <div class="stack"><span class="meta">Saved</span><span class="strong">${F.rupees(stats.income - stats.spent)}</span></div>
+        </div>
+        <div class="three">
+          <div class="stack"><span class="meta">Expenses</span><span class="strong">${stats.count}</span></div>
+          <div class="stack"><span class="meta">A day</span><span class="strong">${F.rupees(stats.spent / elapsed)}</span></div>
+          <div class="stack"><span class="meta">Largest</span><span class="strong">${big ? F.rupees(big.value) : '–'}</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <${CardHead} title="Spending by day"><span class="meta">Tap a bar to jump to that day</span><//>
+        <${Columns} items=${strip.map((d, i) => ({ label: [0, 7, 14, 21, 28].includes(i) ? String(i + 1) : '', name: F.dayLong(d.day), value: d.spent, dim: d.future }))}
+          on=${strip.findIndex((d) => d.day === S.today())} pick=${jump} height=${56} />
+      </section>
+    </div>
     <div class="chips">
       ${chips.map(([id, label]) => html`<button type="button" class=${'chip' + (filters.type === id ? ' on' : '')} aria-pressed=${filters.type === id} onClick=${() => setFilters({ type: id })}>${label}</button>`)}
     </div>
     ${acc && html`<div class="chips"><button type="button" class="chip on" onClick=${() => setFilters({ account: '' })}>${acc.name} only · clear</button></div>`}
     ${days.length === 0 && html`<p class="empty">Nothing here for ${F.monthLabel(month)} with these filters.</p>`}
     <div class="daylist">
-      ${days.map((g) => html`<section>
+      ${days.map((g) => html`<section id=${'day-' + g.day}>
         <div class="dayhead"><span>${F.dayLabel(g.day)}</span><span>${g.spent ? F.rupees(-g.spent) : ''}</span></div>
-        ${g.rows.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}
+        ${g.rows.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} time />`)}
       </section>`)}
     </div>
   </div>`;
@@ -146,9 +298,29 @@ export function Activity({ ui, filters, setFilters }) {
 
 // ---- Wallet -------------------------------------------------------------
 
+const ICONS = ['🏦', '💵', '💳', '📲', '👛', '💼', '📈', '🔒', '🛟', '🪙', '💰', '🇺🇸', '🇮🇳', '🏠', '🍽️', '🍜', '🛒', '☕', '🍛', '🍕', '🚌', '🚕', '🚇', '🛺', '⛽', '🛍️', '👕', '🎧', '🛋️', '🧾', '📱', '🌐', '💡', '🔁', '💻', '🎵', '☁️', '🎬', '🍿', '🎮', '🎟️', '❤️', '💊', '🏋️', '🩺', '🎓', '📚', '📝', '🧳', '🚆', '🏨', '✈️', '🧼', '💈', '🧴', '🎁', '🎉', '📦', '🐾', '🧑‍💻'];
+
+// Choose the picture for an account or a category: any emoji, typed or tapped.
+function IconSheet({ row, onClose }) {
+  const [v, setV] = useState(row.icon || '');
+  const use = (icon) => { S.setIcon(row, icon); onClose(); };
+  return html`<${Sheet} title=${'Icon · ' + row.name} onClose=${onClose}>
+    <form class="inline" onSubmit=${(e) => { e.preventDefault(); use(v.trim()); }}>
+      <label class="sr" for="icon-any">Type or paste any emoji</label>
+      <input id="icon-any" class="iconinput" type="text" maxlength="8" placeholder="Type or paste any emoji" value=${v} onInput=${(e) => setV(e.target.value)} />
+      <button type="submit" class="btn primary">Use</button>
+    </form>
+    <div class="icongrid">
+      ${ICONS.map((e) => html`<button type="button" class=${'iconcell' + (e === row.icon ? ' on' : '')} aria-label=${'Use ' + e} onClick=${() => use(e)}>${e}</button>`)}
+    </div>
+    ${row.icon && html`<button type="button" class="btn wide" onClick=${() => use('')}>Remove the icon</button>`}
+  <//>`;
+}
+
 export function Wallet({ ui }) {
   const [adding, setAdding] = useState(false);
-  const bal = S.balances();
+  const [iconFor, setIconFor] = useState(null);
+  const bal = S.balances(), moved = S.accountChanges();
   const nw = S.netWorth();
   const real = S.realAccounts();
   const groups = [
@@ -158,15 +330,25 @@ export function Wallet({ ui }) {
   ].filter(([, list]) => list.length);
   const owedBy = S.people().filter((p) => p.kind === 'receivable' && Math.abs(bal[p.id]) > 0.004).length;
   const owedTo = S.people().filter((p) => p.kind === 'payable' && Math.abs(bal[p.id]) > 0.004).length;
-  const plural = (n) => `${n} ${n === 1 ? 'person' : 'people'}`;
+  const inv = real.filter((a) => a.kind === 'investment').reduce((s, a) => s + S.toInr(bal[a.id], a.currency), 0);
+  const mix = [
+    { name: 'Cash and bank', value: nw.inr - inv, color: 'var(--accent)' },
+    { name: 'Dollars', value: nw.usdInInr, color: 'var(--usd)' },
+    { name: 'Investments', value: inv, color: '#B79CFF' },
+    { name: 'Owed to you', value: nw.owedToYou, color: '#4FD1C5' },
+  ].filter((m) => m.value > 0);
   return html`<div class="view">
     <${Header} title="Wallet">
       <button type="button" class="iconbtn" aria-label="Add account" onClick=${() => setAdding(true)}><${Icon} name="plus" /></button>
     <//>
-    <section class="card three">
-      <div class="stack"><span class="meta">Assets</span><span class="strong">${F.rupees(nw.assets)}</span></div>
-      <div class="stack"><span class="meta">Owed</span><span class="strong warn">${F.rupees(nw.youOwe)}</span></div>
-      <div class="stack"><span class="meta">Net worth</span><span class="strong pos">${F.rupees(nw.total)}</span></div>
+    <section class="card">
+      <div class="three flat">
+        <div class="stack"><span class="meta">Assets</span><${Num} cls="strong lg" value=${nw.assets} fmt=${F.rupees} /></div>
+        <div class="stack"><span class="meta">Owed</span><span class="strong lg warn">${F.rupees(nw.youOwe)}</span></div>
+        <div class="stack"><span class="meta">Net worth</span><${Num} cls="strong lg pos" value=${nw.total} fmt=${F.rupees} /></div>
+      </div>
+      ${mix.length > 0 && html`<${StackBar} parts=${mix} />
+        <div class="legend">${mix.map((m) => html`<span><i class="dot" style=${{ background: m.color }}></i>${m.name} ${F.percent(m.value / nw.assets)}</span>`)}</div>`}
     </section>
     ${groups.length === 0 && html`<p class="empty">No accounts yet. Add your bank account, cash or wallet with the + button, with its balance today.</p>`}
     <div class="cols">
@@ -176,24 +358,28 @@ export function Wallet({ ui }) {
         return html`<div class="stack gap">
           <div class="between grouphead"><h2 class="grouplabel">${label}</h2><span class="strong">${F.money(sum, usd ? 'USD' : 'INR')}${usd && html` <span class="meta dim">≈ ${F.rupees(S.toInr(sum, 'USD'))}</span>`}</span></div>
           <section class="card list">
-            ${list.map((a) => html`<button type="button" class="row" onClick=${() => ui.showAccount(a.id)}>
-              <span class="grow title">${a.name}</span>
-              <span class="amt"><span class="title">${F.money(bal[a.id], a.currency)}</span>${a.currency === 'USD' && html`<span class="meta dim">≈ ${F.rupees(S.toInr(bal[a.id], 'USD'))}</span>`}</span>
-            </button>`)}
+            ${list.map((a) => html`<div class="row static">
+              <button type="button" class="iconpick" aria-label=${'Change the icon for ' + a.name} onClick=${() => setIconFor(a)}><${Glyph} row=${a} fallback="wallet" /></button>
+              <button type="button" class="rowmain" onClick=${() => ui.showAccount(a.id)}>
+                <span class="grow"><span class="title">${a.name}</span><span class=${'meta ' + (Math.abs(moved[a.id]) < 0.005 ? '' : moved[a.id] > 0 ? 'pos' : 'warn')}>${Math.abs(moved[a.id]) < 0.005 ? 'No change this month' : F.money(moved[a.id], a.currency, { sign: 'always' }) + ' this month'}</span></span>
+                <span class="amt"><span class="title">${F.money(bal[a.id], a.currency)}</span>${a.currency === 'USD' && html`<span class="meta dim">≈ ${F.rupees(S.toInr(bal[a.id], 'USD'))}</span>`}</span>
+              </button>
+            </div>`)}
           </section>
         </div>`;
       })}
     </div>
     <div class="two tiles">
-      <a class="card" href="#people"><span class="meta">Owed to you · ${plural(owedBy)}</span><span class="strong lg">${F.rupees(nw.owedToYou)}</span></a>
-      <a class="card" href="#people"><span class="meta">You owe · ${plural(owedTo)}</span><span class="strong lg warn">${F.rupees(nw.youOwe)}</span></a>
+      <a class="card" href="#people"><span class="meta">Owed to you · ${F.count(owedBy, 'person').replace('persons', 'people')}</span><span class="strong lg">${F.rupees(nw.owedToYou)}</span></a>
+      <a class="card" href="#people"><span class="meta">You owe · ${F.count(owedTo, 'person').replace('persons', 'people')}</span><span class="strong lg warn">${F.rupees(nw.youOwe)}</span></a>
     </div>
     ${adding && html`<${AccountSheet} onClose=${() => setAdding(false)} />`}
+    ${iconFor && html`<${IconSheet} row=${iconFor} onClose=${() => setIconFor(null)} />`}
   </div>`;
 }
 
 function AccountSheet({ onClose }) {
-  const [f, setF] = useState({ name: '', kind: 'bank', currency: 'INR', opening: '' });
+  const [f, setF] = useState({ name: '', kind: 'bank', currency: 'INR', opening: '', icon: '🏦' });
   const [error, setError] = useState('');
   const [rate, setRate] = useState('');
   const needsRate = f.currency === 'USD' && !S.hasRate();
@@ -207,6 +393,8 @@ function AccountSheet({ onClose }) {
     <form class="form" onSubmit=${save}>
       <label for="acc-name">Name</label>
       <input id="acc-name" type="text" value=${f.name} onInput=${(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Salary account" />
+      <span class="formlabel">Icon</span>
+      <div class="chips wrap">${['🏦', '💵', '💳', '📲', '👛', '💼', '📈', '🔒'].map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => setF({ ...f, icon: e })}>${e}</button>`)}</div>
       <label for="acc-kind">Type</label>
       <select id="acc-kind" value=${f.kind} onChange=${(e) => setF({ ...f, kind: e.target.value })}>
         <option value="bank">Bank</option><option value="cash">Cash</option><option value="wallet">Wallet</option><option value="investment">Investment</option>
@@ -240,26 +428,31 @@ export function People({ ui }) {
     const returned = back.reduce((s, t) => s + (owes ? t.amount : Number(t.to_amount === '' ? t.amount : t.to_amount)), 0);
     const first = mine[mine.length - 1];
     const settled = outstanding < 0.005;
-    return html`<section class="card">
+    return html`<section class=${'card' + (settled ? ' settled' : '')}>
       <div class="row static">
         <span class=${'avatar' + (owes ? '' : ' owe')} aria-hidden="true">${p.name.slice(0, 1).toUpperCase()}</span>
         <span class="grow"><span class="title">${p.name}</span><span class="meta">${first ? `${owes ? 'Lent' : 'Borrowed'} ${F.rupees(given)} · since ${F.shortDate(first.ts)}` : 'Nothing recorded yet'}</span></span>
-        <span class="amt"><span class=${'strong lg' + (owes ? '' : ' warn')}>${F.money(outstanding, p.currency)}</span><span class="meta">${settled ? 'settled' : 'left'}</span></span>
+        <span class="amt"><span class=${'strong lg' + (owes || settled ? '' : ' warn')}>${F.money(outstanding, p.currency)}</span><span class="meta">${settled ? 'settled' : 'left'}</span></span>
       </div>
-      ${returned > 0 && html`<div class="stack"><${Bar} used=${returned} total=${given} /><span class="meta">${F.rupees(returned)} repaid in ${back.length} ${back.length === 1 ? 'payment' : 'payments'}</span></div>`}
+      ${returned > 0 && html`<div class="stack"><${Bar} used=${returned} total=${given} /><span class="meta">${F.rupees(returned)} repaid in ${F.count(back.length, 'payment')}</span></div>`}
+      ${mine.length > 0 && html`<div class="timeline">
+        ${mine.slice(0, 3).map((t) => html`<button type="button" class="tl" onClick=${() => ui.editTx(t)}><span class="meta">${F.shortDate(t.ts)}</span><span class="grow tlt">${S.describe(t).label}${t.note ? ' · ' + t.note : ''}</span><span>${F.money(t.amount, t.currency)}</span></button>`)}
+      </div>`}
       ${!settled && html`<button type="button" class=${'btn wide' + (owes ? '' : ' primary')}
         onClick=${() => ui.openTx(newDraft({ mode: 'people', dir: owes ? 'repaid' : 'repay', person: p.id, expr: String(outstanding) }))}>${owes ? 'Record repayment' : 'Repay'}</button>`}
     </section>`;
   };
-  const owed = S.people().filter((p) => p.kind === 'receivable');
-  const owing = S.people().filter((p) => p.kind === 'payable');
+  const open = (p) => Math.abs(bal[p.id]) > 0.004;
+  const sort = (list) => [...list].sort((a, b) => Number(open(b)) - Number(open(a)));
+  const owed = sort(S.people().filter((p) => p.kind === 'receivable'));
+  const owing = sort(S.people().filter((p) => p.kind === 'payable'));
   return html`<div class="view">
     <${Header} title="Lent and borrowed" back="#wallet">
       <button type="button" class="iconbtn" aria-label="Record lending or borrowing" onClick=${() => ui.openTx(newDraft({ mode: 'people' }))}><${Icon} name="plus" /></button>
     <//>
     <div class="two tiles">
-      <div class="card"><span class="meta">Owed to you</span><span class="num xl">${F.rupees(nw.owedToYou)}</span></div>
-      <div class="card"><span class="meta">You owe</span><span class="num xl warn">${F.rupees(nw.youOwe)}</span></div>
+      <div class="card"><span class="meta">Owed to you · ${owed.filter(open).length} open</span><${Num} cls="num xl" value=${nw.owedToYou} fmt=${F.rupees} /></div>
+      <div class="card"><span class="meta">You owe · ${owing.filter(open).length} open</span><${Num} cls="num xl warn" value=${nw.youOwe} fmt=${F.rupees} /></div>
     </div>
     <div class="cols">
       <div class="stack gap"><h2 class="grouplabel">Owed to you</h2>${owed.length ? owed.map(card) : html`<p class="empty">Nobody owes you anything.</p>`}</div>
@@ -277,30 +470,34 @@ export function Insights({ tab }) {
     <${Header} title="Insights" />
     <${Seg} options=${tabs} value=${tab} />
     ${tab !== 'networth' && html`<section class="card tight"><${MonthNav} month=${month} onChange=${setMonth} /></section>`}
-    ${tab === 'insights' && html`<${Spending} month=${month} />`}
+    ${tab === 'insights' && html`<${Spending} month=${month} setMonth=${setMonth} />`}
     ${tab === 'budgets' && html`<${Budgets} month=${month} />`}
     ${tab === 'networth' && html`<${NetWorthTab} />`}
   </div>`;
 }
 
-function Spending({ month }) {
+function Spending({ month, setMonth }) {
   const [open, setOpen] = useState('');
+  const [day, setDay] = useState(S.today());
   const stats = S.monthStats(month);
   const cats = S.categories('expense').map((c) => ({ ...c, value: stats.byCat[c.id] || 0 })).filter((c) => c.value > 0).sort((a, b) => b.value - a.value);
   const months = [];
   for (let i = 5; i >= 0; i--) { const m = S.shiftMonth(month, -i); months.push({ m, v: S.monthStats(m).spent }); }
-  const max = Math.max(...months.map((x) => x.v), 1);
   const past = months.slice(0, 5).filter((x) => x.v > 0);
   const avg = past.length ? past.reduce((s, x) => s + x.v, 0) / past.length : 0;
-  return html`<div class="cols">
+  const heat = S.monthDays(month);
+  const sel = heat.find((d) => d.day === day) || heat.find((d) => d.day === S.today()) || heat[0];
+  const selStats = S.dayStats(sel.day);
+  const wk = S.weekdayAverages();
+  const parts = S.dayparts(month);
+  const notes = S.topNotes(month, 6);
+  const noteMax = notes.length ? notes[0].total : 1;
+  return html`<div class="dash">
     <section class="card chartcard">
-      <${Donut} parts=${cats.map((c) => ({ name: c.name, value: c.value, color: c.color }))} total=${stats.spent} label="Spent" />
+      <${Donut} parts=${cats.map((c) => ({ id: c.id, name: c.name, value: c.value, color: c.color }))} total=${stats.spent} label="Spent" active=${open} />
       <div class="grow stack">
         <div class="between"><span class="meta">Six months</span><span class="meta">${avg ? 'avg ' + F.compactRupees(avg) : ''}</span></div>
-        <div class="bars" role="img" aria-label=${'Monthly spending: ' + months.map((x) => `${F.monthShort(x.m)} ${F.compactRupees(x.v)}`).join(', ')}>
-          ${months.map((x) => html`<span class=${x.m === month ? 'now' : ''} style=${{ height: Math.max(2, (x.v / max) * 76) + 'px' }}></span>`)}
-        </div>
-        <div class="barlabels">${months.map((x) => html`<span class=${x.m === month ? 'now' : ''}>${F.monthShort(x.m).slice(0, 1)}</span>`)}</div>
+        <${Columns} items=${months.map((x) => ({ label: F.monthShort(x.m).slice(0, 1), name: F.monthLabel(x.m), value: x.v }))} on=${5} pick=${(i) => setMonth(months[i].m)} height=${72} />
       </div>
     </section>
     <section class="card list">
@@ -310,13 +507,40 @@ function Spending({ month }) {
         const direct = stats.bySub[c.id + '/'] || 0;
         const isOpen = open === c.id;
         return html`<button type="button" class="row" aria-expanded=${isOpen} onClick=${() => setOpen(isOpen ? '' : c.id)}>
-            <span class="dot" style=${{ background: c.color }}></span><span class="grow title">${c.name}</span>
+            <${Glyph} row=${c} size=${32} /><span class="grow"><span class="title">${c.name}</span><span class="catbar"><i style=${{ width: (c.value / cats[0].value) * 100 + '%', background: c.color }}></i></span></span>
             <span class="meta share">${Math.round((c.value / stats.spent) * 100)}%</span><span class="title fixed">${F.rupees(c.value)}</span>
             <span class="chev"><${Icon} name=${isOpen ? 'down' : 'right'} size=${16} stroke=${2} /></span>
           </button>
-          ${isOpen && subs.map((s) => html`<div class="subrow"><span class="grow">${s.name}</span><span>${F.rupees(s.value)}</span></div>`)}
-          ${isOpen && direct > 0 && html`<div class="subrow"><span class="grow">No sub-category</span><span>${F.rupees(direct)}</span></div>`}`;
+          ${isOpen && html`<div class="subs">
+            ${subs.map((s) => html`<div class="subrow"><span class="subicon" aria-hidden="true">${s.icon || '·'}</span><span class="grow">${s.name}</span><span>${F.rupees(s.value)}</span></div>`)}
+            ${direct > 0 && html`<div class="subrow"><span class="subicon" aria-hidden="true">·</span><span class="grow">No sub-category</span><span>${F.rupees(direct)}</span></div>`}
+          </div>`}`;
       })}
+    </section>
+    <section class="card">
+      <${CardHead} title="Day by day" />
+      <${Heatmap} days=${heat} selected=${sel.day} onSelect=${setDay} />
+      <p class="readline"><span class="strong">${F.dayLong(sel.day)}</span><span>${F.rupees(selStats.spent)} · ${F.count(selStats.count, 'expense')}</span></p>
+    </section>
+    <section class="card">
+      <${CardHead} title="By weekday"><span class="meta">average, last 12 weeks</span><//>
+      <${Columns} items=${wk.map((v, i) => ({ label: F.WEEKDAYS[i].slice(0, 1), name: F.WEEKDAYS[i], value: v }))} on=${wk.indexOf(Math.max(...wk))} label="Average spending by weekday" />
+      <p class="readline"><span class="strong">${F.WEEKDAYS[wk.indexOf(Math.max(...wk))]}s cost most</span><span>${F.rupees(Math.max(...wk))} on average</span></p>
+    </section>
+    <section class="card">
+      <${CardHead} title="By time of day" />
+      <div class="rows">
+        ${parts.map((p) => html`<div class="meter"><span class="between"><span><span class="title">${p.label}</span> <span class="meta">${p.hint}</span></span><span class="title">${F.rupees(p.total)}</span></span>
+          <${Bar} used=${p.total} total=${Math.max(...parts.map((x) => x.total), 1)} color="var(--usd)" /><span class="meta">${F.count(p.count, 'expense')}</span></div>`)}
+      </div>
+    </section>
+    <section class="card">
+      <${CardHead} title="What it went on"><span class="meta">by note</span><//>
+      <div class="rows">
+        ${notes.length === 0 && html`<p class="meta">Nothing yet this month.</p>`}
+        ${notes.map((x) => html`<div class="meter"><span class="between"><span class="title">${x.label}</span><span class="title">${F.rupees(x.total)}</span></span>
+          <${Bar} used=${x.total} total=${noteMax} color=${x.color || 'var(--text)'} /><span class="meta">${F.count(x.count, 'time')}</span></div>`)}
+      </div>
     </section>
   </div>`;
 }
@@ -327,36 +551,45 @@ function Budgets({ month }) {
   const overall = S.budgetFor('*');
   const p = pace(month, stats.spent, overall);
   const isNow = month === S.currentMonth();
-  const daysLeft = isNow ? S.daysInMonth(month) - new Date().getDate() + 1 : 0;
+  const dom = new Date().getDate();
+  const total = S.daysInMonth(month);
+  const daysLeft = isNow ? total - dom + 1 : 0;
   const left = overall - stats.spent;
+  const projected = isNow ? (stats.spent / dom) * total : stats.spent;
   const cats = S.categories('expense').map((c) => ({ c, budget: S.budgetFor(c.id), spent: stats.byCat[c.id] || 0 }));
   const withBudget = cats.filter((x) => x.budget > 0);
   const without = cats.filter((x) => !x.budget);
   const restBudget = Math.max(0, overall - withBudget.reduce((s, x) => s + x.budget, 0));
   const restSpent = without.reduce((s, x) => s + x.spent, 0);
-  const row = (label, spent, budget, onEdit) => {
+  const row = (label, icon, spent, budget, onEdit) => {
     const near = budget > 0 && spent / budget >= 0.85;
     return html`<button type="button" class="budgetrow" onClick=${onEdit}>
-      <span class="between baseline"><span class="title">${label}${near && html` <span class="warn small">${spent > budget ? F.rupees(spent - budget) + ' over' : F.rupees(budget - spent) + ' left'}</span>`}</span>
+      <span class="between baseline"><span class="title">${icon && html`<span class="inlineicon" aria-hidden="true">${icon}</span>`}${label}${near && html` <span class="warn small">${spent > budget ? F.rupees(spent - budget) + ' over' : F.rupees(budget - spent) + ' left'}</span>`}</span>
         <span><span class="title">${F.rupees(spent)}</span> <span class="meta">of ${F.rupees(budget)}</span></span></span>
-      <${Bar} used=${spent} total=${budget} pace=${isNow ? new Date().getDate() / S.daysInMonth(month) : null} warn=${near} />
+      <${Bar} used=${spent} total=${budget} pace=${isNow ? dom / total : null} warn=${near} />
     </button>`;
   };
-  return html`<div class="cols">
+  return html`<div class="dash">
     <section class="card">
       <div class="between end">
-        <div class="stack"><span class="meta">${left >= 0 ? 'Left to spend' : 'Over budget by'}</span><span class="num xxl">${F.rupees(Math.abs(left))}</span></div>
-        ${isNow && left > 0 && html`<div class="stack right"><span class="strong pos">${F.rupees(left / daysLeft)} a day</span><span class="meta">for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}</span></div>`}
+        <div class="stack"><span class="meta">${left >= 0 ? 'Left to spend' : 'Over budget by'}</span><${Num} cls="num xxl" value=${Math.abs(left)} fmt=${F.rupees} /></div>
+        ${isNow && left > 0 && html`<div class="stack right"><span class="strong pos">${F.rupees(left / daysLeft)} a day</span><span class="meta">for ${F.count(daysLeft, 'day')}</span></div>`}
       </div>
       <${Bar} used=${stats.spent} total=${overall} pace=${p && p.share} warn=${left < 0} />
       <div class="between"><span class="meta">${F.rupees(stats.spent)} of ${F.rupees(overall)}</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>
       <button type="button" class="btn wide" onClick=${() => setEditing({ id: '*', name: 'Whole month', amount: overall })}>Change monthly budget</button>
     </section>
-    <section class="card list">
-      ${withBudget.map((x) => row(x.c.name, x.spent, x.budget, () => setEditing({ id: x.c.id, name: x.c.name, amount: x.budget })))}
-      ${row('Everything else', restSpent, restBudget, null)}
-      ${without.filter((x) => x.c.id !== 'other').length > 0 && html`<div class="chips wrap pad">
-        ${without.map((x) => html`<button type="button" class="chip" onClick=${() => setEditing({ id: x.c.id, name: x.c.name, amount: 0 })}>Set budget for ${x.c.name}</button>`)}
+    <section class="card">
+      <${CardHead} title="Spending against an even pace" />
+      <${PaceChart} days=${S.monthDays(month)} budget=${overall} />
+      <div class="legend"><span><i class="dash solid"></i>Spent so far</span><span><i class="dash dotted"></i>Even pace to budget</span></div>
+      ${isNow && overall > 0 && html`<div class="strip quiet"><span>At this rate, by month end</span><b class=${projected > overall ? 'warn' : 'pos'}>${F.rupees(projected)}</b></div>`}
+    </section>
+    <section class="card list span2">
+      ${withBudget.map((x) => row(x.c.name, x.c.icon, x.spent, x.budget, () => setEditing({ id: x.c.id, name: x.c.name, amount: x.budget })))}
+      ${row('Everything else', '', restSpent, restBudget, null)}
+      ${without.length > 0 && html`<div class="chips wrap pad">
+        ${without.map((x) => html`<button type="button" class="chip" onClick=${() => setEditing({ id: x.c.id, name: x.c.name, amount: 0 })}>${x.c.icon ? x.c.icon + ' ' : ''}Set budget for ${x.c.name}</button>`)}
       </div>`}
     </section>
     ${editing && html`<${BudgetSheet} item=${editing} onClose=${() => setEditing(null)} />`}
@@ -384,17 +617,30 @@ function NetWorthTab() {
     ['Cash and bank, INR', nw.inr - inv, ''], ['Held in USD', nw.usdInInr, F.money(nw.usd, 'USD')], ['Investments', inv, ''],
     ['Owed to you', nw.owedToYou, ''], ['You owe', -nw.youOwe, ''],
   ];
-  return html`<div class="cols">
-    <section class="card">
+  const at = (k) => (series.length > k ? series[series.length - 1 - k].total : null);
+  const changes = [['1 month', at(1)], ['3 months', at(3)], ['6 months', at(6)], [`${series.length - 1} months`, series.length > 1 ? series[0].total : null]].filter(([, v], i, all) => v != null && all.findIndex((x) => x[0] === all[i][0]) === i);
+  const steps = series.slice(1).map((s, i) => ({ label: F.monthShort(s.month).slice(0, 1), name: F.monthLabel(s.month), value: Math.abs(s.total - series[i].total), dim: s.total < series[i].total }));
+  return html`<div class="dash">
+    <section class="card span2">
       <div class="between end">
-        <div class="stack"><span class="meta">Net worth today</span><span class="num xxl">${F.rupees(nw.total)}</span></div>
-        <div class="legend"><span><i class="dot" style=${{ background: 'var(--accent)' }}></i>Total</span><span><i class="dot" style=${{ background: 'var(--usd)' }}></i>Held in USD</span></div>
+        <div class="stack"><span class="meta">Net worth today</span><${Num} cls="num xxl" value=${nw.total} fmt=${F.rupees} /></div>
       </div>
       <${LineChart} series=${series} />
-      <p class="meta dim">Each month is valued at that month's exchange rate. Today uses ₹${S.rateNow()} per dollar.</p>
+      <p class="meta dim">Each month is valued at that month's exchange rate. Today uses ₹${S.rateNow()} per dollar. Tap a month to read it.</p>
     </section>
-    <section class="card list">
-      ${lines.map(([label, v, extra]) => html`<div class="row static"><span class="grow title">${label}</span>
+    <section class="card">
+      <${CardHead} title="Change" />
+      <div class="rows">
+        ${changes.map(([label, then]) => html`<div class="row static slim"><span class="grow"><span class="title">Over ${label}</span><span class="meta">from ${F.rupees(then)}</span></span>
+          <span class="amt"><span class=${'title ' + (nw.total >= then ? 'pos' : 'warn')}>${F.rupees(nw.total - then, { sign: 'always' })}</span><${Delta} now=${nw.total} before=${then} goodWhenUp /></span></div>`)}
+      </div>
+    </section>
+    ${steps.length > 0 && html`<section class="card">
+      <${CardHead} title="Added each month"><span class="meta">faded = fell</span><//>
+      <${Columns} items=${steps} on=${steps.length - 1} label="Change in net worth each month" />
+    </section>`}
+    <section class="card list span2">
+      ${lines.map(([label, v, extra]) => html`<div class="row static"><span class="grow"><span class="title">${label}</span><span class="catbar"><i style=${{ width: Math.min(100, (Math.abs(v) / (nw.assets || 1)) * 100) + '%', background: v < 0 ? 'var(--warn)' : 'var(--accent)' }}></i></span></span>
         <span class="amt"><span class=${'title' + (v < 0 ? ' warn' : '')}>${F.rupees(v)}</span>${extra && html`<span class="meta dim">${extra}</span>`}</span></div>`)}
     </section>
   </div>`;
@@ -408,28 +654,39 @@ export function Categories() {
   const [draft, setDraft] = useState('');
   const [subDraft, setSubDraft] = useState('');
   const [renaming, setRenaming] = useState(null);
+  const [iconFor, setIconFor] = useState(null);
   const tags = S.allTags();
+  const month = S.currentMonth();
+  const stats = S.monthStats(month);
+  const incomeBy = {};
+  for (const t of S.transactions()) if (t.type === 'income' && S.monthKey(t.ts) === month) incomeBy[t.category] = (incomeBy[t.category] || 0) + S.toInr(t.amount, t.currency, S.dayKey(t.ts));
+  const amountOf = (c) => (tab === 'income' ? incomeBy[c.id] : stats.byCat[c.id]) || 0;
   const add = (e) => { e.preventDefault(); if (!draft.trim()) return; const c = S.addCategory({ name: draft, parent: '', type: tab }); setDraft(''); setOpen(c.id); };
   const addSub = (parent) => (e) => { e.preventDefault(); if (!subDraft.trim()) return; S.addCategory({ name: subDraft, parent, type: tab }); setSubDraft(''); };
   const nameOrInput = (c) => renaming === c
     ? html`<form class="inline grow" onSubmit=${(e) => { e.preventDefault(); const v = e.target.elements.name.value; if (v.trim()) S.renameCategory(c, v); setRenaming(null); }}>
         <label class="sr" for="rename-cat">Rename ${c.name}</label><input id="rename-cat" name="name" type="text" value=${c.name} /><button type="submit" class="btn">Save</button></form>`
-    : html`<span class="grow title">${c.name}</span>`;
+    : html`<span class="grow"><span class="title">${c.name}</span></span>`;
   return html`<div class="view narrow">
     <${Header} title="Categories" back="#home" />
     <${Seg} options=${[['expense', 'Expense'], ['income', 'Income'], ['tags', 'Tags']]} value=${tab} onPick=${(t) => { setTab(t); setOpen(''); setRenaming(null); }} />
-    ${tab !== 'tags' && html`<section class="card list">
+    ${tab !== 'tags' && html`<p class="meta">Tap an icon to change it. Amounts are for ${F.monthLabel(month)}.</p>
+    <section class="card list">
       ${S.categories(tab).map((c) => {
         const subs = S.subcategories(c.id);
         const isOpen = open === c.id;
         return html`<div class="row static">
-            <span class="dot" style=${{ background: c.color }}></span>${nameOrInput(c)}
-            ${renaming !== c && html`<button type="button" class="iconbtn ghost" aria-label=${'Rename ' + c.name} onClick=${() => setRenaming(c)}><${Icon} name="pencil" size=${16} /></button>
-              <button type="button" class="iconbtn ghost" aria-expanded=${isOpen} aria-label=${`${c.name}: ${subs.length} sub-categories`} onClick=${() => { setOpen(isOpen ? '' : c.id); setSubDraft(''); }}>
+            <button type="button" class="iconpick" aria-label=${'Change the icon for ' + c.name} onClick=${() => setIconFor(c)}><${Glyph} row=${c} /></button>
+            ${nameOrInput(c)}
+            ${renaming !== c && html`<span class="meta">${amountOf(c) ? F.rupees(amountOf(c)) : ''}</span>
+              <button type="button" class="iconbtn ghost" aria-label=${'Rename ' + c.name} onClick=${() => setRenaming(c)}><${Icon} name="pencil" size=${16} /></button>
+              <button type="button" class="iconbtn ghost" aria-expanded=${isOpen} aria-label=${`${c.name}: ${F.count(subs.length, 'sub-categor').replace(/rs$/, 'ries').replace(/r$/, 'ry')}`} onClick=${() => { setOpen(isOpen ? '' : c.id); setSubDraft(''); }}>
                 <span class="meta">${subs.length || ''}</span><${Icon} name=${isOpen ? 'down' : 'right'} size=${16} stroke=${2} /></button>`}
           </div>
           ${isOpen && html`<div class="subtree">
-            ${subs.map((s) => html`<div class="subrow">${renaming === s ? nameOrInput(s) : html`<span class="grow">${s.name}</span>
+            ${subs.map((s) => html`<div class="subrow">
+              <button type="button" class="iconpick" aria-label=${'Change the icon for ' + s.name} onClick=${() => setIconFor(s)}><${Glyph} row=${s} size=${28} /></button>
+              ${renaming === s ? nameOrInput(s) : html`<span class="grow">${s.name}</span><span class="meta">${tab === 'expense' && stats.bySub[c.id + '/' + s.id] ? F.rupees(stats.bySub[c.id + '/' + s.id]) : ''}</span>
               <button type="button" class="iconbtn ghost" aria-label=${'Rename ' + s.name} onClick=${() => setRenaming(s)}><${Icon} name="pencil" size=${14} /></button>`}</div>`)}
             <form class="inline" onSubmit=${addSub(c.id)}><label class="sr" for=${'sub-' + c.id}>New sub-category in ${c.name}</label>
               <input id=${'sub-' + c.id} type="text" placeholder=${'New sub-category in ' + c.name} value=${subDraft} onInput=${(e) => setSubDraft(e.target.value)} /><button type="submit" class="btn">Add</button></form>
@@ -439,8 +696,9 @@ export function Categories() {
     <form class="inline" onSubmit=${add}><label class="sr" for="new-cat">New category</label>
       <input id="new-cat" type="text" placeholder=${`New ${tab} category`} value=${draft} onInput=${(e) => setDraft(e.target.value)} /><button type="submit" class="btn primary">Add</button></form>`}
     ${tab === 'tags' && (tags.length
-      ? html`<section class="card list">${tags.map(([tag, n]) => html`<div class="row static"><span class="grow title">#${tag}</span><span class="meta">${n} ${n === 1 ? 'transaction' : 'transactions'}</span></div>`)}</section>`
+      ? html`<section class="card list">${tags.map(([tag, n]) => html`<div class="row static"><span class="tile">#</span><span class="grow"><span class="title">${tag}</span></span><span class="meta">${F.count(n, 'transaction')}</span></div>`)}</section>`
       : html`<section class="card"><h2>No tags yet</h2><p class="meta para">A tag cuts across categories: one trip, one client, one project. Type #name in any transaction's note and it shows up here with a count.</p></section>`)}
+    ${iconFor && html`<${IconSheet} row=${iconFor} onClose=${() => setIconFor(null)} />`}
   </div>`;
 }
 
@@ -509,7 +767,8 @@ export function Prefs() {
       <button type="button" class="btn wide" onClick=${copy}>Copy ledger as CSV</button>
       ${copied && html`<p class="meta" role="status">${copied}</p>`}
       ${!real && html`<${ConfirmButton} label="Reset the sample data" confirmLabel="Tap again to erase and reset" onConfirm=${() => S.resetToSample()} cls="btn danger wide" />`}
-      <a class="link" href="./privacy.html">Privacy</a>
     </section>
+
+    <section class="about"><${Mark} size=${36} /><div class="stack"><span class="strong">Blip</span><span class="meta">Every expense is a blip. <a class="inlinelink" href="./privacy.html">Privacy</a></span></div></section>
   </div>`;
 }

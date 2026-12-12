@@ -46,3 +46,12 @@ export function dayLabel(day) {
 export const shortDate = (ts) => { const d = parse(ts); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 export const timeLabel = (ts) => { const d = parse(ts); const h = d.getHours(); return `${((h + 11) % 12) + 1}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
 export const todayLabel = () => { const d = new Date(); return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+
+const parseDay = (day) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d); };
+export const weekdayLetter = (day) => 'SMTWTFS'[parseDay(day).getDay()];
+export const weekdayShort = (day) => DAYS[parseDay(day).getDay()];
+export const dayLong = (day) => { const d = parseDay(day); return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const percent = (x) => `${Math.round(x * 100)}%`;
+export const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+export function greeting() { const h = new Date().getHours(); return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }

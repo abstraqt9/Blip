@@ -3,7 +3,8 @@
 import { html, useState, useEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, Seg, Sheet, ConfirmButton } from './components.js';
+import { Icon, Glyph, Seg, Sheet, ConfirmButton } from './components.js';
+import { toast, markFresh, buzz } from './motion.js';
 
 const DIRS = [['lend', 'I lent'], ['repaid', 'They repaid'], ['borrow', 'I borrowed'], ['repay', 'I repaid']];
 const personKind = (dir) => (dir === 'lend' || dir === 'repaid' ? 'receivable' : 'payable');
@@ -60,6 +61,8 @@ export function TxSheet({ initial, onClose }) {
   const computedArrival = cross ? (from.currency === 'USD' ? Math.round(amount * rate) : Math.round((amount / rate) * 100) / 100) : 0;
   const arrival = d.arrives !== '' ? Number(d.arrives) : computedArrival;
 
+  const sign = d.mode === 'expense' ? '−' : d.mode === 'income' ? '+' : '';
+
   const press = (k) => {
     let e = d.expr;
     const last = e.slice(-1), lastNum = e.split(/[+-]/).pop();
@@ -68,6 +71,7 @@ export function TxSheet({ initial, onClose }) {
     else if (k === '+' || k === '-') e = last === '+' || last === '-' ? e.slice(0, -1) + k : e + k;
     else if (k === '.') { if (!lastNum.includes('.')) e += lastNum === '' ? '0.' : '.'; }
     else if (e.length < 14 && !/\.\d\d$/.test(lastNum)) e = e === '0' ? (k === '00' ? '0' : k) : e + k;
+    buzz();
     set({ expr: e, arrives: '' });
   };
   const onKey = (ev) => {
@@ -81,16 +85,20 @@ export function TxSheet({ initial, onClose }) {
     if (!(amount > 0)) return setError('Enter an amount above zero.');
     const tags = (d.note.match(/#[\w-]+/g) || []).map((t) => t.slice(1).toLowerCase()).join(',');
     const common = { id: d.id, ts: d.ts, amount, note: d.note.trim(), tags };
+    let row;
     if (d.mode === 'expense' || d.mode === 'income') {
       if (!d.account) return setError('Choose an account.');
       if (!d.category) return setError('Choose a category.');
-      S.saveTransaction({ ...common, type: d.mode, currency: S.account(d.account).currency, account: d.account, category: d.category, subcategory: d.subcategory });
+      row = S.saveTransaction({ ...common, type: d.mode, currency: S.account(d.account).currency, account: d.account, category: d.category, subcategory: d.subcategory });
     } else {
       if (!from || !to) return setError(d.mode === 'people' ? 'Choose a person and an account.' : 'Choose both accounts.');
       if (from.id === to.id) return setError('Pick two different accounts.');
       if (cross && !(arrival > 0)) return setError('Enter the amount that arrives.');
-      S.saveTransaction({ ...common, type: 'transfer', currency: from.currency, account: from.id, to_account: to.id, to_amount: cross ? arrival : '' });
+      row = S.saveTransaction({ ...common, type: 'transfer', currency: from.currency, account: from.id, to_account: to.id, to_amount: cross ? arrival : '' });
     }
+    markFresh(row.id);
+    buzz();
+    toast(`${d.id ? 'Updated' : 'Saved'} · ${sign}${F.money(amount, cur)}`);
     onClose();
   };
 
@@ -119,7 +127,6 @@ export function TxSheet({ initial, onClose }) {
   };
   const accName = (id) => { const a = S.account(id); return a ? `${a.name} · ${a.currency}` : 'Choose'; };
   const field = (label, value, open) => html`<button type="button" class="field" onClick=${open}><span class="meta">${label}</span><span class="strong">${value}</span></button>`;
-  const sign = d.mode === 'expense' ? '−' : d.mode === 'income' ? '+' : '';
   const hasOp = /[+-]/.test(d.expr.slice(1));
   const keys = ['1', '2', '3', 'del', '4', '5', '6', '+', '7', '8', '9', '-', '.', '0', '00', '='];
   const keyLabel = { del: 'Delete last digit', '+': 'Plus', '-': 'Minus', '=': 'Equals', '.': 'Decimal point' };
@@ -130,7 +137,7 @@ export function TxSheet({ initial, onClose }) {
 
     <div class="amountpad" tabindex="0" ref=${padRef} onKeyDown=${onKey} aria-label="Amount. Type digits or use the keypad.">
       <span class="meta expr">${hasOp ? d.expr.replace(/-/g, ' − ').replace(/\+/g, ' + ') : ' '}</span>
-      <span class=${'bignum' + (d.mode === 'income' ? ' pos' : '')}>${sign}${F.money(amount, cur)}</span>
+      <span key=${d.expr} class=${'bignum pop' + (d.mode === 'income' ? ' pos' : '')}>${sign}${F.money(amount, cur)}</span>
       <span class="meta">${cross ? '' : cur === 'USD' ? `≈ ${F.rupees(amount * rate)} at ${rate}` : ' '}</span>
     </div>
 
@@ -159,7 +166,7 @@ export function TxSheet({ initial, onClose }) {
         ${k === 'del' ? html`<${Icon} name="back" size=${22} />` : k === '-' ? '−' : k}</button>`)}
     </div>
 
-    ${d.id && html`<${ConfirmButton} label="Delete transaction" confirmLabel="Tap again to delete" onConfirm=${() => { S.deleteTransaction(d.id); onClose(); }} />`}
+    ${d.id && html`<${ConfirmButton} label="Delete transaction" confirmLabel="Tap again to delete" onConfirm=${() => { S.deleteTransaction(d.id); toast('Deleted'); onClose(); }} />`}
   <//>`;
 }
 
@@ -171,10 +178,10 @@ function Picker({ kind, type, personKind: pk, exclude, fieldKey, onPick }) {
     return html`<div class="picker">
       ${cats.map((c) => html`<div class="pickgroup">
         <button type="button" class="row" onClick=${() => onPick(() => ({ category: c.id, subcategory: '' }))}>
-          <span class="dot" style=${{ background: c.color }}></span><span class="grow title">${c.name}</span>
+          <${Glyph} row=${c} size=${32} /><span class="grow title">${c.name}</span>
         </button>
         ${S.subcategories(c.id).length > 0 && html`<div class="chips wrap">
-          ${S.subcategories(c.id).map((s) => html`<button type="button" class="chip" onClick=${() => onPick(() => ({ category: c.id, subcategory: s.id }))}>${s.name}</button>`)}
+          ${S.subcategories(c.id).map((s) => html`<button type="button" class="chip" onClick=${() => onPick(() => ({ category: c.id, subcategory: s.id }))}>${s.icon ? s.icon + ' ' : ''}${s.name}</button>`)}
         </div>`}
       </div>`)}
     </div>`;
@@ -199,7 +206,7 @@ function Picker({ kind, type, personKind: pk, exclude, fieldKey, onPick }) {
       const list = S.realAccounts().filter((a) => test(a) && a.id !== exclude);
       return list.length > 0 && html`<h3 class="grouplabel">${label}</h3>
         ${list.map((a) => html`<button type="button" class="row" onClick=${() => onPick(() => ({ [fieldKey]: a.id, arrives: '' }))}>
-          <span class="grow title">${a.name}</span><span class="meta">${F.money(bal[a.id] || 0, a.currency)}</span></button>`)}`;
+          <${Glyph} row=${a} fallback="wallet" size=${32} /><span class="grow title">${a.name}</span><span class="meta">${F.money(bal[a.id] || 0, a.currency)}</span></button>`)}`;
     })}
   </div>`;
 }

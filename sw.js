@@ -1,9 +1,9 @@
 // Offline app shell. Bump CACHE when any file changes so phones pick up the new version.
-const CACHE = 'finance-tracker-v2';
+const CACHE = 'blip-v3';
 const FILES = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './privacy.html', './js/app.js', './js/config.js', './js/schema.js', './js/sync.js', './js/store.js', './js/seed.js', './js/format.js', './js/components.js', './js/txsheet.js', './js/views.js',
-  './vendor/htm-preact.js', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
+  './privacy.html', './js/app.js', './js/motion.js', './js/config.js', './js/schema.js', './js/sync.js', './js/store.js', './js/seed.js', './js/format.js', './js/components.js', './js/txsheet.js', './js/views.js',
+  './vendor/htm-preact.js', './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 
 self.addEventListener('install', (e) => {

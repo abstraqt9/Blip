@@ -2,7 +2,8 @@
 
 import { html, render, useState, useEffect } from '../vendor/htm-preact.js';
 import * as S from './store.js';
-import { Icon } from './components.js';
+import { Icon, Mark } from './components.js';
+import { Toasts } from './motion.js';
 import { TxSheet, newDraft, draftFrom } from './txsheet.js';
 import { Home, Activity, Wallet, People, Insights, Categories, Prefs, SyncPill } from './views.js';
 import * as Sync from './sync.js';
@@ -40,6 +41,7 @@ function App() {
 
   return html`<div class="shell">
     <nav class="side" aria-label="Sections">
+      <a class="brand" href="#home"><${Mark} size=${30} /><span>Blip</span></a>
       <button type="button" class="btn primary wide" onClick=${() => ui.openTx()}><${Icon} name="plus" size=${18} stroke=${2.25} /> New transaction</button>
       ${SIDE.map(([id, label, icon]) => html`<a href=${'#' + id} class=${(id === 'people' || id === 'categories' || id === 'prefs' ? route === id : here === id && route !== 'people') ? 'on' : ''}
         aria-current=${route === id ? 'page' : null}><${Icon} name=${icon} size=${18} />${label}</a>`)}
@@ -63,6 +65,7 @@ function App() {
     </nav>
 
     ${sheet && html`<${TxSheet} key=${sheet.id || 'new'} initial=${sheet} onClose=${() => setSheet(null)} />`}
+    <${Toasts} />
   </div>`;
 }
 

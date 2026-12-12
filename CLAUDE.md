@@ -1,4 +1,4 @@
-# Finance tracker
+# Blip
 
 A personal finance tracker: expenses, income, transfers, lending and borrowing,
 budgets and net worth across rupee (INR) and dollar (USD) accounts. It replaces
@@ -10,10 +10,10 @@ Prototype, live at https://abstraqt9.github.io/Blip/. It opens on sample data
 kept in the browser. Connecting a Google account (Preferences) switches the
 device to real data mirrored to a Sheet in the owner's Drive. Sync is tested
 only against a stand-in for Google (`tests/sync.js`); the owner's first real
-sign-in is the first real test. The UI is a first pass: the
-owner has said it needs significant work (no motion, static feel, too much
-empty space, too little data on screen) and that features will be reshaped
-after they describe their MoneyThings workflow. Expect large changes.
+sign-in is the first real test. The UI has had one density-and-motion pass at
+the owner's request (more widgets, a year of sample data, animation, icons).
+They expect to keep reshaping it, and features will change after they describe
+their MoneyThings workflow. Expect large changes.
 
 ## Decisions already made (do not reopen without the owner)
 
@@ -33,6 +33,16 @@ after they describe their MoneyThings workflow. Expect large changes.
   (`kind` receivable or payable). It never counts as spending.
 - **Look:** dark graphite, one lime accent, Space Grotesk for numbers and
   headings, Inter for text. The owner approved this direction.
+- **Name and mark:** Blip. The mark is a dot sending out rings; the same
+  "ping" is the motion motif (newest value on a chart, the add button, sync).
+- **Motion:** content rises into place, numbers count up, charts draw in,
+  presses give feedback. All of it sits inside a `prefers-reduced-motion`
+  query in `styles.css` and in `motion.js`, and must stay that way.
+- **Icons:** accounts, categories and sub-categories carry an `icon` column
+  holding one emoji, editable in the app. The owner likes the 3D icons from
+  thiings.co (used by MoneyThings). Its terms allow free downloads for
+  personal, non-commercial use with attribution and forbid redistribution,
+  so those images must not be committed to this public repository.
 
 ## Layout
 
@@ -45,7 +55,9 @@ after they describe their MoneyThings workflow. Expect large changes.
 - `js/config.js` — OAuth client id (public by design) and scope.
 - `js/seed.js` — deterministic sample data.
 - `js/format.js` — money (Indian digit grouping) and dates.
-- `js/components.js` — icons, transaction row, charts, sheet chrome.
+- `js/motion.js` — count-up numbers, toast, the "just saved" row marker.
+- `js/components.js` — icons, transaction row, charts and widgets (bars,
+  heatmap, ring, stacked bar, line and pace charts), sheet chrome.
 - `js/txsheet.js` — add/edit transaction sheet and pickers.
 - `js/views.js` — the screens. `js/app.js` — routing and navigation.
 - `vendor/htm-preact.js` — Preact + htm, vendored so the app works offline.

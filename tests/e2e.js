@@ -26,7 +26,8 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await new Promise((r) => server.listen(0, r));
   const base = `http://localhost:${server.address().port}/`;
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  // Reduced motion makes numbers show their final value at once, so they can be read straight away.
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
   const p = await ctx.newPage();
   const errors = [];
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -50,6 +51,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.fill('#tx-note', 'Test lunch #trip');
   await save();
   check((await p.textContent('.card.list')).includes('Test lunch #trip'), 'a new expense shows in Recent');
+  check((await p.textContent('.toast')).includes('Saved'), 'saving shows a confirmation');
   check(num(start) - num(await hero()) === 155, 'an expense lowers net worth by its amount');
 
   await p.click('.card.list .row.tx >> nth=0');
@@ -71,6 +73,8 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await save();
   check((await hero()) === start, 'a transfer leaves net worth unchanged');
 
+  const owed = (text) => num(text.split('You owe')[0]);
+  const owedBefore = owed(await p.textContent('.strip'));
   await p.click('.fab');
   await p.click('.seg button:has-text("People")');
   await p.click('.field:has-text("Person")');
@@ -78,7 +82,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   for (const k of ['1', '0', '0', '0']) await key(k);
   await save();
   check((await hero()) === start, 'lending leaves net worth unchanged');
-  check((await p.textContent('.strip')).includes('9,500'), 'lending raises what is owed to you');
+  check(owed(await p.textContent('.strip')) - owedBefore === 1000, 'lending raises what is owed to you by the amount lent');
 
   await p.click('.fab'); await save();
   check((await p.textContent('.error')).includes('above zero'), 'a zero amount is refused');
@@ -90,14 +94,18 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(rows.length > 0 && rows.every((r) => /Lent to|repaid|Borrowed|Repaid/.test(r)), 'the people filter shows only people rows');
 
   await p.goto(base + '#wallet');
-  await p.click('.card.list .row:has-text("Cash")');
+  await p.click('.rowmain:has-text("Cash")');
   await p.waitForSelector('.daylist');
   check((await p.textContent('main')).includes('Cash only'), 'tapping an account filters Activity to it');
 
   await p.goto(base + '#categories');
-  await p.fill('#new-cat', 'Travel'); await p.click('form:has(#new-cat) .btn');
-  await p.fill('#sub-travel', 'Flights'); await p.click('form:has(#sub-travel) .btn');
-  check((await p.textContent('main')).includes('Flights'), 'a category and sub-category can be added');
+  await p.fill('#new-cat', 'Pets'); await p.click('form:has(#new-cat) .btn');
+  await p.fill('#sub-pets', 'Vet visits'); await p.click('form:has(#sub-pets) .btn');
+  check((await p.textContent('main')).includes('Vet visits'), 'a category and sub-category can be added');
+
+  await p.click('[aria-label="Change the icon for Pets"]');
+  await p.click('.iconcell:has-text("🐾")');
+  check((await p.textContent('[aria-label="Change the icon for Pets"]')).includes('🐾'), 'a category icon can be changed');
 
   await p.goto(base + '#budgets');
   await p.click('.btn:has-text("Change monthly budget")');

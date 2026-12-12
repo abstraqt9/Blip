@@ -146,22 +146,22 @@ export function deleteTransaction(id) {
 
 const slug = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || newId();
 
-export function addAccount({ name, kind, currency, opening }) {
+export function addAccount({ name, kind, currency, opening, icon = '' }) {
   let id = slug(name);
   while (state.accounts.some((a) => a.id === id)) id += '-' + newId().slice(0, 3);
-  const a = { id, name: name.trim(), kind, currency, opening: Number(opening) || 0, archived: false };
+  const a = { id, name: name.trim(), kind, currency, opening: Number(opening) || 0, archived: false, icon };
   state.accounts.push(a);
   dirty('accounts');
   changed();
   return a;
 }
 
-export function addCategory({ name, parent, type }) {
+export function addCategory({ name, parent, type, icon = '' }) {
   let id = slug(name);
   while (state.categories.some((c) => c.id === id && (c.parent || '') === (parent || ''))) id += '-' + newId().slice(0, 3);
   const palette = ['#FF9153', '#4FD1C5', '#7DB0FF', '#B79CFF', '#F78FB3', '#E5C852', '#8FD694', '#F2A6FF'];
   const color = parent ? '' : palette[categories().length % palette.length];
-  const c = { id, name: name.trim(), parent: parent || '', type, color };
+  const c = { id, name: name.trim(), parent: parent || '', type, color, icon };
   state.categories.push(c);
   dirty('categories');
   changed();
@@ -169,6 +169,13 @@ export function addCategory({ name, parent, type }) {
 }
 
 export function renameCategory(cat, name) { cat.name = name.trim(); dirty('categories'); changed(); }
+
+// Set the emoji shown for a category row or an account row.
+export function setIcon(row, icon) {
+  row.icon = icon;
+  dirty(state.accounts.includes(row) ? 'accounts' : 'categories');
+  changed();
+}
 
 export function setBudget(cat, amount) {
   const b = state.budgets.find((x) => x.category === cat);
@@ -369,4 +376,115 @@ export function ledgerCsv() {
   const cols = ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted'];
   const esc = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   return [cols.join(','), ...state.ledger.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
+}
+
+// ---- series for the widgets ---------------------------------------------
+
+const dateOf = (day) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d); };
+export const dayStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const today = () => dayStr(new Date());
+export const addDays = (day, n) => { const d = dateOf(day); d.setDate(d.getDate() + n); return dayStr(d); };
+export const weekdayOf = (day) => (dateOf(day).getDay() + 6) % 7; // Monday = 0
+
+function spendingByDay() {
+  return cached('days', () => {
+    const m = new Map();
+    for (const t of transactions()) {
+      if (t.type !== 'expense') continue;
+      const k = dayKey(t.ts);
+      const e = m.get(k) || { spent: 0, count: 0 };
+      e.spent += toInr(t.amount, t.currency, k); e.count++;
+      m.set(k, e);
+    }
+    return m;
+  });
+}
+export const dayStats = (day) => spendingByDay().get(day) || { spent: 0, count: 0 };
+
+// The last `n` days, oldest first, ending today.
+export function recentDays(n) {
+  const t = today();
+  return Array.from({ length: n }, (_, i) => { const day = addDays(t, i - n + 1); return { day, ...dayStats(day) }; });
+}
+
+// Every day of a month; days after today are marked `future`.
+export function monthDays(month) {
+  const t = today();
+  return Array.from({ length: daysInMonth(month) }, (_, i) => { const day = `${month}-${pad(i + 1)}`; return { day, future: day > t, ...dayStats(day) }; });
+}
+
+// Average spend for each weekday (Monday first) over the last `span` days.
+export function weekdayAverages(span = 84) {
+  const sums = Array(7).fill(0), counts = Array(7).fill(0), t = today();
+  for (let i = 0; i < span; i++) { const day = addDays(t, -i); const w = weekdayOf(day); sums[w] += dayStats(day).spent; counts[w]++; }
+  return sums.map((s, i) => (counts[i] ? s / counts[i] : 0));
+}
+
+// Spending in a month split by the time of day it happened.
+export function dayparts(month) {
+  return cached('parts:' + month, () => {
+    const parts = [
+      { label: 'Morning', hint: '5am to noon', from: 5, to: 12, total: 0, count: 0 },
+      { label: 'Afternoon', hint: 'noon to 5pm', from: 12, to: 17, total: 0, count: 0 },
+      { label: 'Evening', hint: '5pm to 10pm', from: 17, to: 22, total: 0, count: 0 },
+      { label: 'Night', hint: '10pm to 5am', from: 22, to: 29, total: 0, count: 0 },
+    ];
+    for (const t of transactions()) {
+      if (t.type !== 'expense' || monthKey(t.ts) !== month) continue;
+      let h = Number(t.ts.slice(11, 13)); if (h < 5) h += 24;
+      const p = parts.find((x) => h >= x.from && h < x.to);
+      p.total += toInr(t.amount, t.currency, dayKey(t.ts)); p.count++;
+    }
+    return parts;
+  });
+}
+
+// What the money went on, grouped by the note written on each expense.
+export function topNotes(month, n = 5) {
+  return cached(`notes:${month}:${n}`, () => {
+    const m = new Map();
+    for (const t of transactions()) {
+      if (t.type !== 'expense' || monthKey(t.ts) !== month) continue;
+      const c = category(t.category);
+      const label = t.note || (c ? c.name : 'Other');
+      const e = m.get(label) || { label, total: 0, count: 0, color: c ? c.color : '' };
+      e.total += toInr(t.amount, t.currency, dayKey(t.ts)); e.count++;
+      m.set(label, e);
+    }
+    return [...m.values()].sort((a, b) => b.total - a.total).slice(0, n);
+  });
+}
+
+// Spending in a month counting only days 1..upto: for like-for-like comparisons.
+export function statsThrough(month, upto) {
+  return cached(`thru:${month}:${upto}`, () => {
+    const out = { spent: 0, byCat: {} };
+    for (const t of transactions()) {
+      if (t.type !== 'expense' || monthKey(t.ts) !== month || Number(t.ts.slice(8, 10)) > upto) continue;
+      const v = toInr(t.amount, t.currency, dayKey(t.ts));
+      out.spent += v; out.byCat[t.category] = (out.byCat[t.category] || 0) + v;
+    }
+    return out;
+  });
+}
+
+export function largestExpense(month) {
+  let best = null, bestV = 0;
+  for (const t of transactions()) {
+    if (t.type !== 'expense' || monthKey(t.ts) !== month) continue;
+    const v = toInr(t.amount, t.currency, dayKey(t.ts));
+    if (v > bestV) { best = t; bestV = v; }
+  }
+  return best && { t: best, value: bestV };
+}
+
+// How much each account's balance moved since the end of last month, in its own currency.
+export function accountChanges() {
+  return cached('acctchange', () => {
+    const prev = shiftMonth(currentMonth(), -1);
+    const then = balances(`${prev}-${pad(daysInMonth(prev))}T23:59`), now = balances();
+    const out = {};
+    for (const a of state.accounts) out[a.id] = (now[a.id] || 0) - (then[a.id] || 0);
+    return out;
+  });
 }

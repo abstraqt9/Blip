@@ -1,5 +1,5 @@
-// Sample data for the prototype: about six months of plausible activity
-// ending today. Deterministic, so a reset always gives the same picture.
+// Sample data for the prototype: a full year of plausible activity ending
+// today. Deterministic, so a reset always gives the same picture.
 
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d, h, m) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(h)}:${pad(m)}`;
@@ -17,22 +17,27 @@ function rng(seedValue) {
 // The default category tree: used by the sample data and as the starting set
 // for a newly created Sheet.
 export function starterCategories() {
-  const cat = (id, name, type, color, subs) => [
-    { id, name, parent: '', type, color },
-    ...subs.map(([sid, sname]) => ({ id: sid, name: sname, parent: id, type, color: '' })),
+  const cat = (id, name, type, color, icon, subs) => [
+    { id, name, parent: '', type, color, icon },
+    ...subs.map(([sid, sname, sicon]) => ({ id: sid, name: sname, parent: id, type, color: '', icon: sicon })),
   ];
   return [
-    ...cat('food', 'Food', 'expense', '#FF9153', [['eating-out', 'Eating out'], ['groceries', 'Groceries'], ['coffee', 'Coffee']]),
-    ...cat('shopping', 'Shopping', 'expense', '#4FD1C5', [['clothes', 'Clothes'], ['books', 'Books'], ['gadgets', 'Gadgets']]),
-    ...cat('transport', 'Transport', 'expense', '#7DB0FF', [['cabs', 'Cabs'], ['metro', 'Metro']]),
-    ...cat('subscriptions', 'Subscriptions', 'expense', '#B79CFF', [['software', 'Software'], ['music', 'Music']]),
-    ...cat('entertainment', 'Entertainment', 'expense', '#F78FB3', [['movies', 'Movies'], ['games', 'Games']]),
-    ...cat('health', 'Health', 'expense', '#E5C852', [['pharmacy', 'Pharmacy'], ['gym', 'Gym']]),
-    ...cat('other', 'Other', 'expense', '#8B9199', []),
-    ...cat('freelance', 'Freelance', 'income', '#C8F250', [['client-projects', 'Client projects'], ['bonuses', 'Bonuses']]),
-    ...cat('stipend', 'Stipend', 'income', '#7DB0FF', []),
-    ...cat('interest', 'Interest', 'income', '#4FD1C5', []),
-    ...cat('gifts', 'Gifts', 'income', '#F78FB3', []),
+    ...cat('food', 'Food', 'expense', '#FF9153', '🍽️', [['eating-out', 'Eating out', '🍜'], ['groceries', 'Groceries', '🛒'], ['coffee', 'Coffee', '☕'], ['mess', 'Mess fee', '🍛']]),
+    ...cat('transport', 'Transport', 'expense', '#7DB0FF', '🚌', [['cabs', 'Cabs', '🚕'], ['metro', 'Metro', '🚇'], ['autos', 'Autos', '🛺']]),
+    ...cat('shopping', 'Shopping', 'expense', '#4FD1C5', '🛍️', [['clothes', 'Clothes', '👕'], ['gadgets', 'Gadgets', '🎧'], ['home', 'Home', '🛋️']]),
+    ...cat('bills', 'Bills', 'expense', '#8FD694', '🧾', [['phone', 'Phone', '📱'], ['internet', 'Internet', '🌐'], ['electricity', 'Electricity', '💡']]),
+    ...cat('subscriptions', 'Subscriptions', 'expense', '#B79CFF', '🔁', [['software', 'Software', '💻'], ['music', 'Music', '🎵'], ['storage', 'Storage', '☁️']]),
+    ...cat('entertainment', 'Entertainment', 'expense', '#F78FB3', '🎬', [['movies', 'Movies', '🍿'], ['games', 'Games', '🎮'], ['events', 'Events', '🎟️']]),
+    ...cat('health', 'Health', 'expense', '#E5C852', '❤️', [['pharmacy', 'Pharmacy', '💊'], ['gym', 'Gym', '🏋️'], ['doctor', 'Doctor', '🩺']]),
+    ...cat('education', 'Education', 'expense', '#6FD3F2', '🎓', [['courses', 'Courses', '🧑‍💻'], ['books', 'Books', '📚'], ['fees', 'Fees', '📝']]),
+    ...cat('travel', 'Travel', 'expense', '#F2A6FF', '🧳', [['trains', 'Trains', '🚆'], ['stays', 'Stays', '🏨'], ['flights', 'Flights', '✈️']]),
+    ...cat('personal', 'Personal care', 'expense', '#D9B38C', '🧼', [['haircut', 'Haircut', '💈'], ['toiletries', 'Toiletries', '🧴']]),
+    ...cat('gifts-given', 'Gifts', 'expense', '#FF7A8A', '🎁', []),
+    ...cat('other', 'Other', 'expense', '#8B9199', '📦', []),
+    ...cat('freelance', 'Freelance', 'income', '#C8F250', '💼', [['client-projects', 'Client projects', '🧑‍💻'], ['bonuses', 'Bonuses', '🎉']]),
+    ...cat('stipend', 'Stipend', 'income', '#7DB0FF', '💰', []),
+    ...cat('interest', 'Interest', 'income', '#4FD1C5', '🏦', []),
+    ...cat('gifts', 'Gifts received', 'income', '#F78FB3', '🎀', []),
   ];
 }
 
@@ -41,94 +46,167 @@ export function seed(today) {
   const between = (lo, hi) => Math.round(lo + r() * (hi - lo));
   const round10 = (n) => Math.round(n / 10) * 10;
   const pick = (xs) => xs[Math.floor(r() * xs.length)];
+  const chance = (p) => r() < p;
 
   const accounts = [
-    { id: 'main-savings', name: 'Main Savings', kind: 'bank', currency: 'INR', opening: 150000, archived: false },
-    { id: 'cash', name: 'Cash', kind: 'cash', currency: 'INR', opening: 6000, archived: false },
-    { id: 'upi-wallet', name: 'UPI wallet', kind: 'wallet', currency: 'INR', opening: 3000, archived: false },
-    { id: 'usd-account', name: 'USD account', kind: 'bank', currency: 'USD', opening: 700, archived: false },
-    { id: 'freelance-payouts', name: 'Freelance payouts', kind: 'wallet', currency: 'USD', opening: 0, archived: false },
-    { id: 'index-funds', name: 'Index funds', kind: 'investment', currency: 'INR', opening: 32000, archived: false },
-    { id: 'aarav', name: 'Aarav', kind: 'receivable', currency: 'INR', opening: 0, archived: false },
-    { id: 'meera', name: 'Meera', kind: 'receivable', currency: 'INR', opening: 0, archived: false },
-    { id: 'kabir', name: 'Kabir', kind: 'payable', currency: 'INR', opening: 0, archived: false },
+    { id: 'main-savings', name: 'Main Savings', kind: 'bank', currency: 'INR', opening: 96000, archived: false, icon: '🏦' },
+    { id: 'emergency-fund', name: 'Emergency fund', kind: 'bank', currency: 'INR', opening: 40000, archived: false, icon: '🛟' },
+    { id: 'cash', name: 'Cash', kind: 'cash', currency: 'INR', opening: 3500, archived: false, icon: '💵' },
+    { id: 'upi-wallet', name: 'UPI wallet', kind: 'wallet', currency: 'INR', opening: 2500, archived: false, icon: '📲' },
+    { id: 'usd-account', name: 'USD account', kind: 'bank', currency: 'USD', opening: 780, archived: false, icon: '🇺🇸' },
+    { id: 'freelance-payouts', name: 'Freelance payouts', kind: 'wallet', currency: 'USD', opening: 0, archived: false, icon: '💼' },
+    { id: 'index-funds', name: 'Index funds', kind: 'investment', currency: 'INR', opening: 30000, archived: false, icon: '📈' },
+    { id: 'fixed-deposit', name: 'Fixed deposit', kind: 'investment', currency: 'INR', opening: 50000, archived: false, icon: '🔒' },
+    { id: 'aarav', name: 'Aarav', kind: 'receivable', currency: 'INR', opening: 0, archived: false, icon: '' },
+    { id: 'meera', name: 'Meera', kind: 'receivable', currency: 'INR', opening: 0, archived: false, icon: '' },
+    { id: 'zoya', name: 'Zoya', kind: 'receivable', currency: 'INR', opening: 0, archived: false, icon: '' },
+    { id: 'dev', name: 'Dev', kind: 'receivable', currency: 'INR', opening: 0, archived: false, icon: '' },
+    { id: 'kabir', name: 'Kabir', kind: 'payable', currency: 'INR', opening: 0, archived: false, icon: '' },
+    { id: 'isha', name: 'Isha', kind: 'payable', currency: 'INR', opening: 0, archived: false, icon: '' },
   ];
-
   const categories = starterCategories();
-
   const budgets = [
-    { category: '*', amount: 24000 },
-    { category: 'food', amount: 9000 },
-    { category: 'shopping', amount: 4000 },
+    { category: '*', amount: 36000 },
+    { category: 'food', amount: 14000 },
     { category: 'transport', amount: 3000 },
+    { category: 'shopping', amount: 4000 },
+    { category: 'bills', amount: 1500 },
     { category: 'subscriptions', amount: 1500 },
-    { category: 'entertainment', amount: 2000 },
-    { category: 'health', amount: 1500 },
+    { category: 'entertainment', amount: 1500 },
+    { category: 'health', amount: 2000 },
+    { category: 'education', amount: 1500 },
   ];
 
-  const start = new Date(today.getFullYear(), today.getMonth() - 5, 1);
+  const MONTHS = 12;
+  const start = new Date(today.getFullYear(), today.getMonth() - (MONTHS - 1), 1);
   const rates = [];
-  const rateSteps = [86.9, 87.4, 87.8, 88.3, 88.9, 89.4];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < MONTHS; i++) {
     const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
-    rates.push({ date: iso(d, 0, 0).slice(0, 10), usd_inr: rateSteps[i] });
+    rates.push({ date: iso(d, 0, 0).slice(0, 10), usd_inr: Math.round((85.4 + (i * 4) / (MONTHS - 1) + (r() - 0.5) * 0.3) * 100) / 100 });
   }
+  rates[MONTHS - 1].usd_inr = 89.4;
   const rateFor = (d) => { const k = iso(d, 0, 0).slice(0, 10); let x = rates[0].usd_inr; for (const q of rates) if (q.date <= k) x = q.usd_inr; return x; };
 
   const ledger = [];
   let n = 0;
-  const add = (ts, type, amount, account, extra = {}) => {
+  const bal = {};
+  accounts.forEach((a) => { bal[a.id] = a.opening; });
+  const write = (ts, type, amount, account, extra = {}) => {
     const acc = accounts.find((a) => a.id === account);
+    if (type === 'expense') bal[account] -= amount;
+    else if (type === 'income') bal[account] += amount;
+    else { bal[account] -= amount; bal[extra.to_account] += extra.to_amount || amount; }
     ledger.push({
-      id: 's' + (n++).toString(36).padStart(4, '0'), ts, type, amount, currency: acc.currency, account,
+      id: 's' + (n++).toString(36).padStart(5, '0'), ts, type, amount, currency: acc.currency, account,
       to_account: '', to_amount: '', category: '', subcategory: '', note: '', tags: '', source: 'sample',
       updated_at: ts, deleted: false, ...extra,
     });
   };
-  const spend = (d, h, m, amount, account, category, subcategory, note) => add(iso(d, h, m), 'expense', amount, account, { category, subcategory, note });
+  // Pocket accounts are refilled from savings just before they would run dry.
+  const refill = { 'upi-wallet': [2000, 'Top up wallet'], cash: [2000, 'ATM withdrawal'] };
+  // A day's events are collected first and applied in time order, so running
+  // balances (and the refills they trigger) follow the clock.
+  let queue = [];
+  const add = (ts, ...rest) => queue.push({ ts, run: () => write(ts, ...rest) });
+  const spend = (d, h, m, amount, account, category, subcategory, note, tags = '') => queue.push({
+    ts: iso(d, h, m),
+    run: () => {
+      const top = refill[account];
+      if (top && bal[account] < amount + 300) write(iso(d, h, Math.max(0, m - 5)), 'transfer', top[0], 'main-savings', { to_account: account, note: top[1] });
+      write(iso(d, h, m), 'expense', amount, account, { category, subcategory, note, tags });
+    },
+  });
+  const flush = () => { queue.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0)).forEach((e) => e.run()); queue = []; };
 
-  const eats = ['Chai and samosa', 'Canteen lunch', 'Dosa place', 'Biryani', 'Momos', 'Thali', 'Pizza with friends', 'Rolls'];
-  const shops = [['clothes', 'T-shirts'], ['clothes', 'Jeans'], ['books', 'Textbook'], ['books', 'Paperbacks'], ['gadgets', 'Earphones'], ['gadgets', 'Phone case']];
+  const breakfasts = ['Poha', 'Idli plate', 'Paratha', 'Omelette and toast', 'Sandwich'];
+  const lunches = ['Canteen lunch', 'Thali', 'Rajma chawal', 'Dosa place', 'Chole kulche', 'Fried rice', 'Biryani'];
+  const snacks = ['Chai and samosa', 'Momos', 'Maggi', 'Juice', 'Vada pav', 'Bhel'];
+  const dinners = ['Rolls', 'Pizza with friends', 'Dhaba dinner', 'Burger', 'Noodles', 'Pasta', 'Kebab plate'];
+  const coffees = ['Coffee', 'Cold coffee', 'Filter coffee', 'Cappuccino'];
+  const shops = [['clothes', 'T-shirts'], ['clothes', 'Jeans'], ['clothes', 'Hoodie'], ['gadgets', 'Earphones'], ['gadgets', 'Phone case'], ['gadgets', 'USB cable'], ['home', 'Bedsheet'], ['home', 'Desk lamp'], ['home', 'Water bottle']];
+  const books = ['Textbook', 'Paperbacks', 'Notebook set', 'Problem book'];
 
   const dayMs = 86400000;
   const daysBack = (k) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - k);
   const nowH = today.getHours();
   const total = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()) - start) / dayMs);
+  const tripStart = Math.max(0, total - 96), tripEnd = tripStart + 4;
+  const festival = Math.max(0, total - 50);
 
   for (let i = 0; i <= total; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const isToday = i === total;
     const ok = (h) => !isToday || h <= nowH;
     const dom = d.getDate();
+    const dow = d.getDay();
+    const weekend = dow === 0 || dow === 6;
+    const trip = i >= tripStart && i <= tripEnd;
+    const tag = trip ? 'goa-trip' : '';
+    const pocket = () => (chance(0.72) ? 'upi-wallet' : 'cash');
 
-    if (r() < 0.45 && ok(9)) spend(d, between(8, 9), between(0, 59), round10(between(120, 220)), 'upi-wallet', 'food', 'coffee', 'Coffee');
-    if (r() < 0.62 && ok(14)) spend(d, between(13, 14), between(0, 59), round10(between(60, 320)), r() < 0.5 ? 'cash' : 'upi-wallet', 'food', 'eating-out', pick(eats));
-    if (r() < 0.22 && ok(21)) spend(d, between(20, 21), between(0, 59), round10(between(180, 520)), 'upi-wallet', 'food', 'eating-out', pick(eats));
-    if (r() < 0.15 && ok(18)) spend(d, between(17, 18), between(0, 59), between(300, 900), 'main-savings', 'food', 'groceries', 'Groceries');
-    if (r() < 0.2 && ok(19)) spend(d, between(10, 19), between(0, 59), round10(between(120, 380)), 'upi-wallet', 'transport', 'cabs', 'Cab');
-    if (r() < 0.08 && ok(9)) spend(d, 9, between(0, 30), 300, 'upi-wallet', 'transport', 'metro', 'Metro card top-up');
-    if (r() < 0.06 && ok(17)) { const s = pick(shops); spend(d, between(15, 17), between(0, 59), round10(between(400, 2400)), 'main-savings', 'shopping', s[0], s[1]); }
-    if (r() < 0.07 && ok(21)) spend(d, between(18, 21), between(0, 59), round10(between(200, 480)), 'upi-wallet', 'entertainment', r() < 0.7 ? 'movies' : 'games', r() < 0.7 ? 'Movie ticket' : 'Game purchase');
-    if (r() < 0.04 && ok(12)) spend(d, between(10, 12), between(0, 59), round10(between(150, 600)), 'cash', 'health', 'pharmacy', 'Pharmacy');
+    if (chance(weekend ? 0.3 : 0.55) && ok(9)) spend(d, between(8, 9), between(0, 59), round10(between(110, 220)), 'upi-wallet', 'food', 'coffee', pick(coffees), tag);
+    if (chance(0.3) && ok(9)) spend(d, between(7, 9), between(0, 59), round10(between(40, 90)), 'cash', 'food', 'eating-out', pick(breakfasts), tag);
+    if (chance(trip ? 0.95 : 0.72) && ok(14)) spend(d, between(12, 14), between(0, 59), round10(between(trip ? 250 : 80, trip ? 600 : 240)), pocket(), 'food', 'eating-out', pick(lunches), tag);
+    if (chance(0.38) && ok(17)) spend(d, between(16, 17), between(0, 59), round10(between(30, 90)), pocket(), 'food', 'eating-out', pick(snacks), tag);
+    if (chance(trip ? 0.95 : weekend ? 0.6 : 0.4) && ok(21)) spend(d, between(19, 21), between(0, 59), round10(between(trip ? 400 : 160, trip ? 1200 : weekend ? 900 : 420)), 'upi-wallet', 'food', 'eating-out', pick(dinners), tag);
+    if (chance(0.17) && !trip && ok(18)) spend(d, between(17, 19), between(0, 59), between(280, 950), 'main-savings', 'food', 'groceries', 'Groceries');
+    if (chance(trip ? 0.8 : 0.2) && ok(19)) spend(d, between(10, 22), between(0, 59), round10(between(120, 380)), 'upi-wallet', 'transport', 'cabs', 'Cab', tag);
+    if (chance(0.16) && !trip && ok(11)) spend(d, between(9, 18), between(0, 59), round10(between(30, 90)), 'cash', 'transport', 'autos', 'Auto');
+    if (chance(0.07) && !trip && ok(9)) spend(d, 9, between(0, 30), 300, 'upi-wallet', 'transport', 'metro', 'Metro card top-up');
+    if (chance(i > festival - 6 && i < festival + 3 ? 0.4 : 0.07) && ok(17)) { const s = pick(shops); spend(d, between(15, 18), between(0, 59), round10(between(350, 2400)), 'main-savings', 'shopping', s[0], s[1]); }
+    if (chance(weekend ? 0.28 : 0.04) && ok(21)) spend(d, between(18, 21), between(0, 59), round10(between(220, 480)), 'upi-wallet', 'entertainment', 'movies', 'Movie ticket');
+    if (chance(0.025) && ok(22)) spend(d, between(21, 23), between(0, 59), round10(between(300, 1200)), 'main-savings', 'entertainment', 'games', 'Game purchase');
+    if (chance(0.04) && ok(12)) spend(d, between(10, 20), between(0, 59), round10(between(120, 520)), 'cash', 'health', 'pharmacy', 'Pharmacy');
+    if (chance(0.03) && ok(16)) spend(d, between(14, 17), between(0, 59), round10(between(250, 900)), 'main-savings', 'education', 'books', pick(books));
+    if (chance(0.035) && ok(18)) spend(d, between(11, 19), between(0, 59), round10(between(80, 320)), 'upi-wallet', 'personal', 'toiletries', 'Toiletries');
 
     if (dom === 1 && ok(10)) add(iso(d, 10, 0), 'income', 8000, 'main-savings', { category: 'stipend', note: 'Monthly stipend' });
+    if (dom === 2 && ok(9)) spend(d, 9, 30, 3500, 'main-savings', 'food', 'mess', 'Mess fee');
+    if (dom === 2 && ok(9)) add(iso(d, 9, 45), 'transfer', 2000, 'main-savings', { to_account: 'emergency-fund', note: 'Emergency fund' });
     if (dom === 3 && ok(7)) spend(d, 7, 30, 119, 'main-savings', 'subscriptions', 'music', 'Music, monthly');
-    if (dom === 5 && ok(16)) add(iso(d, 16, 20), 'income', round10(between(300, 520)), 'freelance-payouts', { category: 'freelance', subcategory: 'client-projects', note: 'Freelance payout' });
+    if (dom === 5 && ok(7)) spend(d, 7, 10, 800, 'main-savings', 'health', 'gym', 'Gym membership');
+    if (dom === 5 && ok(16)) add(iso(d, 16, 20), 'income', round10(between(320, 540)), 'freelance-payouts', { category: 'freelance', subcategory: 'client-projects', note: 'Acme payout', tags: 'client-acme' });
     if (dom === 6 && ok(11)) {
-      const paid = ledger.filter((t) => t.account === 'freelance-payouts' && t.type === 'income').slice(-1)[0];
-      if (paid) add(iso(d, 11, 5), 'transfer', paid.amount, 'freelance-payouts', { to_account: 'usd-account', note: 'Withdraw payout' });
+      const waiting = Math.round(bal['freelance-payouts'] * 100) / 100;
+      if (waiting > 0) add(iso(d, 11, 5), 'transfer', waiting, 'freelance-payouts', { to_account: 'usd-account', note: 'Withdraw payouts' });
     }
     if (dom === 7 && ok(9)) add(iso(d, 9, 0), 'transfer', 5000, 'main-savings', { to_account: 'index-funds', note: 'Monthly SIP' });
-    if (dom === 10 && ok(12)) add(iso(d, 12, 10), 'transfer', 200, 'usd-account', { to_account: 'main-savings', to_amount: Math.round(200 * rateFor(d)), note: 'Convert to rupees' });
+    if (dom === 8 && ok(8)) spend(d, 8, 15, 599, 'main-savings', 'bills', 'internet', 'Internet');
+    if (dom === 10 && ok(12)) add(iso(d, 12, 10), 'transfer', 420, 'usd-account', { to_account: 'main-savings', to_amount: Math.round(420 * rateFor(d)), note: 'Convert to rupees' });
     if (dom === 11 && ok(8)) spend(d, 8, 0, 10, 'usd-account', 'subscriptions', 'software', 'Notes app, monthly');
-    if (dom === 15 && ok(8)) add(iso(d, 8, 0), 'transfer', 1500, 'main-savings', { to_account: 'upi-wallet', note: 'Top up wallet' });
-    if (dom === 16 && ok(8)) add(iso(d, 8, 5), 'transfer', 2000, 'main-savings', { to_account: 'cash', note: 'ATM withdrawal' });
+    if (dom === 12 && ok(8)) spend(d, 8, 5, 299, 'upi-wallet', 'bills', 'phone', 'Phone recharge');
+    if (dom === 18 && chance(0.6) && ok(18)) add(iso(d, 18, 40), 'income', round10(between(150, 400)), 'freelance-payouts', { category: 'freelance', subcategory: 'client-projects', note: 'Nova payout', tags: 'client-nova' });
+    if (dom === 20 && ok(8)) spend(d, 8, 0, 2.99, 'usd-account', 'subscriptions', 'storage', 'Cloud storage');
+    if (dom === 22 && ok(10)) spend(d, 10, 0, round10(between(380, 760)), 'main-savings', 'bills', 'electricity', 'Electricity share');
+    if (dom === 15 && i % 2 === 0 && ok(12)) spend(d, 12, 30, 250, 'cash', 'personal', 'haircut', 'Haircut');
+    if (dom === 28 && d.getMonth() % 3 === 2 && ok(6)) add(iso(d, 6, 0), 'income', between(420, 560), 'main-savings', { category: 'interest', note: 'Savings interest' });
+    if (dom === 25 && i % 61 < 31 && ok(7)) spend(d, 7, 20, 650, 'main-savings', 'travel', 'trains', 'Train home');
+
+    if (i === tripStart && ok(6)) { spend(d, 6, 10, 1840, 'main-savings', 'travel', 'trains', 'Train to Goa', 'goa-trip'); spend(d, 15, 0, 4200, 'main-savings', 'travel', 'stays', 'Hostel, 4 nights', 'goa-trip'); }
+    if (i === tripStart + 2 && ok(11)) spend(d, 11, 0, 1500, 'upi-wallet', 'entertainment', 'events', 'Scuba session', 'goa-trip');
+    if (i === tripEnd && ok(20)) spend(d, 20, 30, 1840, 'main-savings', 'travel', 'trains', 'Train back', 'goa-trip');
+    if (i === festival && ok(11)) add(iso(d, 11, 0), 'income', 5000, 'main-savings', { category: 'gifts', note: 'Festival gift from family' });
+    if (i === festival + 1 && ok(13)) spend(d, 13, 0, 1200, 'main-savings', 'gifts-given', '', 'Gifts for family');
+    if (i === Math.max(0, total - 170) && ok(12)) spend(d, 12, 0, 4500, 'main-savings', 'shopping', 'gadgets', 'Mechanical keyboard');
+    if (i === Math.max(0, total - 131) && ok(9)) spend(d, 9, 0, 15, 'usd-account', 'education', 'courses', 'Online course');
+    if (i === Math.max(0, total - 40) && ok(9)) spend(d, 9, 0, 19, 'usd-account', 'education', 'courses', 'Online course');
+    if (i === Math.max(0, total - 75) && ok(10)) spend(d, 10, 0, 1500, 'main-savings', 'education', 'fees', 'Exam fee');
+    if (i === Math.max(0, total - 22) && ok(17)) spend(d, 17, 0, 600, 'cash', 'health', 'doctor', 'Clinic visit');
+    if (i === Math.max(0, total - 8) && ok(19)) spend(d, 19, 0, 1150, 'main-savings', 'gifts-given', '', 'Birthday gift');
+    flush();
   }
 
-  const person = (k, h, amount, from, to, note) => { if (k <= total) add(iso(daysBack(k), h, 15), 'transfer', amount, from, { to_account: to, note }); };
-  person(71, 18, 20000, 'kabir', 'main-savings', 'For the laptop repair');
-  person(40, 19, 4000, 'main-savings', 'kabir', 'First repayment');
-  person(12, 19, 4000, 'main-savings', 'kabir', 'Second repayment');
+  const person = (k, h, amount, from, to, note) => { if (k <= total) write(iso(daysBack(k), h, 15), 'transfer', amount, from, { to_account: to, note }); };
+  person(200, 18, 3000, 'isha', 'main-savings', 'Rent shortfall');
+  person(170, 19, 3000, 'main-savings', 'isha', 'Paid back in full');
+  person(150, 13, 2000, 'main-savings', 'dev', 'Lab kit');
+  person(120, 20, 2000, 'dev', 'main-savings', 'Paid back');
+  person(101, 18, 20000, 'kabir', 'main-savings', 'For the laptop repair');
+  person(70, 19, 4000, 'main-savings', 'kabir', 'First repayment');
+  person(40, 19, 4000, 'main-savings', 'kabir', 'Second repayment');
+  person(10, 19, 4000, 'main-savings', 'kabir', 'Third repayment');
+  person(60, 16, 1500, 'main-savings', 'zoya', 'Cab share for the month');
+  person(30, 16, 500, 'zoya', 'upi-wallet', 'Part repayment');
   person(14, 21, 5000, 'main-savings', 'aarav', 'Trip advance');
   person(2, 13, 3500, 'main-savings', 'meera', 'Concert tickets');
 

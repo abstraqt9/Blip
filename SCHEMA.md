@@ -64,6 +64,7 @@ Rows are added, never removed, and an `id` is never changed or reused.
 | `currency` | `INR` or `USD`. |
 | `opening` | Balance before the first ledger row. |
 | `archived` | TRUE hides it; history stays. |
+| `icon` | Picture shown beside the account: a single emoji, or blank. |
 
 Balance = `opening` + everything the ledger moved in − everything it moved out.
 Balances are never stored.
@@ -77,6 +78,7 @@ Balances are never stored.
 | `parent` | Blank for a top-level category, else the parent's `id`. |
 | `type` | `expense` or `income`. |
 | `color` | Hex colour for top-level categories. |
+| `icon` | Picture shown beside the category or sub-category: a single emoji, or blank. |
 
 ## `budgets`
 

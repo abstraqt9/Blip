@@ -79,7 +79,7 @@ const ledgerRows = () => google.tab('ledger').slice(1);
 const col = (row, name) => row[google.tab('ledger')[0].indexOf(name)];
 
 async function device(browser, base) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
   await wire(ctx);
   const p = await ctx.newPage();
   p.errors = [];
