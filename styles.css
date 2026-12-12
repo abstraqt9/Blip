@@ -120,6 +120,7 @@ a.card, .mini { transition: transform 0.2s var(--ease), background 0.2s; }
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-inline: 8px; }
 .three.flat { padding-inline: 0; }
 .stats3 { display: grid; grid-template-columns: repeat(3, auto); gap: 16px; }
+.stats3.wide3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .rows { display: flex; flex-direction: column; }
 .meta { font-size: 12px; color: var(--muted); }
 .meta.dim, .dim { color: var(--dim); }
@@ -263,6 +264,15 @@ a.more:hover { color: var(--text); }
 .colbar { display: flex; align-items: flex-end; }
 .colbar i { display: block; width: 100%; background: var(--line); border-radius: 4px; transform-origin: center bottom; transition: background 0.2s; }
 .col.on .colbar i { background: var(--text); }
+.colbar.pair { gap: 3px; }
+.colbar.pair i { opacity: 0.45; }
+.colbar.pair .in { background: var(--accent); }
+.colbar.pair .out { background: var(--text); }
+.col.on .colbar.pair i { opacity: 1; }
+.col.on .colbar.pair .in { background: var(--accent); }
+button.col:hover .colbar.pair .in, button.col.on:hover .colbar.pair .in { background: var(--accent); }
+button.col:hover .colbar.pair .out { background: var(--text); }
+button.col:hover .colbar.pair i { opacity: 0.8; }
 .col.dim .colbar i { opacity: 0.4; }
 .collabel { font-size: 11px; color: var(--muted); text-align: center; min-height: 13px; }
 .col.on .collabel { color: var(--text); }
@@ -373,13 +383,17 @@ button.col.on:hover .colbar i { background: var(--text); }
   h1 { font-size: 28px; }
   .scrim { align-items: center; }
   .sheet { border-radius: 24px; border-bottom: 1px solid var(--line); max-height: calc(100% - 48px); }
-  .chips, .scroller { margin-inline: 0; padding-inline: 0; flex-wrap: wrap; overflow: visible; }
+  .chips { margin-inline: 0; padding-inline: 0; flex-wrap: wrap; overflow: visible; }
+  .scroller { margin-inline: 0; padding-inline: 0; overflow: visible; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .scroller .mini, .scroller .mini.fact { width: auto; }
   .toasts { bottom: 28px; }
   .pillrow { display: none; }
 }
 @media (min-width: 1280px) {
   .dash { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dash > .wide { grid-column: 1 / -1; }
+  /* Three columns: Recent takes one, so the last row is cash flow, lending, recent. */
+  .dash > .recent { grid-column: span 1; }
 }
 
 /* ---- motion: everything below is skipped when reduced motion is asked for ---- */

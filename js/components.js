@@ -192,6 +192,19 @@ export function Columns({ items, on, pick, height = 84, label }) {
   </div>`;
 }
 
+// Two bars per period, side by side: money in and money out.
+export function PairColumns({ items, on, pick, height = 84 }) {
+  const max = Math.max(...items.map((x) => Math.max(x.a, x.b)), 1);
+  return html`<div class="columns" style=${{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+    ${items.map((x, i) => html`<button type="button" class=${'col' + (on === i ? ' on' : '')} aria-pressed=${on === i}
+      aria-label=${`${x.name}: in ${F.rupees(x.a)}, out ${F.rupees(x.b)}`} onClick=${() => pick(i)}>
+      <span class="colbar pair" style=${{ height: height + 'px' }}>
+        <i class="in" style=${{ height: Math.max(3, (x.a / max) * 100) + '%', animationDelay: i * 35 + 'ms' }}></i>
+        <i class="out" style=${{ height: Math.max(3, (x.b / max) * 100) + '%', animationDelay: i * 35 + 60 + 'ms' }}></i>
+      </span><span class="collabel">${x.label}</span></button>`)}
+  </div>`;
+}
+
 // A month as a calendar of squares, darker where more was spent.
 export function Heatmap({ days, selected, onSelect }) {
   const max = Math.max(...days.map((d) => d.spent), 1);

@@ -3,7 +3,7 @@
 import { html, useState } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, Glyph, Mark, TxRow, txView, Seg, MonthNav, Bar, StackBar, Ring, Donut, Columns, Heatmap, LineChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
+import { Icon, Glyph, Mark, TxRow, txView, Seg, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, LineChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
 import { Num, reduced } from './motion.js';
 import { newDraft } from './txsheet.js';
 import * as Sync from './sync.js';
@@ -84,6 +84,7 @@ export function Home({ ui }) {
   const today = S.today();
   const [weekDay, setWeekDay] = useState(today);
   const [heatDay, setHeatDay] = useState(today);
+  const [flowAt, setFlowAt] = useState(5);
   const nw = S.netWorth();
   const series = S.netWorthSeries(12);
   const month = S.currentMonth();
@@ -113,6 +114,9 @@ export function Home({ ui }) {
   const recent = S.transactions().slice(0, 7);
   const facts = highlights(month);
   const empty = S.transactions().length === 0;
+  const flow = [];
+  for (let i = 5; i >= 0; i--) { const m = S.shiftMonth(month, -i); const st = S.monthStats(m); flow.push({ m, label: F.monthShort(m).slice(0, 1), name: F.monthLabel(m), a: st.income, b: st.spent }); }
+  const picked6 = flow[flowAt];
   const openPeople = S.people().map((p) => ({ p, owes: p.kind === 'receivable', amount: Math.abs(bal[p.id] || 0) })).filter((x) => x.amount > 0.004).sort((a, b) => b.amount - a.amount);
 
   return html`<div class="view">
@@ -188,7 +192,7 @@ export function Home({ ui }) {
         <${CardHead} title="Where it went" href="#insights" link="Spending" />
         <${StackBar} parts=${cats.map((c) => ({ name: c.name, value: c.value, color: c.color }))} />
         <div class="rows">
-          ${cats.slice(0, 5).map((c) => html`<div class="row static slim">
+          ${cats.slice(0, 6).map((c) => html`<div class="row static slim">
             <${Glyph} row=${c} size=${32} /><span class="grow"><span class="title">${c.name}</span><span class="meta">${F.percent(c.value / stats.spent)} of spending</span></span>
             <span class="amt"><span class="title">${F.rupees(c.value)}</span><${Delta} now=${c.value} before=${c.before} /></span>
           </div>`)}
@@ -213,7 +217,17 @@ export function Home({ ui }) {
         </div>
       </section>`}
 
-      <section class="span2">
+      ${!empty && html`<section class="card">
+        <${CardHead} title="Cash flow"><div class="legend"><span><i class="dot" style=${{ background: 'var(--accent)' }}></i>In</span><span><i class="dot" style=${{ background: 'var(--text)' }}></i>Out</span></div><//>
+        <${PairColumns} items=${flow} on=${flowAt} pick=${setFlowAt} height=${92} />
+        <div class="stats3 wide3">
+          <div class="stack"><span class="meta">${picked6.name.split(' ')[0]} in</span><span class="strong pos">${F.rupees(picked6.a)}</span></div>
+          <div class="stack"><span class="meta">Out</span><span class="strong">${F.rupees(picked6.b)}</span></div>
+          <div class="stack"><span class="meta">Kept</span><span class=${'strong' + (picked6.a - picked6.b < 0 ? ' warn' : '')}>${F.rupees(picked6.a - picked6.b)}</span></div>
+        </div>
+      </section>`}
+
+      <section class="span2 recent">
         <${CardHead} title="Recent" href="#activity" link="See all" />
         ${recent.length
           ? html`<div class="card list">${recent.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}</div>`
