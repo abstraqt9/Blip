@@ -1,0 +1,88 @@
+# Sheet schema
+
+The contract between the app and anything else that writes the data (Claude in
+chat, you by hand). One Google Sheet, one tab per table below, header row = the
+column names exactly as written. The app's local store mirrors these tables.
+
+## `ledger` — every money movement (append-only)
+
+Never edit or delete a row. To change a transaction, append a new row with the
+same `id`; to delete it, append one with `deleted` = TRUE. The last row for an
+`id` is the truth.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | text | Unique per transaction, chosen by whoever writes the row (8 random letters/digits). |
+| `ts` | `YYYY-MM-DDTHH:MM` | When it happened, local time. The time of day is required. |
+| `type` | `expense` \| `income` \| `transfer` | See "How each type moves money". |
+| `amount` | number > 0 | Always positive, in `currency`. Direction comes from `type`. |
+| `currency` | `INR` \| `USD` | Currency of `account`. |
+| `account` | account id | Expense: paid from. Income: received into. Transfer: sent from. |
+| `to_account` | account id or blank | Transfer only: received into. |
+| `to_amount` | number or blank | Transfer between currencies only: what arrived, in the receiving account's currency. |
+| `category` | category id or blank | Expense and income only. Top-level category. |
+| `subcategory` | category id or blank | Optional child of `category`. |
+| `note` | text | Free text. |
+| `tags` | text | Comma-separated, lower-case, no `#`. |
+| `source` | `app` \| `claude` \| `import` \| `sample` | Who wrote the row. |
+| `updated_at` | `YYYY-MM-DDTHH:MM` | When this row was written. |
+| `deleted` | TRUE \| FALSE | TRUE marks the transaction as removed. |
+
+### How each type moves money
+
+| `type` | `account` | `to_account` | Net worth |
+|---|---|---|---|
+| `expense` | − amount | — | falls |
+| `income` | + amount | — | rises |
+| `transfer` | − amount | + `to_amount` (or amount) | unchanged, apart from the exchange rate |
+
+Lending and borrowing are transfers to or from a person, and a person is an
+account (`kind` = `receivable` or `payable`):
+
+| Event | `account` → `to_account` |
+|---|---|
+| I lent | my account → person (receivable) |
+| They repaid | person (receivable) → my account |
+| I borrowed | person (payable) → my account |
+| I repaid | my account → person (payable) |
+
+## `accounts`
+
+| Column | Meaning |
+|---|---|
+| `id` | Stable lower-case id used in `ledger` (`main-savings`). |
+| `name` | Display name. Safe to rename. |
+| `kind` | `bank`, `cash`, `wallet`, `investment`, `receivable` (owes me), `payable` (I owe). |
+| `currency` | `INR` or `USD`. |
+| `opening` | Balance before the first ledger row. |
+| `archived` | TRUE hides it; history stays. |
+
+Balance = `opening` + everything the ledger moved in − everything it moved out.
+Balances are never stored.
+
+## `categories`
+
+| Column | Meaning |
+|---|---|
+| `id` | Stable lower-case id (`food`, `eating-out`). Unique within its parent. |
+| `name` | Display name. Safe to rename. |
+| `parent` | Blank for a top-level category, else the parent's `id`. |
+| `type` | `expense` or `income`. |
+| `color` | Hex colour for top-level categories. |
+
+## `budgets`
+
+| Column | Meaning |
+|---|---|
+| `category` | Category `id`, or `*` for the whole month. |
+| `amount` | Rupees per month. |
+
+## `rates`
+
+| Column | Meaning |
+|---|---|
+| `date` | `YYYY-MM-DD` the rate applies from. |
+| `usd_inr` | Rupees per dollar. |
+
+Dollar spending is converted at the rate in force on its date. Dollar balances
+are valued at the latest rate.

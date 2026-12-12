@@ -1,0 +1,115 @@
+// End-to-end check of the app in a phone-sized browser.
+// Run from the repository root:  node tests/e2e.js
+// Needs Playwright (preinstalled in Claude cloud sessions). Exits non-zero on any failure.
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const ROOT = path.resolve(__dirname, '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+
+const server = http.createServer((req, res) => {
+  const rel = decodeURIComponent(req.url.split('?')[0]);
+  const file = path.join(ROOT, rel === '/' ? 'index.html' : rel);
+  if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+});
+
+let failed = 0;
+const check = (ok, what) => { if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + what); };
+const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
+
+(async () => {
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://localhost:${server.address().port}/`;
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  p.on('pageerror', (e) => errors.push(e.message));
+  const key = (k) => p.click(`.keypad [aria-label="${k}"]`);
+  const save = async () => { await p.click('.sheethead .btn.primary'); await p.waitForTimeout(150); };
+  const hero = () => p.textContent('.hero');
+
+  for (const route of ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs']) {
+    await p.goto(base + '#' + route);
+    await p.waitForSelector('h1');
+  }
+  check(errors.length === 0, 'every screen loads without errors');
+
+  await p.goto(base + '#home');
+  const start = await hero();
+
+  await p.click('.fab');
+  for (const k of ['1', '2', '0', 'Plus', '3', '5']) await key(k);
+  check((await p.textContent('.bignum')).includes('155'), 'keypad adds 120 + 35');
+  await p.fill('#tx-note', 'Test lunch #trip');
+  await save();
+  check((await p.textContent('.card.list')).includes('Test lunch #trip'), 'a new expense shows in Recent');
+  check(num(start) - num(await hero()) === 155, 'an expense lowers net worth by its amount');
+
+  await p.click('.card.list .row.tx >> nth=0');
+  for (let i = 0; i < 3; i++) await key('Delete last digit');
+  for (const k of ['2', '0', '0']) await key(k);
+  await save();
+  check(num(start) - num(await hero()) === 200, 'an edit replaces the old amount');
+  await p.click('.card.list .row.tx >> nth=0');
+  await p.click('.btn.danger'); await p.click('.btn.danger');
+  await p.waitForTimeout(150);
+  check((await hero()) === start, 'a delete restores net worth');
+
+  await p.click('.fab');
+  await p.click('.seg button:has-text("Transfer")');
+  await p.click('.field:has-text("From")'); await p.click('.picker .row:has-text("USD account")');
+  await p.click('.field:has-text("To")'); await p.click('.picker .row:has-text("Main Savings")');
+  for (const k of ['1', '0', '0']) await key(k);
+  check(num(await p.inputValue('#tx-arrives')) > 100, 'a dollar-to-rupee transfer pre-fills the amount that arrives');
+  await save();
+  check((await hero()) === start, 'a transfer leaves net worth unchanged');
+
+  await p.click('.fab');
+  await p.click('.seg button:has-text("People")');
+  await p.click('.field:has-text("Person")');
+  await p.fill('#new-person', 'Rohan'); await p.click('.picker .inline .btn');
+  for (const k of ['1', '0', '0', '0']) await key(k);
+  await save();
+  check((await hero()) === start, 'lending leaves net worth unchanged');
+  check((await p.textContent('.strip')).includes('9,500'), 'lending raises what is owed to you');
+
+  await p.click('.fab'); await save();
+  check((await p.textContent('.error')).includes('above zero'), 'a zero amount is refused');
+  await p.click('.sheethead .iconbtn');
+
+  await p.goto(base + '#activity');
+  await p.click('.chip:has-text("Lent and borrowed")');
+  const rows = await p.locator('.daylist .row.tx').allTextContents();
+  check(rows.length > 0 && rows.every((r) => /Lent to|repaid|Borrowed|Repaid/.test(r)), 'the people filter shows only people rows');
+
+  await p.goto(base + '#wallet');
+  await p.click('.card.list .row:has-text("Cash")');
+  await p.waitForSelector('.daylist');
+  check((await p.textContent('main')).includes('Cash only'), 'tapping an account filters Activity to it');
+
+  await p.goto(base + '#categories');
+  await p.fill('#new-cat', 'Travel'); await p.click('form:has(#new-cat) .btn');
+  await p.fill('#sub-travel', 'Flights'); await p.click('form:has(#sub-travel) .btn');
+  check((await p.textContent('main')).includes('Flights'), 'a category and sub-category can be added');
+
+  await p.goto(base + '#budgets');
+  await p.click('.btn:has-text("Change monthly budget")');
+  await p.fill('#budget-amount', '30000'); await p.click('.form .btn.primary');
+  check((await p.textContent('main')).includes('30,000'), 'the monthly budget can be changed');
+
+  await p.goto(base + '#people'); await p.reload(); await p.waitForSelector('h1');
+  check((await p.textContent('main')).includes('Rohan'), 'data survives a reload');
+
+  check(errors.length === 0, 'no errors during the run' + (errors.length ? ': ' + errors.join(' | ') : ''));
+  await browser.close();
+  server.close();
+  console.log(failed ? `${failed} check(s) failed` : 'All checks passed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

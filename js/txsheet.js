@@ -1,0 +1,204 @@
+// The add / edit transaction sheet: keypad, type switch, pickers.
+
+import { html, useState, useEffect, useRef } from '../vendor/htm-preact.js';
+import * as S from './store.js';
+import * as F from './format.js';
+import { Icon, Seg, Sheet, ConfirmButton } from './components.js';
+
+const DIRS = [['lend', 'I lent'], ['repaid', 'They repaid'], ['borrow', 'I borrowed'], ['repay', 'I repaid']];
+const personKind = (dir) => (dir === 'lend' || dir === 'repaid' ? 'receivable' : 'payable');
+
+function evaluate(expr) {
+  const parts = expr.replace(/[+-]$/, '').match(/[+-]?[^+-]+/g) || ['0'];
+  return Math.max(0, Math.round(parts.reduce((a, p) => a + (parseFloat(p) || 0), 0) * 100) / 100);
+}
+
+// A blank draft, pre-filled with whatever was used last for that kind of entry.
+export function newDraft(patch = {}) {
+  const txs = S.transactions();
+  const lastExpense = txs.find((t) => t.type === 'expense');
+  const first = S.realAccounts()[0];
+  return {
+    id: '', mode: 'expense', expr: '0', ts: S.isoLocal(new Date()), note: '',
+    account: lastExpense ? lastExpense.account : first ? first.id : '', to_account: '',
+    category: lastExpense ? lastExpense.category : '', subcategory: lastExpense ? lastExpense.subcategory : '',
+    dir: 'lend', person: '', arrives: '', ...patch,
+  };
+}
+
+export function draftFrom(t) {
+  const base = { id: t.id, expr: String(t.amount), ts: t.ts, note: t.note || '', to_account: '', category: '', subcategory: '', dir: 'lend', person: '', arrives: '' };
+  if (t.type === 'expense' || t.type === 'income') return { ...base, mode: t.type, account: t.account, category: t.category, subcategory: t.subcategory };
+  const from = S.account(t.account), to = S.account(t.to_account);
+  const arrives = t.to_amount === '' ? '' : String(t.to_amount);
+  if (S.isPerson(to)) return { ...base, mode: 'people', dir: to.kind === 'receivable' ? 'lend' : 'repay', person: to.id, account: from.id, arrives };
+  if (S.isPerson(from)) return { ...base, mode: 'people', dir: from.kind === 'receivable' ? 'repaid' : 'borrow', person: from.id, account: to.id, arrives };
+  return { ...base, mode: 'transfer', account: t.account, to_account: t.to_account, arrives };
+}
+
+// The two ends of the money movement for the draft, as account ids.
+function ends(d) {
+  if (d.mode === 'transfer') return [d.account, d.to_account];
+  if (d.mode === 'people') return d.dir === 'lend' || d.dir === 'repay' ? [d.account, d.person] : [d.person, d.account];
+  return [d.account, ''];
+}
+
+export function TxSheet({ initial, onClose }) {
+  const [d, setD] = useState(initial);
+  const [picking, setPicking] = useState(null);
+  const [error, setError] = useState('');
+  const padRef = useRef(null);
+  const set = (patch) => { setError(''); setD((x) => ({ ...x, ...patch })); };
+  useEffect(() => { if (padRef.current) padRef.current.focus(); }, []);
+
+  const [fromId, toId] = ends(d);
+  const from = S.account(fromId), to = S.account(toId);
+  const cur = (d.mode === 'income' ? S.account(d.account) : from || S.account(d.account) || { currency: 'INR' }).currency;
+  const amount = evaluate(d.expr);
+  const cross = from && to && from.currency !== to.currency;
+  const rate = S.rateOn(S.dayKey(d.ts));
+  const computedArrival = cross ? (from.currency === 'USD' ? Math.round(amount * rate) : Math.round((amount / rate) * 100) / 100) : 0;
+  const arrival = d.arrives !== '' ? Number(d.arrives) : computedArrival;
+
+  const press = (k) => {
+    let e = d.expr;
+    const last = e.slice(-1), lastNum = e.split(/[+-]/).pop();
+    if (k === 'del') e = e.slice(0, -1) || '0';
+    else if (k === '=') e = String(evaluate(e));
+    else if (k === '+' || k === '-') e = last === '+' || last === '-' ? e.slice(0, -1) + k : e + k;
+    else if (k === '.') { if (!lastNum.includes('.')) e += lastNum === '' ? '0.' : '.'; }
+    else if (e.length < 14 && !/\.\d\d$/.test(lastNum)) e = e === '0' ? (k === '00' ? '0' : k) : e + k;
+    set({ expr: e, arrives: '' });
+  };
+  const onKey = (ev) => {
+    const k = ev.key;
+    if (/^[0-9]$/.test(k) || k === '.' || k === '+' || k === '-') { press(k); ev.preventDefault(); }
+    else if (k === 'Backspace') { press('del'); ev.preventDefault(); }
+    else if (k === 'Enter') { save(); ev.preventDefault(); }
+  };
+
+  const save = () => {
+    if (!(amount > 0)) return setError('Enter an amount above zero.');
+    const tags = (d.note.match(/#[\w-]+/g) || []).map((t) => t.slice(1).toLowerCase()).join(',');
+    const common = { id: d.id, ts: d.ts, amount, note: d.note.trim(), tags };
+    if (d.mode === 'expense' || d.mode === 'income') {
+      if (!d.account) return setError('Choose an account.');
+      if (!d.category) return setError('Choose a category.');
+      S.saveTransaction({ ...common, type: d.mode, currency: S.account(d.account).currency, account: d.account, category: d.category, subcategory: d.subcategory });
+    } else {
+      if (!from || !to) return setError(d.mode === 'people' ? 'Choose a person and an account.' : 'Choose both accounts.');
+      if (from.id === to.id) return setError('Pick two different accounts.');
+      if (cross && !(arrival > 0)) return setError('Enter the amount that arrives.');
+      S.saveTransaction({ ...common, type: 'transfer', currency: from.currency, account: from.id, to_account: to.id, to_amount: cross ? arrival : '' });
+    }
+    onClose();
+  };
+
+  const switchMode = (mode) => {
+    const patch = { mode };
+    if (mode === 'income' || mode === 'expense') {
+      const lastOfType = S.transactions().find((t) => t.type === mode);
+      const ok = S.category(d.category) && S.category(d.category).type === mode;
+      if (!ok) { patch.category = lastOfType ? lastOfType.category : ''; patch.subcategory = lastOfType ? lastOfType.subcategory : ''; }
+      if (mode === 'income' && lastOfType && !d.id) patch.account = lastOfType.account;
+    }
+    set(patch);
+  };
+
+  if (picking) {
+    return html`<${Sheet} title=${picking.title} onClose=${() => setPicking(null)}>
+      <${Picker} kind=${picking.kind} type=${d.mode} personKind=${personKind(d.dir)} exclude=${picking.exclude} fieldKey=${picking.key}
+        onPick=${(patch) => { set(patch(d)); setPicking(null); }} />
+    <//>`;
+  }
+
+  const catName = () => {
+    const c = S.category(d.category); if (!c) return 'Choose';
+    const s = d.subcategory && S.subcategory(d.category, d.subcategory);
+    return s ? `${c.name} › ${s.name}` : c.name;
+  };
+  const accName = (id) => { const a = S.account(id); return a ? `${a.name} · ${a.currency}` : 'Choose'; };
+  const field = (label, value, open) => html`<button type="button" class="field" onClick=${open}><span class="meta">${label}</span><span class="strong">${value}</span></button>`;
+  const sign = d.mode === 'expense' ? '−' : d.mode === 'income' ? '+' : '';
+  const hasOp = /[+-]/.test(d.expr.slice(1));
+  const keys = ['1', '2', '3', 'del', '4', '5', '6', '+', '7', '8', '9', '-', '.', '0', '00', '='];
+  const keyLabel = { del: 'Delete last digit', '+': 'Plus', '-': 'Minus', '=': 'Equals', '.': 'Decimal point' };
+
+  return html`<${Sheet} title=${d.id ? 'Edit transaction' : 'New transaction'} onClose=${onClose}
+    action=${html`<button type="button" class="btn primary" onClick=${save}>Save</button>`}>
+    <${Seg} options=${[['expense', 'Expense'], ['income', 'Income'], ['transfer', 'Transfer'], ['people', 'People']]} value=${d.mode} onPick=${switchMode} />
+
+    <div class="amountpad" tabindex="0" ref=${padRef} onKeyDown=${onKey} aria-label="Amount. Type digits or use the keypad.">
+      <span class="meta expr">${hasOp ? d.expr.replace(/-/g, ' − ').replace(/\+/g, ' + ') : ' '}</span>
+      <span class=${'bignum' + (d.mode === 'income' ? ' pos' : '')}>${sign}${F.money(amount, cur)}</span>
+      <span class="meta">${cross ? '' : cur === 'USD' ? `≈ ${F.rupees(amount * rate)} at ${rate}` : ' '}</span>
+    </div>
+
+    ${d.mode === 'people' && html`<${Seg} small options=${DIRS} value=${d.dir} onPick=${(dir) => set({ dir, person: personKind(dir) === personKind(d.dir) ? d.person : '' })} />`}
+
+    <div class="card fields">
+      ${(d.mode === 'expense' || d.mode === 'income') && field('Category', catName(), () => setPicking({ kind: 'category', title: 'Category' }))}
+      ${d.mode === 'expense' && field('Account', accName(d.account), () => setPicking({ kind: 'account', title: 'Paid from', key: 'account' }))}
+      ${d.mode === 'income' && field('Into', accName(d.account), () => setPicking({ kind: 'account', title: 'Received into', key: 'account' }))}
+      ${d.mode === 'transfer' && field('From', accName(d.account), () => setPicking({ kind: 'account', title: 'From account', key: 'account' }))}
+      ${d.mode === 'transfer' && field('To', accName(d.to_account), () => setPicking({ kind: 'account', title: 'To account', key: 'to_account', exclude: d.account }))}
+      ${d.mode === 'people' && field('Person', S.account(d.person) ? S.account(d.person).name : 'Choose', () => setPicking({ kind: 'person', title: personKind(d.dir) === 'receivable' ? 'Who owes you' : 'Who you owe' }))}
+      ${d.mode === 'people' && field(d.dir === 'lend' || d.dir === 'repay' ? 'From' : 'Into', accName(d.account), () => setPicking({ kind: 'account', title: 'Your account', key: 'account' }))}
+      ${cross && html`<label class="field" for="tx-arrives"><span class="meta">Arrives as ${F.symbol(to.currency)}</span>
+        <input id="tx-arrives" type="number" inputmode="decimal" step="any" value=${arrival} onInput=${(e) => set({ arrives: e.target.value })} /></label>`}
+      <label class="field" for="tx-when"><span class="meta">When</span>
+        <input id="tx-when" type="datetime-local" value=${d.ts} onInput=${(e) => e.target.value && set({ ts: e.target.value })} /></label>
+      <label class="field" for="tx-note"><span class="meta">Note</span>
+        <input id="tx-note" type="text" placeholder="Add a note or #tag" value=${d.note} onInput=${(e) => set({ note: e.target.value })} /></label>
+    </div>
+
+    ${error && html`<p class="error" role="alert">${error}</p>`}
+
+    <div class="keypad">
+      ${keys.map((k) => html`<button type="button" class=${'key' + (k === '=' ? ' eq' : keyLabel[k] && k !== '.' ? ' op' : '')} aria-label=${keyLabel[k] || k} onClick=${() => press(k)}>
+        ${k === 'del' ? html`<${Icon} name="back" size=${22} />` : k === '-' ? '−' : k}</button>`)}
+    </div>
+
+    ${d.id && html`<${ConfirmButton} label="Delete transaction" confirmLabel="Tap again to delete" onConfirm=${() => { S.deleteTransaction(d.id); onClose(); }} />`}
+  <//>`;
+}
+
+function Picker({ kind, type, personKind: pk, exclude, fieldKey, onPick }) {
+  const [name, setName] = useState('');
+  const bal = S.balances();
+  if (kind === 'category') {
+    const cats = S.categories(type);
+    return html`<div class="picker">
+      ${cats.map((c) => html`<div class="pickgroup">
+        <button type="button" class="row" onClick=${() => onPick(() => ({ category: c.id, subcategory: '' }))}>
+          <span class="dot" style=${{ background: c.color }}></span><span class="grow title">${c.name}</span>
+        </button>
+        ${S.subcategories(c.id).length > 0 && html`<div class="chips wrap">
+          ${S.subcategories(c.id).map((s) => html`<button type="button" class="chip" onClick=${() => onPick(() => ({ category: c.id, subcategory: s.id }))}>${s.name}</button>`)}
+        </div>`}
+      </div>`)}
+    </div>`;
+  }
+  if (kind === 'person') {
+    const list = S.people().filter((p) => p.kind === pk);
+    const add = () => { if (!name.trim()) return; const a = S.addAccount({ name, kind: pk, currency: 'INR', opening: 0 }); onPick(() => ({ person: a.id })); };
+    return html`<div class="picker">
+      ${list.map((p) => html`<button type="button" class="row" onClick=${() => onPick(() => ({ person: p.id }))}>
+        <span class="grow title">${p.name}</span><span class="meta">${F.money(Math.abs(bal[p.id] || 0), p.currency)}</span></button>`)}
+      <form class="inline" onSubmit=${(e) => { e.preventDefault(); add(); }}>
+        <label class="sr" for="new-person">New person</label>
+        <input id="new-person" type="text" placeholder="New person's name" value=${name} onInput=${(e) => setName(e.target.value)} />
+        <button type="submit" class="btn">Add</button>
+      </form>
+    </div>`;
+  }
+  const groups = [['Cash and bank', (a) => a.kind !== 'investment'], ['Investments', (a) => a.kind === 'investment']];
+  return html`<div class="picker">
+    ${groups.map(([label, test]) => {
+      const list = S.realAccounts().filter((a) => test(a) && a.id !== exclude);
+      return list.length > 0 && html`<h3 class="grouplabel">${label}</h3>
+        ${list.map((a) => html`<button type="button" class="row" onClick=${() => onPick(() => ({ [fieldKey]: a.id, arrives: '' }))}>
+          <span class="grow title">${a.name}</span><span class="meta">${F.money(bal[a.id] || 0, a.currency)}</span></button>`)}`;
+    })}
+  </div>`;
+}

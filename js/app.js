@@ -1,0 +1,74 @@
+// App shell: routing by #hash, navigation, and the transaction sheet.
+
+import { html, render, useState, useEffect } from '../vendor/htm-preact.js';
+import * as S from './store.js';
+import { Icon } from './components.js';
+import { TxSheet, newDraft, draftFrom } from './txsheet.js';
+import { Home, Activity, Wallet, People, Insights, Categories, Prefs } from './views.js';
+
+const ROUTES = ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs'];
+const routeNow = () => { const h = location.hash.slice(1); return ROUTES.includes(h) ? h : 'home'; };
+
+const TABS = [['home', 'Home', 'home'], ['activity', 'Activity', 'list'], ['insights', 'Insights', 'chart'], ['wallet', 'Wallet', 'wallet']];
+const SIDE = [...TABS, ['people', 'Lent and borrowed', 'people'], ['categories', 'Categories', 'tree'], ['prefs', 'Preferences', 'sliders']];
+const section = (route) => (route === 'budgets' || route === 'networth' ? 'insights' : route === 'people' ? 'wallet' : route);
+
+function App() {
+  const [route, setRoute] = useState(routeNow());
+  const [, bump] = useState(0);
+  const [sheet, setSheet] = useState(null);
+  const [filters, setF] = useState({ type: 'all', account: '', q: '', month: S.currentMonth() });
+
+  useEffect(() => {
+    const onHash = () => { setRoute(routeNow()); const m = document.querySelector('main'); if (m) m.scrollTop = 0; };
+    window.addEventListener('hashchange', onHash);
+    const off = S.subscribe(() => bump((n) => n + 1));
+    return () => { window.removeEventListener('hashchange', onHash); off(); };
+  }, []);
+
+  const setFilters = (patch) => setF((f) => ({ ...f, ...patch }));
+  const ui = {
+    openTx: (draft) => setSheet(draft || newDraft()),
+    editTx: (t) => setSheet(draftFrom(t)),
+    showAccount: (id) => { setFilters({ account: id, type: 'all', q: '' }); location.hash = 'activity'; },
+  };
+  const here = section(route);
+
+  return html`<div class="shell">
+    <nav class="side" aria-label="Sections">
+      <button type="button" class="btn primary wide" onClick=${() => ui.openTx()}><${Icon} name="plus" size=${18} stroke=${2.25} /> New transaction</button>
+      ${SIDE.map(([id, label, icon]) => html`<a href=${'#' + id} class=${(id === 'people' || id === 'categories' || id === 'prefs' ? route === id : here === id && route !== 'people') ? 'on' : ''}
+        aria-current=${route === id ? 'page' : null}><${Icon} name=${icon} size=${18} />${label}</a>`)}
+      <p class="sidefoot meta dim"><i class="dot" style=${{ background: 'var(--warn)' }}></i>Prototype · sample data, saved in this browser only</p>
+    </nav>
+
+    <main>
+      ${route === 'home' && html`<${Home} ui=${ui} />`}
+      ${route === 'activity' && html`<${Activity} ui=${ui} filters=${filters} setFilters=${setFilters} />`}
+      ${here === 'insights' && html`<${Insights} tab=${route} />`}
+      ${route === 'wallet' && html`<${Wallet} ui=${ui} />`}
+      ${route === 'people' && html`<${People} ui=${ui} />`}
+      ${route === 'categories' && html`<${Categories} />`}
+      ${route === 'prefs' && html`<${Prefs} />`}
+    </main>
+
+    <nav class="tabs" aria-label="Main">
+      ${TABS.slice(0, 2).map(([id, label, icon]) => html`<a href=${'#' + id} class=${here === id ? 'on' : ''} aria-current=${route === id ? 'page' : null}><${Icon} name=${icon} size=${22} />${label}</a>`)}
+      <button type="button" class="fab" aria-label="New transaction" onClick=${() => ui.openTx()}><${Icon} name="plus" size=${24} stroke=${2.25} /></button>
+      ${TABS.slice(2).map(([id, label, icon]) => html`<a href=${'#' + id} class=${here === id ? 'on' : ''} aria-current=${route === id ? 'page' : null}><${Icon} name=${icon} size=${22} />${label}</a>`)}
+    </nav>
+
+    ${sheet && html`<${TxSheet} key=${sheet.id || 'new'} initial=${sheet} onClose=${() => setSheet(null)} />`}
+  </div>`;
+}
+
+S.init();
+render(html`<${App} />`, document.getElementById('app'));
+
+// Offline support when served as a real site (https or localhost). Sandboxed
+// previews refuse service workers; the app works without one.
+try {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+} catch (e) { /* not available here */ }
