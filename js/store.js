@@ -478,6 +478,41 @@ export function largestExpense(month) {
   return best && { t: best, value: bestV };
 }
 
+// Net worth at the end of every day from the day before the first transaction
+// to today, split by where it sits. Dollars are valued at each day's rate.
+export function netWorthDaily() {
+  return cached('nwdaily', () => {
+    const txs = [...transactions()].reverse();
+    const last = today();
+    const first = txs.length ? addDays(dayKey(txs[0].ts), -1) : last;
+    const bal = {};
+    for (const a of state.accounts) bal[a.id] = a.opening || 0;
+    const out = [];
+    let i = 0;
+    for (let day = first; day <= last; day = addDays(day, 1)) {
+      for (; i < txs.length && dayKey(txs[i].ts) <= day; i++) {
+        const t = txs[i];
+        if (t.type === 'expense') bal[t.account] -= t.amount;
+        else if (t.type === 'income') bal[t.account] += t.amount;
+        else { bal[t.account] -= t.amount; bal[t.to_account] += (t.to_amount === '' ? t.amount : Number(t.to_amount)); }
+      }
+      const rate = rateOn(day);
+      const p = { day, cash: 0, usd: 0, inv: 0, owed: 0, owe: 0 };
+      for (const a of state.accounts) {
+        const v = a.currency === 'USD' ? bal[a.id] * rate : bal[a.id];
+        if (a.kind === 'receivable') p.owed += v;
+        else if (a.kind === 'payable') p.owe -= v;
+        else if (a.kind === 'investment') p.inv += v;
+        else if (a.currency === 'USD') p.usd += v;
+        else p.cash += v;
+      }
+      p.total = p.cash + p.usd + p.inv + p.owed - p.owe;
+      out.push(p);
+    }
+    return out;
+  });
+}
+
 // How much each account's balance moved since the end of last month, in its own currency.
 export function accountChanges() {
   return cached('acctchange', () => {

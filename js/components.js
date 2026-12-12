@@ -1,6 +1,6 @@
 // Shared pieces: icons, the transaction row, charts and small widgets, sheet chrome.
 
-import { html, useState, useEffect } from '../vendor/htm-preact.js';
+import { html, useState, useEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
 import { isFresh } from './motion.js';
@@ -220,44 +220,54 @@ export function Heatmap({ days, selected, onSelect }) {
   </div>`;
 }
 
-// Two lines on one zero-based scale: total net worth and the part held in dollars.
-export function LineChart({ series, height = 200 }) {
-  const [sel, setSel] = useState(series.length - 1);
-  if (series.length < 2) return html`<p class="meta">A trend appears once there are two months of data.</p>`;
-  const i = Math.min(sel, series.length - 1);
+// A daily line you can drag across, like a share-price chart. `index` is the
+// day being read (null = the latest); `onScrub` reports a new one, or null on release.
+export function ScrubChart({ points, index, onScrub, height = 220 }) {
+  const box = useRef(null);
+  const dragging = useRef(false);
+  const n = points.length;
+  const vals = points.map((p) => p.v);
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo || Math.abs(hi) || 1) * 0.16;
+  const bottom = lo - pad, top = hi + pad;
   const W = 600, H = 200;
-  const max = Math.max(...series.map((s) => s.total)) * 1.08 || 1;
-  const x = (k) => ((k + 0.5) * W) / series.length;
-  const y = (v) => H - (Math.max(0, v) / max) * H;
-  const path = (key) => series.map((s, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)} ${y(s[key]).toFixed(1)}`).join('');
-  const area = (key) => `${path(key)}L${x(series.length - 1).toFixed(1)} ${H}L${x(0).toFixed(1)} ${H}Z`;
-  const step = max > 600000 ? 200000 : max > 250000 ? 100000 : 50000;
-  const grid = [];
-  for (let v = step; v < max; v += step) grid.push(v);
-  const first = series[0], last = series[series.length - 1], cur = series[i];
-  const left = ((i + 0.5) / series.length) * 100 + '%';
-  return html`<div class="linechart">
-    <div class="readout"><span class="strong">${F.monthLabel(cur.month)}</span><span><i class="dot" style=${{ background: 'var(--accent)' }}></i>${F.rupees(cur.total)}</span><span><i class="dot" style=${{ background: 'var(--usd)' }}></i>${F.rupees(cur.usdInInr)} in USD</span></div>
-    <div class="plot" style=${{ height: height + 'px' }}>
-      <svg class="wipe" role="img" aria-label=${`Net worth went from ${F.compactRupees(first.total)} in ${F.monthLabel(first.month)} to ${F.compactRupees(last.total)} in ${F.monthLabel(last.month)}`}
-        width="100%" height=${height} viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" fill="none">
-        ${grid.map((v) => html`<path d=${`M0 ${y(v).toFixed(1)}H${W}`} stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke" />`)}
-        <path d=${area('total')} fill="var(--accent)" fill-opacity="0.1" />
-        <path d=${area('usdInInr')} fill="var(--usd)" fill-opacity="0.18" />
-        <path d=${path('total')} stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
-        <path d=${path('usdInInr')} stroke="var(--usd)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+  const x = (i) => (n > 1 ? (i / (n - 1)) * W : W / 2);
+  const y = (v) => H - ((v - bottom) / (top - bottom)) * H;
+  const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join('');
+  const avg = vals.reduce((sum, v) => sum + v, 0) / n;
+  const iHi = vals.indexOf(hi), iLo = vals.lastIndexOf(lo);
+  const at = index == null ? n - 1 : Math.min(index, n - 1);
+  const pct = (i) => (x(i) / W) * 100;
+  const side = (i) => (pct(i) > 62 ? ' left' : '');
+  const pick = (e) => {
+    const r = box.current.getBoundingClientRect();
+    onScrub(Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (n - 1)));
+  };
+  const down = (e) => { dragging.current = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ } pick(e); };
+  const move = (e) => { if (dragging.current || e.pointerType === 'mouse') pick(e); };
+  const up = (e) => { dragging.current = false; if (e.pointerType !== 'mouse') onScrub(null); };
+  const key = (e) => {
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: n - 1 }[e.key];
+    if (to != null) { onScrub(Math.max(0, Math.min(n - 1, to))); e.preventDefault(); }
+    else if (e.key === 'Escape') onScrub(null);
+  };
+  const mid = Math.floor((n - 1) / 2);
+  return html`<div class="scrub">
+    <div class="plot" ref=${box} style=${{ height: height + 'px' }} tabindex="0" role="slider" aria-label="Day on the chart"
+      aria-valuemin="0" aria-valuemax=${n - 1} aria-valuenow=${at} aria-valuetext=${`${F.dayLong(points[at].day)}: ${F.rupees(points[at].v)}`}
+      onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onPointerLeave=${(e) => { if (e.pointerType === 'mouse') onScrub(null); }} onKeyDown=${key}>
+      <svg class="wipe" aria-hidden="true" width="100%" height=${height} viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" fill="none">
+        <path d=${`M0 ${y(avg).toFixed(1)}H${W}`} stroke="var(--dim)" stroke-width="1" stroke-dasharray="2 6" vector-effect="non-scaling-stroke" />
+        <path d=${`${line}L${W} ${H}L0 ${H}Z`} fill="var(--accent)" fill-opacity="0.12" />
+        <path d=${line} stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
       </svg>
-      ${grid.map((v) => html`<span class="gridlabel" style=${{ top: `calc(${(y(v) / H) * 100}% - 16px)` }}>${F.compactRupees(v)}</span>`)}
-      <span class="marker" style=${{ left }}></span>
-      <span class="markdot" style=${{ left, top: (y(cur.total) / H) * 100 + '%', background: 'var(--accent)' }}></span>
-      <span class="markdot" style=${{ left, top: (y(cur.usdInInr) / H) * 100 + '%', background: 'var(--usd)' }}></span>
-      <div class="hits" style=${{ gridTemplateColumns: `repeat(${series.length}, minmax(0, 1fr))` }}>
-        ${series.map((s, k) => html`<button type="button" aria-label=${`${F.monthLabel(s.month)}: ${F.rupees(s.total)}`} aria-pressed=${k === i} onClick=${() => setSel(k)} onMouseEnter=${() => setSel(k)} onFocus=${() => setSel(k)}></button>`)}
-      </div>
+      <span class=${'tag hi' + side(iHi)} style=${{ left: pct(iHi) + '%', top: (y(hi) / H) * 100 + '%' }}>${F.compactRupees(hi)}</span>
+      <span class=${'tag lo' + side(iLo)} style=${{ left: pct(iLo) + '%', top: (y(lo) / H) * 100 + '%' }}>${F.compactRupees(lo)}</span>
+      <span class="tag avg" style=${{ top: (y(avg) / H) * 100 + '%' }}>avg ${F.compactRupees(avg)}</span>
+      ${index != null && html`<span class="marker" style=${{ left: pct(at) + '%' }}></span>`}
+      <span class=${'markdot' + (index == null ? ' live' : '')} style=${{ left: pct(at) + '%', top: (y(points[at].v) / H) * 100 + '%' }}></span>
     </div>
-    <div class="xlabels" style=${{ gridTemplateColumns: `repeat(${series.length}, minmax(0, 1fr))` }}>
-      ${series.map((s, k) => html`<span class=${k === i ? 'now' : ''}>${series.length > 8 ? F.monthShort(s.month).slice(0, 1) : F.monthShort(s.month)}</span>`)}
-    </div>
+    <div class="between"><span class="meta">${F.shortDate(points[0].day)}</span><span class="meta">${F.shortDate(points[mid].day)}</span><span class="meta">${F.shortDate(points[n - 1].day)}</span></div>
   </div>`;
 }
 

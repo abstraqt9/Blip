@@ -3,7 +3,7 @@
 import { html, useState } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, Glyph, Mark, TxRow, txView, Seg, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, LineChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
+import { Icon, Glyph, Mark, TxRow, txView, Seg, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
 import { Num, reduced } from './motion.js';
 import { newDraft } from './txsheet.js';
 import * as Sync from './sync.js';
@@ -130,7 +130,7 @@ export function Home({ ui }) {
       <section class="card big span2">
         <div class="split">
           <div class="stack">
-            <span class="meta">Net worth</span>
+            <a class="meta more" href="#networth">Net worth<${Icon} name="right" size=${14} stroke=${2} /></a>
             <${Num} cls="hero" value=${nw.total} fmt=${F.rupees} />
             <span class=${delta >= 0 ? 'pos small' : 'warn small'}>${F.rupees(delta, { sign: 'always' })} since 1 ${monthName.slice(0, 3)}</span>
           </div>
@@ -622,41 +622,88 @@ function BudgetSheet({ item, onClose }) {
   <//>`;
 }
 
+const RANGES = [['1W', 7, 'Past week'], ['1M', 30, 'Past month'], ['3M', 91, 'Past 3 months'], ['6M', 182, 'Past 6 months'], ['YTD', 0, 'This year'], ['1Y', 365, 'Past year'], ['MAX', -1, 'All time']];
+const SERIES = [['total', 'Net worth'], ['cash', 'Bank'], ['usd', 'Dollars'], ['inv', 'Invested']];
+const SERIES_NAME = { total: 'Net worth', cash: 'Cash and bank', usd: 'Dollars', inv: 'Investments' };
+
 function NetWorthTab() {
-  const nw = S.netWorth();
-  const series = S.netWorthSeries(12);
-  const bal = S.balances();
-  const inv = S.realAccounts().filter((a) => a.kind === 'investment').reduce((s, a) => s + S.toInr(bal[a.id], a.currency), 0);
-  const lines = [
-    ['Cash and bank, INR', nw.inr - inv, ''], ['Held in USD', nw.usdInInr, F.money(nw.usd, 'USD')], ['Investments', inv, ''],
-    ['Owed to you', nw.owedToYou, ''], ['You owe', -nw.youOwe, ''],
-  ];
-  const at = (k) => (series.length > k ? series[series.length - 1 - k].total : null);
-  const changes = [['1 month', at(1)], ['3 months', at(3)], ['6 months', at(6)], [`${series.length - 1} months`, series.length > 1 ? series[0].total : null]].filter(([, v], i, all) => v != null && all.findIndex((x) => x[0] === all[i][0]) === i);
-  const steps = series.slice(1).map((s, i) => ({ label: F.monthShort(s.month).slice(0, 1), name: F.monthLabel(s.month), value: Math.abs(s.total - series[i].total), dim: s.total < series[i].total }));
+  const [range, setRange] = useState('6M');
+  const [series, setSeries] = useState('total');
+  const [idx, setIdx] = useState(null);
+  const all = S.netWorthDaily();
+  const today = S.today();
+  const [, days, rangeName] = RANGES.find((r) => r[0] === range);
+  const from = days < 0 ? all[0].day : days === 0 ? today.slice(0, 4) + '-01-01' : S.addDays(today, -days);
+  let pts = all.filter((p) => p.day >= from);
+  if (pts.length < 2) pts = all.slice(-2);
+  if (pts.length < 2) return html`<p class="empty">A trend appears once there are a couple of days of history.</p>`;
+  const at = idx == null ? pts.length - 1 : Math.min(idx, pts.length - 1);
+  const first = pts[0], cur = pts[at];
+  const v = cur[series], v0 = first[series], change = v - v0;
+  const vals = pts.map((p) => p[series]);
+  const hi = Math.max(...vals), lo = Math.min(...vals);
+  const dayOf = (val) => pts[vals.indexOf(val)].day;
+  const signed = (x) => F.rupees(x, { sign: 'always' });
+  const rel = (x, base) => (Math.abs(base) > 0.5 ? ` (${x >= 0 ? '+' : '−'}${(Math.abs(x / base) * 100).toFixed(1)}%)` : '');
+
+  const groups = [['Cash and bank', 'cash', 1], ['Dollars', 'usd', 1], ['Investments', 'inv', 1], ['Owed to you', 'owed', 1], ['You owe', 'owe', -1]]
+    .map(([name, key, good]) => ({ name, key, good, now: cur[key], moved: cur[key] - first[key] })).filter((g) => Math.abs(g.now) > 0.5 || Math.abs(g.moved) > 0.5);
+  const assets = cur.cash + cur.usd + cur.inv + cur.owed || 1;
+  const b0 = S.balances(first.day + 'T23:59'), b1 = S.balances(cur.day + 'T23:59');
+  const movers = S.accounts().map((a) => ({ a, now: b1[a.id] || 0, moved: (b1[a.id] || 0) - (b0[a.id] || 0) }))
+    .filter((m) => Math.abs(m.moved) > 0.005).sort((p, q) => Math.abs(S.toInr(q.moved, q.a.currency)) - Math.abs(S.toInr(p.moved, p.a.currency))).slice(0, 6);
+  const months = S.netWorthSeries(12);
+  const steps = months.slice(1).map((m, i) => ({ label: F.monthShort(m.month).slice(0, 1), name: F.monthLabel(m.month), value: Math.abs(m.total - months[i].total), dim: m.total < months[i].total }));
+
   return html`<div class="dash">
     <section class="card span2">
-      <div class="between end">
-        <div class="stack"><span class="meta">Net worth today</span><${Num} cls="num xxl" value=${nw.total} fmt=${F.rupees} /></div>
+      <${Seg} small options=${SERIES} value=${series} onPick=${(k) => { setSeries(k); setIdx(null); }} />
+      <div class="stack nwhead">
+        <span class="meta">${SERIES_NAME[series]}${idx != null ? ' on ' + F.dayLong(cur.day) : ' today'}</span>
+        ${idx == null ? html`<${Num} cls="hero" value=${v} fmt=${F.rupees} />` : html`<span class="hero">${F.rupees(v)}</span>`}
+        <span class=${'small ' + (change >= 0 ? 'pos' : 'warn')}>${signed(change)}${rel(change, v0)}
+          <span class="meta"> ${idx == null ? `${rangeName.toLowerCase()} · ${F.shortDate(first.day)} to ${F.shortDate(cur.day)}` : `since ${F.shortDate(first.day)}`}</span></span>
       </div>
-      <${LineChart} series=${series} />
-      <p class="meta dim">Each month is valued at that month's exchange rate. Today uses ₹${S.rateNow()} per dollar. Tap a month to read it.</p>
+      <${ScrubChart} points=${pts.map((p) => ({ day: p.day, v: p[series] }))} index=${idx} onScrub=${setIdx} />
+      <${Seg} small options=${RANGES.map(([k]) => [k, k])} value=${range} onPick=${(k) => { setRange(k); setIdx(null); }} />
+      <p class="tiny dim">Drag across the chart to read any day. Dollars are valued at each day's exchange rate; today uses ₹${S.rateNow()}.</p>
     </section>
+
     <section class="card">
-      <${CardHead} title="Change" />
-      <div class="rows">
-        ${changes.map(([label, then]) => html`<div class="row static slim"><span class="grow"><span class="title">Over ${label}</span><span class="meta">from ${F.rupees(then)}</span></span>
-          <span class="amt"><span class=${'title ' + (nw.total >= then ? 'pos' : 'warn')}>${F.rupees(nw.total - then, { sign: 'always' })}</span><${Delta} now=${nw.total} before=${then} goodWhenUp /></span></div>`)}
+      <${CardHead} title=${rangeName} />
+      <div class="statgrid">
+        <div class="stack"><span class="meta">Started at</span><span class="strong">${F.rupees(v0)}</span><span class="tiny dim">${F.shortDate(first.day)}</span></div>
+        <div class="stack"><span class="meta">Average</span><span class="strong">${F.rupees(vals.reduce((sum, x) => sum + x, 0) / vals.length)}</span><span class="tiny dim">over ${F.count(vals.length, 'day')}</span></div>
+        <div class="stack"><span class="meta">Highest</span><span class="strong pos">${F.rupees(hi)}</span><span class="tiny dim">${F.shortDate(dayOf(hi))}</span></div>
+        <div class="stack"><span class="meta">Lowest</span><span class="strong">${F.rupees(lo)}</span><span class="tiny dim">${F.shortDate(dayOf(lo))}</span></div>
       </div>
     </section>
+
+    <section class="card">
+      <${CardHead} title=${idx == null ? 'Where it sits' : 'Where it sat on ' + F.shortDate(cur.day)} />
+      <div class="rows">
+        ${groups.map((g) => html`<div class="row static slim"><span class="grow"><span class="title">${g.name}</span>
+            <span class="catbar"><i style=${{ width: Math.min(100, (Math.abs(g.now) / assets) * 100) + '%', background: g.good < 0 ? 'var(--warn)' : g.key === 'usd' ? 'var(--usd)' : 'var(--accent)' }}></i></span></span>
+          <span class="amt"><span class=${'title' + (g.good < 0 ? ' warn' : '')}>${F.rupees(g.good < 0 ? -g.now : g.now)}</span>
+            <span class=${'delta ' + (Math.abs(g.moved) < 0.5 ? '' : g.moved * g.good > 0 ? 'good' : 'bad')}>${Math.abs(g.moved) < 0.5 ? 'no change' : signed(g.moved)}</span></span></div>`)}
+      </div>
+    </section>
+
+    ${movers.length > 0 && html`<section class="card">
+      <${CardHead} title="What moved"><span class="meta">${F.shortDate(first.day)} to ${F.shortDate(cur.day)}</span><//>
+      <div class="rows">
+        ${movers.map((m) => html`<div class="row static slim">
+          ${S.isPerson(m.a) ? html`<span class=${'avatar sm' + (m.a.kind === 'payable' ? ' owe' : '')} aria-hidden="true">${m.a.name.slice(0, 1).toUpperCase()}</span>` : html`<${Glyph} row=${m.a} fallback="wallet" size=${32} />`}
+          <span class="grow"><span class="title">${m.a.name}</span><span class="meta">now ${F.money(m.now, m.a.currency)}</span></span>
+          <span class=${'title ' + (m.moved > 0 ? 'pos' : 'warn')}>${F.money(m.moved, m.a.currency, { sign: 'always' })}</span>
+        </div>`)}
+      </div>
+    </section>`}
+
     ${steps.length > 0 && html`<section class="card">
       <${CardHead} title="Added each month"><span class="meta">faded = fell</span><//>
       <${Columns} items=${steps} on=${steps.length - 1} label="Change in net worth each month" />
     </section>`}
-    <section class="card list span2">
-      ${lines.map(([label, v, extra]) => html`<div class="row static"><span class="grow"><span class="title">${label}</span><span class="catbar"><i style=${{ width: Math.min(100, (Math.abs(v) / (nw.assets || 1)) * 100) + '%', background: v < 0 ? 'var(--warn)' : 'var(--accent)' }}></i></span></span>
-        <span class="amt"><span class=${'title' + (v < 0 ? ' warn' : '')}>${F.rupees(v)}</span>${extra && html`<span class="meta dim">${extra}</span>`}</span></div>`)}
-    </section>
   </div>`;
 }
 

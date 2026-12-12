@@ -112,6 +112,27 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.fill('#budget-amount', '30000'); await p.click('.form .btn.primary');
   check((await p.textContent('main')).includes('30,000'), 'the monthly budget can be changed');
 
+  // Net worth: ranges, and reading a day by dragging across the chart.
+  await p.goto(base + '#networth'); await p.waitForSelector('.scrub .plot');
+  const headline = () => p.textContent('.nwhead');
+  const idle = await headline();
+  check(/today/.test(idle) && /past 6 months/.test(idle), 'net worth opens on today over the past six months');
+  await p.click('.seg button:has-text("1M")');
+  check(/past month/.test(await headline()), 'choosing a range changes the period');
+  const plot = await p.locator('.scrub .plot').boundingBox();
+  await p.mouse.move(plot.x + plot.width * 0.3, plot.y + plot.height / 2);
+  const mid = await headline();
+  check(/ on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d/.test(mid) && /since/.test(mid) && mid !== idle, 'moving across the chart reads that day, with its change since the start');
+  await p.mouse.move(plot.x + plot.width * 0.8, plot.y + plot.height / 2);
+  check((await headline()) !== mid, 'a different point on the chart gives a different day');
+  await p.mouse.move(plot.x - 40, plot.y - 40);
+  check(/today/.test(await headline()), 'leaving the chart returns to today');
+  await p.focus('.scrub .plot'); await p.keyboard.press('ArrowLeft');
+  check(/ on /.test(await headline()), 'the chart can be stepped through with the arrow keys');
+  await p.keyboard.press('Escape');
+  await p.click('.seg button:has-text("Invested")');
+  check(/Investments today/.test(await headline()), 'the chart can show one part of net worth');
+
   await p.goto(base + '#people'); await p.reload(); await p.waitForSelector('h1');
   check((await p.textContent('main')).includes('Rohan'), 'data survives a reload');
 

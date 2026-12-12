@@ -289,7 +289,18 @@ button.col.on:hover .colbar i { background: var(--text); }
 .cell.today { box-shadow: 0 0 0 2px var(--usd); }
 .cell.on { box-shadow: 0 0 0 2px var(--text); }
 .cell:not(.lf):active { transform: scale(0.9); }
-.linechart, .pacechart { display: flex; flex-direction: column; gap: 8px; }
+.linechart, .pacechart, .scrub { display: flex; flex-direction: column; gap: 8px; }
+.scrub .plot { position: relative; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; border-radius: 10px; }
+.scrub svg { display: block; }
+.scrub .tag { position: absolute; font-size: 11px; color: var(--muted); white-space: nowrap; pointer-events: none; transform: translate(6px, -50%); }
+.scrub .tag.left { transform: translate(calc(-100% - 6px), -50%); }
+.scrub .tag.hi { margin-top: -10px; color: var(--text); }
+.scrub .tag.lo { margin-top: 12px; }
+.scrub .tag.avg { left: 0; transform: translate(0, -130%); color: var(--dim); }
+.scrub .markdot { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 6px; background: var(--accent); transition: none; }
+.scrub .marker { transition: none; }
+.nwhead { gap: 6px; }
+.statgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
 .linechart .plot { position: relative; }
 .linechart svg, .pacechart svg { display: block; }
 .readout { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; color: var(--muted); }
@@ -438,6 +449,8 @@ button.col.on:hover .colbar i { background: var(--text); }
   .mark .ring1 { transform-box: fill-box; transform-origin: center; animation: ringOut 3.2s ease-in-out infinite; }
   .mark .ring2 { transform-box: fill-box; transform-origin: center; animation: ringOut 3.2s ease-in-out 0.5s infinite; }
   .pill .dot.live { animation: blink 0.9s ease-in-out infinite; }
+  .scrub .markdot.live { box-shadow: 0 0 0 0 var(--accent); animation: halo 2.4s ease-out infinite; }
+  @keyframes halo { from { box-shadow: 0 0 0 0 var(--accent); } to { box-shadow: 0 0 0 12px transparent; } }
   .cell.today { animation: popIn 0.35s var(--ease) both; }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {

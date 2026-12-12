@@ -63,7 +63,8 @@ their MoneyThings workflow. Expect large changes.
 - `js/format.js` — money (Indian digit grouping) and dates.
 - `js/motion.js` — count-up numbers, toast, the "just saved" row marker.
 - `js/components.js` — icons, transaction row, charts and widgets (bars,
-  heatmap, ring, stacked bar, line and pace charts), sheet chrome.
+  heatmap, ring, stacked bar, pace chart, and `ScrubChart`, the daily line you
+  drag across on the net worth screen), sheet chrome.
 - `js/txsheet.js` — add/edit transaction sheet and pickers.
 - `js/views.js` — the screens. `js/app.js` — routing and navigation.
 - `vendor/htm-preact.js` — Preact + htm, vendored so the app works offline.
