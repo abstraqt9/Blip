@@ -36,6 +36,7 @@ function App() {
     openTx: (draft) => setSheet(draft || newDraft()),
     editTx: (t) => setSheet(draftFrom(t)),
     showAccount: (id) => { setFilters({ account: id, type: 'all', q: '' }); location.hash = 'activity'; },
+    review: () => { setFilters({ account: '', type: 'review', q: '' }); location.hash = 'activity'; },
     search: (q) => { setFilters({ account: '', type: 'all', q, month: S.currentMonth() }); location.hash = 'activity'; },
   };
   const here = section(route);

@@ -5,7 +5,7 @@
 // Two modes. 'sample' is the demo data and never leaves the device. 'real' is
 // the owner's data, mirrored to their Sheet by sync.js.
 
-import { seed, starterCategories } from './seed.js';
+import { seed, starterCategories, SAMPLE_VERSION } from './seed.js';
 import { REFERENCE_TABS, KEY, toCells, fromCells, isBlank, problem } from './schema.js';
 
 const STORE_KEY = 'finance-tracker.v1';
@@ -27,6 +27,8 @@ function load() {
         s.sync.dirty = { ...blankSync().dirty, ...(s.sync.dirty || {}) };
         if (!Array.isArray(s.goals)) s.goals = [];
         if (!s.seen) s.seen = {};
+        // Sample data is not the owner's: when a newer sample set ships, replace it.
+        if (s.mode === 'sample' && s.sample !== SAMPLE_VERSION) return null;
         return s;
       }
     }
@@ -122,6 +124,15 @@ export function transactions() {
 
 export const ledgerRowCount = () => state.ledger.length;
 
+// Rows another writer was unsure about, newest first. Confirming one keeps it as it is and clears the flag.
+export const flagged = () => transactions().filter((t) => t.flag);
+export function confirmFlag(id) {
+  const cur = transactions().find((t) => t.id === id);
+  if (!cur || !cur.flag) return;
+  const { _p, ...row } = cur;
+  append({ ...row, flag: '', updated_at: stamp() });
+}
+
 function append(row) {
   if (state.mode === 'real') row._p = true;
   state.ledger.push(row);
@@ -135,6 +146,7 @@ export function saveTransaction(tx) {
     account: tx.account, to_account: tx.to_account || '', to_amount: tx.to_amount || '',
     category: tx.category || '', subcategory: tx.subcategory || '', note: tx.note || '',
     tags: tx.tags || '', source: 'app', updated_at: stamp(), deleted: false,
+    place: (tx.place || '').trim(), flag: '',   // a row saved here has been seen by the owner, so any flag is cleared
   });
 }
 
@@ -142,7 +154,7 @@ export function deleteTransaction(id) {
   const cur = transactions().find((t) => t.id === id);
   if (!cur) return;
   const { _p, ...row } = cur;
-  append({ ...row, source: 'app', updated_at: stamp(), deleted: true });
+  append({ ...row, source: 'app', updated_at: stamp(), deleted: true, flag: '' });
 }
 
 // ---- reference edits --------------------------------------------------
@@ -192,9 +204,11 @@ export function setBudget(cat, amount) {
 export const goals = () => state.goals.filter((g) => !g.archived);
 
 export function addGoal(g) {
+  const earn = g.kind === 'earn';
   const row = {
-    id: newId(), text: g.text.trim(), kind: g.kind, category: g.category || '', subcategory: g.subcategory || '', word: (g.word || '').trim(),
-    period: g.kind === 'cap' ? g.period : '', limit: g.kind === 'cap' ? Number(g.limit) : '', days: g.kind === 'cap' && g.period === 'day' ? g.days || '' : '',
+    id: newId(), text: g.text.trim(), kind: g.kind,
+    category: earn ? '' : g.category || '', subcategory: earn ? '' : g.subcategory || '', word: earn ? '' : (g.word || '').trim(),
+    period: earn ? 'month' : g.kind === 'cap' ? g.period : '', limit: g.kind === 'less' ? '' : Number(g.limit), days: g.kind === 'cap' && g.period === 'day' ? g.days || '' : '',
     created: today(), archived: false,
   };
   state.goals.push(row);
@@ -308,7 +322,7 @@ export function balances(until) {
     for (const t of transactions()) {
       if (until && t.ts > until) continue;
       if (t.type === 'expense') bal[t.account] -= t.amount;
-      else if (t.type === 'income') bal[t.account] += t.amount;
+      else if (t.type === 'income' || t.type === 'refund') bal[t.account] += t.amount;
       else if (t.type === 'transfer') {
         bal[t.account] -= t.amount;
         bal[t.to_account] += (t.to_amount === '' ? t.amount : Number(t.to_amount));
@@ -348,6 +362,12 @@ export function monthStats(month) {
         out.byCat[t.category] = (out.byCat[t.category] || 0) + v;
         const k = t.category + '/' + t.subcategory;
         out.bySub[k] = (out.bySub[k] || 0) + v;
+      } else if (t.type === 'refund') {
+        // Money back for an earlier expense: spending in that category falls; it is not income.
+        out.spent -= v;
+        out.byCat[t.category] = (out.byCat[t.category] || 0) - v;
+        const k = t.category + '/' + t.subcategory;
+        out.bySub[k] = (out.bySub[k] || 0) - v;
       } else if (t.type === 'income') out.income += v;
     }
     return out;
@@ -399,7 +419,7 @@ export function allTags() {
 
 // The ledger tab as CSV text, columns in schema order.
 export function ledgerCsv() {
-  const cols = ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted'];
+  const cols = ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag'];
   const esc = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   return [cols.join(','), ...state.ledger.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
 }
@@ -479,14 +499,15 @@ export function spendBetween(from, to) {
     const by = new Map();
     let total = 0, count = 0;
     for (const t of transactions()) {
-      if (t.type !== 'expense') continue;
+      if (t.type !== 'expense' && t.type !== 'refund') continue;
       const d = dayKey(t.ts);
       if (d < from || d > to) continue;
-      const v = toInr(t.amount, t.currency, d);
-      total += v; count++;
+      const back = t.type === 'refund';
+      const v = toInr(t.amount, t.currency, d) * (back ? -1 : 1);
+      total += v; if (!back) count++;
       const k = t.category + '/' + t.subcategory;
       const e = by.get(k) || { total: 0, count: 0 };
-      e.total += v; e.count++;
+      e.total += v; if (!back) e.count++;
       by.set(k, e);
     }
     return { total, count, by };
@@ -497,10 +518,10 @@ export function spendBetween(from, to) {
 export function scopedByDay(scope, from, to) {
   const out = new Map();
   for (const t of transactions()) {
-    if (t.type !== 'expense' || !inScope(t, scope)) continue;
+    if ((t.type !== 'expense' && t.type !== 'refund') || !inScope(t, scope)) continue;
     const d = dayKey(t.ts);
     if (d < from || d > to) continue;
-    out.set(d, (out.get(d) || 0) + toInr(t.amount, t.currency, d));
+    out.set(d, (out.get(d) || 0) + toInr(t.amount, t.currency, d) * (t.type === 'refund' ? -1 : 1));
   }
   return out;
 }
@@ -526,8 +547,8 @@ export function statsThrough(month, upto) {
   return cached(`thru:${month}:${upto}`, () => {
     const out = { spent: 0, byCat: {} };
     for (const t of transactions()) {
-      if (t.type !== 'expense' || monthKey(t.ts) !== month || Number(t.ts.slice(8, 10)) > upto) continue;
-      const v = toInr(t.amount, t.currency, dayKey(t.ts));
+      if ((t.type !== 'expense' && t.type !== 'refund') || monthKey(t.ts) !== month || Number(t.ts.slice(8, 10)) > upto) continue;
+      const v = toInr(t.amount, t.currency, dayKey(t.ts)) * (t.type === 'refund' ? -1 : 1);
       out.spent += v; out.byCat[t.category] = (out.byCat[t.category] || 0) + v;
     }
     return out;

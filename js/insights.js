@@ -60,6 +60,14 @@ export function goalStatus(g) {
   const scope = { category: g.category, subcategory: g.subcategory, word: g.word };
   const sum = (m) => { let t = 0; m.forEach((v) => { t += v; }); return t; };
 
+  if (g.kind === 'earn') {
+    // Income arrives in lumps, so being behind an even pace mid-month means little: only call it late on.
+    const got = S.monthStats(month).income, daysIn = S.daysInMonth(month);
+    const state = got >= g.limit ? 'ahead' : dom >= 22 && got < 0.75 * g.limit ? 'behind' : 'level';
+    return { state, share: Math.min(1, got / g.limit), mark: dom / daysIn, amount: Math.max(0, g.limit - got), earn: true,
+      line: got >= g.limit ? `${F.rupees(got)} earned this month, ${F.rupees(got - g.limit)} past the goal` : `${F.rupees(got)} of ${F.rupees(g.limit)} earned this month, ${F.rupees(g.limit - got)} to go` };
+  }
+
   if (g.kind === 'less') {
     const cur = sum(S.scopedByDay(scope, monthStart(month), today));
     let usual = 0;
@@ -193,9 +201,9 @@ export function notices() {
   for (const g of S.goals()) {
     const st = goalStatus(g);
     if (st.state === 'behind') out.push({ id: `goal:${g.id}:${month}:behind:${bucket(st.amount, 500)}`, tone: 'warn', tag: 'Goal', icon: '', href: '#home', weight: 3.2e6 + st.amount,
-      title: `Slipping on "${g.text}"`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
+      title: st.earn ? `Behind on "${g.text}"` : `Slipping on "${g.text}"`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
     else if (st.state === 'ahead' && dom >= 7) out.push({ id: `goal:${g.id}:${month}:ahead`, tone: 'good', tag: 'Goal', icon: '', href: '#home', weight: 500,
-      title: `On track with "${g.text}"`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
+      title: st.earn ? `Reached: "${g.text}"` : `On track with "${g.text}"`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
   }
 
   // A single large expense in the last week.
@@ -217,7 +225,94 @@ export function notices() {
       facts: [['This one', F.rupees(big.v)], ['Typical', F.rupees(median)]] });
   }
 
+  // Entries another writer (Claude in chat) was unsure about.
+  const toCheck = S.flagged();
+  if (toCheck.length) {
+    const newest = toCheck[0];
+    out.push({ id: `check:${toCheck.length}:${newest.id}`, tone: 'note', tag: 'To check', icon: '', review: true, weight: 6e6,
+      title: `${toCheck.length} ${toCheck.length === 1 ? 'entry' : 'entries'} logged from chat ${toCheck.length === 1 ? 'needs' : 'need'} a look`,
+      body: `Something was assumed when ${toCheck.length === 1 ? 'it was' : 'they were'} added, for example "${newest.flag}". Confirm or fix ${toCheck.length === 1 ? 'it' : 'them'} so the numbers can be trusted.`,
+      facts: [['Waiting', String(toCheck.length)], ['Worth', F.rupees(toCheck.reduce((t, x) => t + S.toInr(x.amount, x.currency, S.dayKey(x.ts)), 0))], ['Oldest', F.shortDate(toCheck[toCheck.length - 1].ts)]] });
+  }
+
+  out.push(...habits());
   return out.sort((a, b) => b.weight - a.weight);
+}
+
+// ---- habits: when something tends to happen --------------------------------
+
+// Chance of seeing k or more hits in n tries when each try hits with probability q.
+function tail(n, k, q) {
+  if (k <= 0) return 1;
+  if (q <= 0) return 0;
+  let term = Math.pow(1 - q, n), total = 0;      // P(X = 0)
+  for (let i = 0; i <= n; i++) {
+    if (i >= k) total += term;
+    term *= ((n - i) / (i + 1)) * (q / (1 - q));
+  }
+  return Math.min(1, total);
+}
+
+const DAY_NAMES = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
+
+// Things that cluster late at night or on one weekday, over the last 90 days.
+// Each candidate (a sub-category, or a note written often) is compared with all spending:
+// if coffee were bought like everything else, how surprising is this many on one weekday?
+// Many candidates are tested at once, so the bar is set by the number of tests, not 1 in 20.
+function habits() {
+  const today = S.today(), from = S.addDays(today, -89);
+  const rows = S.transactions().filter((t) => t.type === 'expense' && S.dayKey(t.ts) >= from && S.dayKey(t.ts) <= today);
+  if (rows.length < 60) return [];
+  const isNight = (t) => { const h = Number(t.ts.slice(11, 13)); return h >= 22 || h < 5; };
+  const timed = (t) => t.ts.slice(11, 16) !== '00:00';   // exactly midnight means "time not known"
+  const groups = new Map();
+  const put = (key, name, icon, q, t) => { let g = groups.get(key); if (!g) { g = { key, name, icon, q, rows: [] }; groups.set(key, g); } g.rows.push(t); };
+  for (const t of rows) {
+    const l = labelFor(t.category + '/' + t.subcategory);
+    put('c:' + t.category + '/' + t.subcategory, l.name, l.icon, l.q, t);
+    const note = (t.note || '').trim().toLowerCase();
+    if (note && note !== l.name.toLowerCase()) put('n:' + note, t.note.trim(), l.icon, t.note.trim(), t);
+  }
+  const cands = [...groups.values()].filter((g) => g.rows.length >= 10);
+  const allTimed = rows.filter(timed);
+  const baseNight = allTimed.length ? allTimed.filter(isNight).length / allTimed.length : 0;
+  const baseDay = [0, 1, 2, 3, 4, 5, 6].map((d) => rows.filter((t) => S.weekdayOf(S.dayKey(t.ts)) === d).length / rows.length);
+  const bar = 0.01 / Math.max(1, cands.length * 8);   // eight looks at each candidate: night, and seven weekdays
+  const quarter = today.slice(0, 5) + 'q' + Math.ceil(Number(today.slice(5, 7)) / 3);
+  const rupees = (list) => list.reduce((s, t) => s + S.toInr(t.amount, t.currency, S.dayKey(t.ts)), 0);
+  const found = [];
+  for (const g of cands) {
+    const tl = g.rows.filter(timed), night = tl.filter(isNight);
+    if (tl.length >= 10 && night.length >= 6 && night.length / tl.length >= 0.5 && baseNight < 0.4) {
+      const p = tail(tl.length, night.length, baseNight);
+      if (p < bar) found.push({ kind: 'night', g, p, share: night.length / tl.length, base: baseNight, n: night.length, of: tl.length, money: rupees(night) });
+    }
+    for (let d = 0; d < 7; d++) {
+      const on = g.rows.filter((t) => S.weekdayOf(S.dayKey(t.ts)) === d);
+      if (on.length < 6 || on.length / g.rows.length < 0.4) continue;
+      const p = tail(g.rows.length, on.length, baseDay[d]);
+      if (p < bar) found.push({ kind: 'day', d, g, p, share: on.length / g.rows.length, base: baseDay[d], n: on.length, of: g.rows.length, money: rupees(on) });
+    }
+  }
+  // One notice per kind: the least likely to be chance. A note inside a sub-category already reported adds nothing.
+  const out = [];
+  for (const kind of ['night', 'day']) {
+    const best = found.filter((f) => f.kind === kind).sort((a, b) => a.p - b.p)[0];
+    if (!best) continue;
+    const { g } = best, name = g.name;
+    out.push(kind === 'night' ? {
+      id: `habit:night:${g.key}:${quarter}`, tone: 'note', tag: 'Habit', icon: g.icon, q: g.q, weight: 2.5e6 + best.money,
+      title: `Most of your ${name.toLowerCase()} spending happens late at night`,
+      body: `${best.n} of your last ${best.of} were between 10 pm and 5 am, ${F.rupees(best.money)} in all over 90 days. Across everything you buy, only ${F.percent(best.base)} falls in those hours.`,
+      facts: [['Late at night', F.percent(best.share)], ['All spending', F.percent(best.base)], ['Spent then', F.rupees(best.money)]],
+    } : {
+      id: `habit:day:${g.key}:${best.d}:${quarter}`, tone: 'note', tag: 'Habit', icon: g.icon, q: g.q, weight: 2.4e6 + best.money,
+      title: `Your ${name.toLowerCase()} spending clusters on ${DAY_NAMES[best.d]}`,
+      body: `${best.n} of the last ${best.of} fell on ${DAY_NAMES[best.d]}, ${F.rupees(best.money)} in all over 90 days. An even spread would put about ${F.percent(best.base)} there.`,
+      facts: [[DAY_NAMES[best.d], F.percent(best.share)], ['If evenly spread', F.percent(best.base)], ['Spent then', F.rupees(best.money)]],
+    });
+  }
+  return out;
 }
 
 // The notices not yet acknowledged, most important first.
@@ -232,8 +327,9 @@ const STOP = new Set(['spend', 'spends', 'spending', 'spent', 'less', 'more', 'm
 export function guessGoal(text) {
   const s = text.toLowerCase().replace(/,/g, '');
   const out = { kind: 'less', category: '', subcategory: '', word: '', period: 'month', limit: '', days: '' };
-  const num = s.match(/(\d+(?:\.\d+)?)\s*(k\b)?/);
-  if (num) { out.kind = 'cap'; out.limit = String(Number(num[1]) * (num[2] ? 1000 : 1)); }
+  const num = s.match(/(\d+(?:\.\d+)?)\s*(k\b|l\b|lakh|lac\b)?/);
+  if (num) { out.kind = 'cap'; out.limit = String(Number(num[1]) * (num[2] === 'k' ? 1000 : num[2] ? 100000 : 1)); }
+  if (/\b(earn|earning|income|make|freelance)\b/.test(s)) { out.kind = 'earn'; return out; }
   if (/weekday/.test(s)) { out.period = 'day'; out.days = 'weekdays'; }
   else if (/\b(a day|per day|daily|days|each day|every day)\b/.test(s)) out.period = 'day';
   else if (/\bweek(ly)?\b/.test(s)) out.period = 'week';
@@ -260,6 +356,7 @@ export function guessGoal(text) {
 
 // What a goal covers, in words.
 export function scopeLabel(g) {
+  if (g.kind === 'earn') return 'Income';
   const c = g.category && S.category(g.category), sub = g.subcategory && S.subcategory(g.category, g.subcategory);
   const base = sub ? sub.name : c ? c.name : 'All spending';
   return g.word ? `${base}, notes with "${g.word}"` : base;

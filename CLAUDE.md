@@ -55,6 +55,23 @@ their MoneyThings workflow. Expect large changes.
   into the Sheet from chat; an in-app button cannot call Claude.
 - **Goals** are a sentence plus a checkable rule (`goals` tab in `SCHEMA.md`).
   "Got it" on a notice is remembered on the device only (`seen` in the store).
+- **Habits** (something clustering late at night or on one weekday) are found
+  with an exact binomial test against all spending, and the bar is divided by
+  the number of candidates tested. Do not replace it with a bare percentage
+  threshold: with dozens of candidates that reports chance as habit.
+- **Refunds** are their own ledger type: money in, spending in the category
+  down, never income.
+- **Place** is an optional column on a transaction, filled only when the owner
+  says where. The owner's notes are items ("coffee", "chocolate"), not shops.
+- **Entry is mostly through Claude in chat.** The policy the owner chose:
+  when the category or account can be inferred, write the row; when it was a
+  guess, write it anyway and put the reason in `flag`; ask only when really
+  unsure. The app raises flagged rows on Home and lists them in Activity
+  ("To check"). The owner's default accounts are personal and are not
+  recorded in this repository.
+- **Connection:** the owner does not want hourly Google sign-in. The planned
+  replacement is a script attached to the Sheet plus a private link or
+  password. Not started; the owner wants feature work first.
 - **Icons:** accounts, categories and sub-categories carry an `icon` column
   holding one emoji, editable in the app. The owner likes the 3D icons from
   thiings.co (used by MoneyThings). Its terms allow free downloads for
@@ -70,7 +87,8 @@ their MoneyThings workflow. Expect large changes.
   validation, and the body used to create the Sheet.
 - `js/sync.js` — Google sign-in (full-page redirect, one-hour pass) and sync.
 - `js/config.js` — OAuth client id (public by design) and scope.
-- `js/seed.js` — deterministic sample data.
+- `js/seed.js` — deterministic sample data. Raise `SAMPLE_VERSION` when it
+  changes: devices still on sample data then load the new set.
 - `js/format.js` — money (Indian digit grouping) and dates.
 - `js/motion.js` — count-up numbers, toast, the "just saved" row marker.
 - `js/components.js` — icons, transaction row, charts and widgets (bars,
@@ -120,11 +138,17 @@ added; if one ever predates a new tab, add the tab before syncing.
 
 ## Next
 
-1. Confirm sign-in and sync with the owner's real account, on the Mac and
-   inside the iPhone home-screen app.
-2. The owner's MoneyThings workflow and reasons for leaving, then a feature and
-   UI overhaul driven by that.
-3. Import of the owner's MoneyThings export.
+Agreed with the owner, in rough order (features first, connection later):
+
+1. Pots: money set aside inside a real account for a purpose, shown as
+   blocked there (the owner's idea; design not settled).
+2. Needs and wants: a class per sub-category, and budgets by class. The
+   owner's old budget numbers are stale and need rethinking with them.
+3. A value set on a date for an account (applies from that date forward).
+4. Bundles (a name and a set of days), recurring entries that add themselves,
+   and an in-app list of what happened.
+5. The connection that replaces Google sign-in, then the logging routine for
+   chat, then the import from MoneyThings.
 
 ## Working with the owner
 

@@ -4,7 +4,7 @@ The contract between the app and anything else that writes the data (Claude in
 chat, you by hand). One Google Sheet, one tab per table below, header row = the
 column names exactly as written. The app's local store mirrors these tables.
 
-A sixth tab, `schema`, repeats this column reference inside the Sheet so that
+A last tab, `schema`, repeats this column reference inside the Sheet so that
 anyone writing to it (Claude in a chat, with no access to this repository) can
 read the format first. The app ignores that tab.
 
@@ -18,20 +18,22 @@ are equal, the lower one in the tab).
 | Column | Type | Meaning |
 |---|---|---|
 | `id` | text | Unique per transaction, chosen by whoever writes the row (8 random letters/digits). |
-| `ts` | `YYYY-MM-DDTHH:MM` | When it happened, local time. The time of day is required. |
-| `type` | `expense` \| `income` \| `transfer` | See "How each type moves money". |
+| `ts` | `YYYY-MM-DDTHH:MM` | When it happened, local time. If the time of day is not known, write `00:00`: exactly midnight means "time unknown" and is left out when the app looks for time-of-day habits. |
+| `type` | `expense` \| `income` \| `transfer` \| `refund` | See "How each type moves money". |
 | `amount` | number > 0 | Always positive, in `currency`. Direction comes from `type`. |
 | `currency` | `INR` \| `USD` | Currency of `account`. |
-| `account` | account id | Expense: paid from. Income: received into. Transfer: sent from. |
+| `account` | account id | Expense: paid from. Income and refund: received into. Transfer: sent from. |
 | `to_account` | account id or blank | Transfer only: received into. |
 | `to_amount` | number or blank | Transfer between currencies only: what arrived, in the receiving account's currency. |
-| `category` | category id or blank | Expense and income only. Top-level category. |
+| `category` | category id or blank | Expense, income and refund only. Top-level category. For a refund, the category of the expense it reverses. |
 | `subcategory` | category id or blank | Optional child of `category`. |
 | `note` | text | Free text. |
 | `tags` | text | Comma-separated, lower-case, no `#`. |
 | `source` | `app` \| `claude` \| `import` \| `sample` | Who wrote the row. |
 | `updated_at` | `YYYY-MM-DDTHH:MM:SS` | When this row was written, local time. Decides which row for an `id` wins. |
 | `deleted` | TRUE \| FALSE | TRUE marks the transaction as removed. |
+| `place` | text or blank | Where the money was spent (shop, cafe, site). Filled only when the owner said where; never guessed. |
+| `flag` | text or blank | Why the row needs the owner to look at it, in a few words ("guessed category"). Blank means nothing to check. |
 
 ### How each type moves money
 
@@ -40,6 +42,20 @@ are equal, the lower one in the tab).
 | `expense` | − amount | — | falls |
 | `income` | + amount | — | rises |
 | `transfer` | − amount | + `to_amount` (or amount) | unchanged, apart from the exchange rate |
+| `refund` | + amount | — | rises |
+
+A refund is money coming back for an earlier expense. It lowers spending in
+its `category` for the month it arrives in and is never counted as income, so
+category totals and the savings rate stay honest. Day-by-day charts and
+expense counts leave refunds out.
+
+### Rows written with an assumption
+
+When a writer other than the owner (Claude in chat) had to assume something,
+such as the category or the account, it still writes the row and puts the
+reason in `flag`. The app lists flagged rows for review. Confirming one in the
+app appends the same row with `flag` blank; editing one does the same with the
+corrections.
 
 Lending and borrowing are transfers to or from a person, and a person is an
 account (`kind` = `receivable` or `payable`):
@@ -106,12 +122,12 @@ the ledger. The sentence is what is shown; the rule is what is scored.
 |---|---|
 | `id` | Unique id, 8 random lower-case letters and digits. |
 | `text` | The goal as the owner said it, such as "Spend less on coffee". |
-| `kind` | `less`: spend less on something than usual. `cap`: stay under a limit. |
+| `kind` | `less`: spend less on something than usual. `cap`: stay under a limit. `earn`: income of at least `limit` in the month. |
 | `category` | Category `id` the goal covers. Blank, with the next two blank, means all spending. |
 | `subcategory` | Narrows it to one sub-category. |
 | `word` | Narrows it to expenses whose note contains this word, such as `chocolate`. |
-| `period` | `cap` only: `day`, `week` or `month`. |
-| `limit` | `cap` only: rupees per period. |
+| `period` | `cap`: `day`, `week` or `month`. `earn`: always `month`. |
+| `limit` | `cap` and `earn`: rupees per period. |
 | `days` | Daily `cap` only: `weekdays` counts Monday to Friday; blank counts every day. |
 | `created` | `YYYY-MM-DD` the goal was set. |
 | `archived` | TRUE retires the goal. |
@@ -123,6 +139,8 @@ How the app scores a goal (in `js/insights.js`):
 - `cap` per day: the share of days this month that stayed under the limit. Met
   at seven days in ten ("most days").
 - `cap` per week or month: the running total against the limit.
+- `earn`: income entries in the month against the limit. Called behind only
+  after the 21st with under three quarters reached, since income is lumpy.
 
 Turning a fuzzy sentence into a rule is the judgement step. The app makes a
 first reading as the owner types; Claude in chat can write a better rule

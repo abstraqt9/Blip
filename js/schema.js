@@ -3,7 +3,7 @@
 
 export const TABLES = {
   ledger: {
-    cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted'],
+    cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag'],
     numeric: ['amount', 'to_amount'], bool: ['deleted'],
   },
   accounts: { cols: ['id', 'name', 'kind', 'currency', 'opening', 'archived', 'icon'], numeric: ['opening'], bool: ['archived'] },
@@ -17,7 +17,7 @@ export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'go
 const lastCol = (tab) => String.fromCharCode(64 + TABLES[tab].cols.length);
 export const dataRange = (tab) => `${tab}!A2:${lastCol(tab)}`;
 
-const TYPES = ['expense', 'income', 'transfer'];
+const TYPES = ['expense', 'income', 'transfer', 'refund'];
 const CURRENCIES = ['INR', 'USD'];
 const KINDS = ['bank', 'cash', 'wallet', 'investment', 'receivable', 'payable'];
 
@@ -61,7 +61,7 @@ export function problem(tab, r, accountIds) {
     if (!r.id) return 'no id';
     r.ts = r.ts.replace(' ', 'T').slice(0, 16);
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.ts)) return 'ts is not YYYY-MM-DDTHH:MM';
-    if (!TYPES.includes(r.type)) return `type "${r.type}" is not expense, income or transfer`;
+    if (!TYPES.includes(r.type)) return `type "${r.type}" is not expense, income, transfer or refund`;
     if (!(Number.isFinite(r.amount) && r.amount > 0)) return 'amount is not a number above zero';
     if (!CURRENCIES.includes(r.currency)) return `currency "${r.currency}" is not INR or USD`;
     if (!accountIds.has(r.account)) return `account "${r.account}" is not in the accounts tab`;
@@ -97,7 +97,8 @@ export function problem(tab, r, accountIds) {
   if (tab === 'goals') {
     if (!r.id) return 'no id';
     if (!r.text) return 'no text';
-    if (r.kind !== 'less' && r.kind !== 'cap') return `kind "${r.kind}" is not less or cap`;
+    if (!['less', 'cap', 'earn'].includes(r.kind)) return `kind "${r.kind}" is not less, cap or earn`;
+    if (r.kind === 'earn') { r.period = 'month'; if (!(Number.isFinite(r.limit) && r.limit > 0)) return 'limit is not a number above zero'; }
     if (r.kind === 'cap') {
       if (!(Number.isFinite(r.limit) && r.limit > 0)) return 'limit is not a number above zero';
       if (!['day', 'week', 'month'].includes(r.period)) return `period "${r.period}" is not day, week or month`;
@@ -115,20 +116,22 @@ export const SCHEMA_DOC = [
   ['tab', 'column', 'type', 'meaning'],
   ['ledger', '(rule)', 'append-only', 'Never edit or delete a row. To change a transaction, append a new row with the same id and a later updated_at. To remove it, append one with deleted TRUE. For each id, the row with the latest updated_at is the truth.'],
   ['ledger', 'id', 'text', 'Unique per transaction, chosen by whoever writes the row: 8 random lower-case letters and digits.'],
-  ['ledger', 'ts', 'YYYY-MM-DDTHH:MM', 'When it happened, local time. The time of day is required.'],
-  ['ledger', 'type', 'expense | income | transfer', 'Expense lowers the account. Income raises it. Transfer moves money from account to to_account and leaves net worth unchanged.'],
+  ['ledger', 'ts', 'YYYY-MM-DDTHH:MM', 'When it happened, local time. If the time of day is not known, write 00:00: the app treats exactly midnight as "time unknown" when it looks for time-of-day habits.'],
+  ['ledger', 'type', 'expense | income | transfer | refund', 'Expense lowers the account. Income raises it. Transfer moves money from account to to_account and leaves net worth unchanged. Refund is money coming back for an earlier expense: it raises the account and lowers spending in its category, and is never counted as income.'],
   ['ledger', 'amount', 'number above 0', 'Always positive, in the currency column. Direction comes from type.'],
   ['ledger', 'currency', 'INR | USD', 'Currency of the account column.'],
-  ['ledger', 'account', 'account id', 'Expense: paid from. Income: received into. Transfer: sent from. Must exist in the accounts tab.'],
+  ['ledger', 'account', 'account id', 'Expense: paid from. Income and refund: received into. Transfer: sent from. Must exist in the accounts tab.'],
   ['ledger', 'to_account', 'account id or blank', 'Transfer only: received into.'],
   ['ledger', 'to_amount', 'number or blank', "Transfer between currencies only: what arrived, in the receiving account's currency."],
-  ['ledger', 'category', 'category id or blank', 'Expense and income only. A top-level category id.'],
+  ['ledger', 'category', 'category id or blank', 'Expense, income and refund only. A top-level category id. For a refund, the category of the expense it reverses.'],
   ['ledger', 'subcategory', 'category id or blank', 'Optional child of category.'],
   ['ledger', 'note', 'text', 'Free text.'],
   ['ledger', 'tags', 'text', 'Comma-separated, lower-case, without the # sign.'],
   ['ledger', 'source', 'app | claude | import', 'Who wrote the row.'],
   ['ledger', 'updated_at', 'YYYY-MM-DDTHH:MM:SS', 'When this row was written, local time.'],
   ['ledger', 'deleted', 'TRUE | FALSE', 'TRUE marks the transaction as removed.'],
+  ['ledger', 'place', 'text or blank', 'Where the money was spent (shop, cafe, site). Fill it only when the owner actually said where; never guess.'],
+  ['ledger', 'flag', 'text or blank', 'Why this row needs the owner to look at it, in a few words, such as "guessed category" or "assumed IDFC: more than the HDFC balance". The app lists flagged rows for review and clears the flag when the owner confirms or edits the row. Blank means nothing to check.'],
   ['ledger', '(rule)', 'lending and borrowing', 'A person is an account with kind receivable (owes me) or payable (I owe). I lent: my account to person. They repaid: person to my account. I borrowed: person to my account. I repaid: my account to person. All are type transfer, never expense.'],
   ['accounts', '(rule)', 'edited in place', 'One row per account. Add a row to add an account. Never reuse or change an id.'],
   ['accounts', 'id', 'text', 'Stable lower-case id used in the ledger, such as main-savings.'],
@@ -151,7 +154,7 @@ export const SCHEMA_DOC = [
   ['goals', '(rule)', 'a goal in words plus a rule the app can check', 'text is the goal as the owner said it. The other columns are the rule the app measures it by.'],
   ['goals', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
   ['goals', 'text', 'text', 'The goal in the owner\'s words, such as "Spend less on coffee".'],
-  ['goals', 'kind', 'less | cap', 'less: spend less on something than usual (usual = average of the previous three months to the same day). cap: stay under a limit.'],
+  ['goals', 'kind', 'less | cap | earn', 'less: spend less on something than usual (usual = average of the previous three months to the same day). cap: stay under a limit. earn: income of at least limit rupees in the month.'],
   ['goals', 'category', 'category id or blank', 'Narrow the goal to one category. Blank with the next two blank means all spending.'],
   ['goals', 'subcategory', 'category id or blank', 'Narrow it further to one sub-category.'],
   ['goals', 'word', 'text or blank', 'Narrow it to expenses whose note contains this word, such as chocolate.'],

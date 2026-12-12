@@ -146,6 +146,20 @@ const text = (p) => p.textContent('main');
   await a.goto(base + '#home');
   check((await a.textContent('.hero')).replace(/[^0-9]/g, '') === '49570', 'net worth reflects both writers (50,000 − 250 − 180)');
 
+  // 3a. A row Claude was unsure about arrives flagged, with a place; confirming it in the app clears the flag in the Sheet.
+  google.tab('ledger').push(['cl4ude02', '2026-12-12T00:00', 'expense', 90, 'INR', 'main-savings', '', '', 'food', 'coffee', 'Chai', '', 'claude', '2026-12-12T10:00:00', false, 'Tapri', 'guessed category']);
+  google.tab('ledger').push(['cl4ude03', '2026-12-12T11:00', 'refund', 90, 'INR', 'main-savings', '', '', 'food', 'coffee', 'Chai refunded', '', 'claude', '2026-12-12T11:00:05', false, '', '']);
+  await syncNow(a);
+  await a.goto(base + '#home');
+  check((await a.textContent('.hero')).replace(/[^0-9]/g, '') === '49570', 'a refund written by another writer cancels the expense in net worth');
+  check(/logged from chat/.test(await a.textContent('.notice')), 'a flagged row from another writer is raised on Home');
+  await a.goto(base + '#activity'); await a.click('.chip:has-text("To check")');
+  check((await text(a)).includes('Check: guessed category') && (await text(a)).includes('Tapri'), 'the flag reason and the place are shown');
+  await a.click('.row.tx:has-text("Chai")'); await a.click('.flagbox button:has-text("Looks right")');
+  await a.goto(base + '#prefs'); await upToDate(a);
+  const chai = ledgerRows().filter((r) => col(r, 'id') === 'cl4ude02');
+  check(chai.length === 2 && col(chai[1], 'flag') === '' && col(chai[1], 'place') === 'Tapri' && col(chai[1], 'source') === 'claude', 'confirming appends a row with the flag cleared and everything else kept');
+
   // 3b. Goals travel both ways: one written into the Sheet from chat, one added in the app.
   google.tab('goals').push(['g0alchat', 'Spend less on coffee', 'less', 'food', 'coffee', '', '', '', '', '2026-12-12', false]);
   await syncNow(a);
@@ -171,7 +185,7 @@ const text = (p) => p.textContent('main');
   for (const d of ['3', '0', '0']) await b.click(`.keypad [aria-label="${d}"]`);
   await b.click('.sheethead .btn.primary');
   await b.goto(base + '#prefs'); await upToDate(b);
-  check(ledgerRows().length === 3, 'an edit appends a row and leaves the old one in place');
+  check(ledgerRows().length === 6, 'an edit appends a row and leaves the old one in place');
   await syncNow(a);
   await a.goto(base + '#home');
   check((await a.textContent('.hero')).replace(/[^0-9]/g, '') === '49520', 'the first device picks up the edit (50,000 − 300 − 180)');
@@ -181,10 +195,10 @@ const text = (p) => p.textContent('main');
   google.tab('ledger').push(['bad00002', '2026-12-12T10:05', 'expense', 40, 'INR', 'no-such-account', '', '', 'food', '', 'Unknown account', '', 'claude', '2026-12-12T10:05:00', false]);
   await syncNow(a);
   const prefs = await text(a);
-  check(prefs.includes('2 rows in the Sheet could not be read') && prefs.includes('ledger, row 5') && prefs.includes('no-such-account'), 'unreadable rows are listed with their row numbers and reasons');
+  check(prefs.includes('2 rows in the Sheet could not be read') && prefs.includes('ledger, row 8') && prefs.includes('no-such-account'), 'unreadable rows are listed with their row numbers and reasons');
   await a.goto(base + '#home');
   check((await a.textContent('.hero')).replace(/[^0-9]/g, '') === '49520' && a.errors.length === 0, 'unreadable rows are left out without breaking the totals');
-  check(ledgerRows().length === 5, 'the app does not alter or remove the unreadable rows');
+  check(ledgerRows().length === 8, 'the app does not alter or remove the unreadable rows');
 
   // 7. An expired pass keeps changes on the device, then uploads them after signing in.
   google.expire = true;

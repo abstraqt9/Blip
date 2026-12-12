@@ -356,6 +356,11 @@ button.col.on:hover .colbar i { background: var(--text); }
 .form .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form .pair .stack { gap: 8px; }
 
+.flagline { display: block; font-size: 12px; line-height: 1.35; color: var(--usd); }
+.flagbox { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--raised); border-left: 3px solid var(--usd); font-size: 13px; line-height: 1.45; }
+.flagbox .btn { flex: none; min-height: 40px; background: var(--card); }
+.meta.pad { padding: 4px 4px 8px; }
+
 /* ---- forms ---- */
 .form { display: flex; flex-direction: column; gap: 8px; }
 .form label, .formlabel { font-size: 13px; color: var(--muted); margin-top: 6px; }

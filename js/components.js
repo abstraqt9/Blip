@@ -68,16 +68,17 @@ export function txView(t) {
   const accName = acc ? acc.name : t.account;
   const foreign = t.currency === 'USD';
   const approx = foreign ? '≈ ' + F.rupees(S.toInr(t.amount, 'USD', S.dayKey(t.ts))) : '';
-  if (t.type === 'expense' || t.type === 'income') {
+  if (t.type === 'expense' || t.type === 'income' || t.type === 'refund') {
     const c = S.category(t.category);
     const sub = t.subcategory && S.subcategory(t.category, t.subcategory);
     const path = [c ? c.name : 'Uncategorised', sub ? sub.name : ''].filter(Boolean).join(' › ');
+    const back = t.type === 'refund';
     return {
-      title: t.note || (sub ? sub.name : c ? c.name : 'Transaction'),
-      meta: `${path} · ${accName}`,
+      title: t.note || (back ? 'Refund' : sub ? sub.name : c ? c.name : 'Transaction'),
+      meta: [back ? 'Refund' : '', path, t.place, accName].filter(Boolean).join(' · '),
       amount: F.money(t.type === 'expense' ? -t.amount : t.amount, t.currency, { sign: 'always' }),
       sub: approx,
-      positive: t.type === 'income',
+      positive: t.type !== 'expense',
       emoji: (sub && sub.icon) || (c && c.icon) || '',
       color: t.type === 'income' ? 'var(--accent)' : (c && c.color) || 'var(--muted)',
       icon: t.type === 'income' ? 'income' : (PATHS[t.category] ? t.category : 'dot'),
@@ -104,7 +105,7 @@ export function TxRow({ t, onOpen, time }) {
   const v = txView(t);
   return html`<button class=${'row tx' + (isFresh(t.id) ? ' fresh' : '')} onClick=${() => onOpen(t)}>
     ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
-    <span class="grow"><span class="title">${v.title}</span><span class="meta">${time ? F.timeLabel(t.ts) + ' · ' : ''}${v.meta}</span></span>
+    <span class="grow"><span class="title">${v.title}</span><span class="meta">${time && t.ts.slice(11) !== '00:00' ? F.timeLabel(t.ts) + ' · ' : ''}${v.meta}</span>${t.flag && html`<span class="flagline">Check: ${t.flag}</span>`}</span>
     <span class="amt"><span class=${'title' + (v.positive ? ' pos' : '')}>${v.amount}</span>${v.sub && html`<span class="meta">${v.sub}</span>`}</span>
   </button>`;
 }

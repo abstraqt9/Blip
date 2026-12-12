@@ -23,13 +23,14 @@ export function newDraft(patch = {}) {
     id: '', mode: 'expense', expr: '0', ts: S.isoLocal(new Date()), note: '',
     account: lastExpense ? lastExpense.account : first ? first.id : '', to_account: '',
     category: lastExpense ? lastExpense.category : '', subcategory: lastExpense ? lastExpense.subcategory : '',
-    dir: 'lend', person: '', arrives: '', ...patch,
+    dir: 'lend', person: '', arrives: '', refund: false, place: '', flag: '', ...patch,
   };
 }
 
 export function draftFrom(t) {
-  const base = { id: t.id, expr: String(t.amount), ts: t.ts, note: t.note || '', to_account: '', category: '', subcategory: '', dir: 'lend', person: '', arrives: '' };
+  const base = { id: t.id, expr: String(t.amount), ts: t.ts, note: t.note || '', to_account: '', category: '', subcategory: '', dir: 'lend', person: '', arrives: '', refund: false, place: t.place || '', flag: t.flag || '' };
   if (t.type === 'expense' || t.type === 'income') return { ...base, mode: t.type, account: t.account, category: t.category, subcategory: t.subcategory };
+  if (t.type === 'refund') return { ...base, mode: 'expense', refund: true, account: t.account, category: t.category, subcategory: t.subcategory };
   const from = S.account(t.account), to = S.account(t.to_account);
   const arrives = t.to_amount === '' ? '' : String(t.to_amount);
   if (S.isPerson(to)) return { ...base, mode: 'people', dir: to.kind === 'receivable' ? 'lend' : 'repay', person: to.id, account: from.id, arrives };
@@ -61,7 +62,8 @@ export function TxSheet({ initial, onClose }) {
   const computedArrival = cross ? (from.currency === 'USD' ? Math.round(amount * rate) : Math.round((amount / rate) * 100) / 100) : 0;
   const arrival = d.arrives !== '' ? Number(d.arrives) : computedArrival;
 
-  const sign = d.mode === 'expense' ? '−' : d.mode === 'income' ? '+' : '';
+  const back = d.mode === 'expense' && d.refund;
+  const sign = back ? '+' : d.mode === 'expense' ? '−' : d.mode === 'income' ? '+' : '';
 
   const press = (k) => {
     let e = d.expr;
@@ -84,12 +86,12 @@ export function TxSheet({ initial, onClose }) {
   const save = () => {
     if (!(amount > 0)) return setError('Enter an amount above zero.');
     const tags = (d.note.match(/#[\w-]+/g) || []).map((t) => t.slice(1).toLowerCase()).join(',');
-    const common = { id: d.id, ts: d.ts, amount, note: d.note.trim(), tags };
+    const common = { id: d.id, ts: d.ts, amount, note: d.note.trim(), tags, place: d.mode === 'expense' ? d.place : '' };
     let row;
     if (d.mode === 'expense' || d.mode === 'income') {
       if (!d.account) return setError('Choose an account.');
       if (!d.category) return setError('Choose a category.');
-      row = S.saveTransaction({ ...common, type: d.mode, currency: S.account(d.account).currency, account: d.account, category: d.category, subcategory: d.subcategory });
+      row = S.saveTransaction({ ...common, type: back ? 'refund' : d.mode, currency: S.account(d.account).currency, account: d.account, category: d.category, subcategory: d.subcategory });
     } else {
       if (!from || !to) return setError(d.mode === 'people' ? 'Choose a person and an account.' : 'Choose both accounts.');
       if (from.id === to.id) return setError('Pick two different accounts.');
@@ -134,10 +136,14 @@ export function TxSheet({ initial, onClose }) {
   return html`<${Sheet} title=${d.id ? 'Edit transaction' : 'New transaction'} onClose=${onClose}
     action=${html`<button type="button" class="btn primary" onClick=${save}>Save</button>`}>
     <${Seg} options=${[['expense', 'Expense'], ['income', 'Income'], ['transfer', 'Transfer'], ['people', 'People']]} value=${d.mode} onPick=${switchMode} />
+    ${d.id && d.flag && html`<div class="flagbox" role="note">
+      <span><b>Logged from chat, worth a check:</b> ${d.flag}</span>
+      <button type="button" class="btn" onClick=${() => { S.confirmFlag(d.id); toast('Marked as checked'); onClose(); }}>Looks right</button>
+    </div>`}
 
     <div class="amountpad" tabindex="0" ref=${padRef} onKeyDown=${onKey} aria-label="Amount. Type digits or use the keypad.">
       <span class="meta expr">${hasOp ? d.expr.replace(/-/g, ' − ').replace(/\+/g, ' + ') : ' '}</span>
-      <span key=${d.expr} class=${'bignum pop' + (d.mode === 'income' ? ' pos' : '')}>${sign}${F.money(amount, cur)}</span>
+      <span key=${d.expr} class=${'bignum pop' + (d.mode === 'income' || back ? ' pos' : '')}>${sign}${F.money(amount, cur)}</span>
       <span class="meta">${cross ? '' : cur === 'USD' ? `≈ ${F.rupees(amount * rate)} at ${rate}` : ' '}</span>
     </div>
 
@@ -145,7 +151,10 @@ export function TxSheet({ initial, onClose }) {
 
     <div class="card fields">
       ${(d.mode === 'expense' || d.mode === 'income') && field('Category', catName(), () => setPicking({ kind: 'category', title: 'Category' }))}
-      ${d.mode === 'expense' && field('Account', accName(d.account), () => setPicking({ kind: 'account', title: 'Paid from', key: 'account' }))}
+      ${d.mode === 'expense' && field(back ? 'Back into' : 'Account', accName(d.account), () => setPicking({ kind: 'account', title: back ? 'Refunded into' : 'Paid from', key: 'account' }))}
+      ${d.mode === 'expense' && html`<label class="field" for="tx-place"><span class="meta">Place</span>
+        <input id="tx-place" type="text" placeholder="Optional: shop, cafe, site" value=${d.place} onInput=${(e) => set({ place: e.target.value })} /></label>`}
+      ${d.mode === 'expense' && html`<button type="button" class="field" role="switch" aria-checked=${d.refund} onClick=${() => set({ refund: !d.refund })}><span class="meta">Refund</span><span class="strong">${d.refund ? 'Yes: money back, lowers this category' : 'No'}</span></button>`}
       ${d.mode === 'income' && field('Into', accName(d.account), () => setPicking({ kind: 'account', title: 'Received into', key: 'account' }))}
       ${d.mode === 'transfer' && field('From', accName(d.account), () => setPicking({ kind: 'account', title: 'From account', key: 'account' }))}
       ${d.mode === 'transfer' && field('To', accName(d.to_account), () => setPicking({ kind: 'account', title: 'To account', key: 'to_account', exclude: d.account }))}

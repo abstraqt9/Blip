@@ -22,7 +22,7 @@ export function starterCategories() {
     ...subs.map(([sid, sname, sicon]) => ({ id: sid, name: sname, parent: id, type, color: '', icon: sicon })),
   ];
   return [
-    ...cat('food', 'Food', 'expense', '#FF9153', '🍽️', [['eating-out', 'Eating out', '🍜'], ['groceries', 'Groceries', '🛒'], ['coffee', 'Coffee', '☕'], ['mess', 'Mess fee', '🍛']]),
+    ...cat('food', 'Food', 'expense', '#FF9153', '🍽️', [['eating-out', 'Eating out', '🍜'], ['groceries', 'Groceries', '🛒'], ['coffee', 'Coffee', '☕'], ['snacks', 'Snacks', '🍫'], ['mess', 'Mess fee', '🍛']]),
     ...cat('transport', 'Transport', 'expense', '#7DB0FF', '🚌', [['cabs', 'Cabs', '🚕'], ['metro', 'Metro', '🚇'], ['autos', 'Autos', '🛺']]),
     ...cat('shopping', 'Shopping', 'expense', '#4FD1C5', '🛍️', [['clothes', 'Clothes', '👕'], ['gadgets', 'Gadgets', '🎧'], ['home', 'Home', '🛋️']]),
     ...cat('bills', 'Bills', 'expense', '#8FD694', '🧾', [['phone', 'Phone', '📱'], ['internet', 'Internet', '🌐'], ['electricity', 'Electricity', '💡']]),
@@ -40,6 +40,9 @@ export function starterCategories() {
     ...cat('gifts', 'Gifts received', 'income', '#F78FB3', '🎀', []),
   ];
 }
+
+// Raise this when the sample data changes, so devices still on sample data pick up the new set.
+export const SAMPLE_VERSION = 3;
 
 export function seed(today) {
   const r = rng(20261212);
@@ -94,12 +97,12 @@ export function seed(today) {
   const write = (ts, type, amount, account, extra = {}) => {
     const acc = accounts.find((a) => a.id === account);
     if (type === 'expense') bal[account] -= amount;
-    else if (type === 'income') bal[account] += amount;
+    else if (type === 'income' || type === 'refund') bal[account] += amount;
     else { bal[account] -= amount; bal[extra.to_account] += extra.to_amount || amount; }
     ledger.push({
       id: 's' + (n++).toString(36).padStart(5, '0'), ts, type, amount, currency: acc.currency, account,
       to_account: '', to_amount: '', category: '', subcategory: '', note: '', tags: '', source: 'sample',
-      updated_at: ts, deleted: false, ...extra,
+      updated_at: ts, deleted: false, place: '', flag: '', ...extra,
     });
   };
   // Pocket accounts are refilled from savings just before they would run dry.
@@ -210,13 +213,33 @@ export function seed(today) {
   person(14, 21, 5000, 'main-savings', 'aarav', 'Trip advance');
   person(2, 13, 3500, 'main-savings', 'meera', 'Concert tickets');
 
+  // Extras added after the main run, with their own random stream so the days above stay as they were:
+  // a late-night snack habit, a refund, a few places, and two rows "logged from chat" that want a look.
+  let q = 20260611;
+  const r2 = () => { q = (q * 1103515245 + 12345) % 2147483648; return q / 2147483648; };
+  const nibbles = ['Chips', 'Chocolate', 'Instant noodles', 'Biscuits', 'Ice cream'];
+  for (let k = Math.min(total, 150); k >= 0; k--) {
+    const d = daysBack(k);
+    if (r2() < 0.34) write(iso(d, Math.floor(r2() * 3), 5 + Math.floor(r2() * 50)), 'expense', 40 + 10 * Math.floor(r2() * 12), 'main-savings', { category: 'food', subcategory: 'snacks', note: nibbles[Math.floor(r2() * nibbles.length)] });
+    if (r2() < 0.05 && (k > 0 || nowH >= 16)) write(iso(d, 16, 5 + Math.floor(r2() * 50)), 'expense', 40 + 10 * Math.floor(r2() * 8), 'main-savings', { category: 'food', subcategory: 'snacks', note: nibbles[Math.floor(r2() * nibbles.length)] });
+  }
+  if (total >= 5) write(iso(daysBack(5), 15, 20), 'refund', 890, 'main-savings', { category: 'shopping', subcategory: 'clothes', note: 'T-shirt returned', place: 'Online store' });
+  ledger.forEach((row, i) => {
+    if (row.subcategory === 'coffee' && i % 2 === 0) row.place = 'Campus cafe';
+    if (row.subcategory === 'movies') row.place = 'City cinema';
+  });
+  const recentSpends = ledger.filter((row) => row.type === 'expense' && row.subcategory === 'eating-out').sort((a, b) => (a.ts < b.ts ? 1 : -1));
+  if (recentSpends[1]) Object.assign(recentSpends[1], { source: 'claude', flag: 'guessed the category from "' + recentSpends[1].note + '"' });
+  if (recentSpends[3]) Object.assign(recentSpends[3], { source: 'claude', flag: 'no account named: assumed ' + accounts.find((a) => a.id === recentSpends[3].account).name });
+
   const goal = (id, text, kind, extra) => ({ id, text, kind, category: '', subcategory: '', word: '', period: '', limit: '', days: '', created: iso(daysBack(45), 0, 0).slice(0, 10), archived: false, ...extra });
   const goals = [
     goal('g-coffee', 'Spend less on coffee', 'less', { category: 'food', subcategory: 'coffee' }),
     goal('g-weekday', 'Under ₹1,200 on most weekdays', 'cap', { period: 'day', limit: 1200, days: 'weekdays' }),
     goal('g-cabs', 'Keep cabs under ₹1,500 a month', 'cap', { category: 'transport', subcategory: 'cabs', period: 'month', limit: 1500 }),
+    goal('g-earn', 'Earn ₹60,000 a month', 'earn', { period: 'month', limit: 60000 }),
   ];
 
   ledger.sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  return { schema: 1, accounts, categories, budgets, rates, goals, ledger };
+  return { schema: 1, sample: SAMPLE_VERSION, accounts, categories, budgets, rates, goals, ledger };
 }
