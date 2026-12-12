@@ -11,8 +11,9 @@ read the format first. The app ignores that tab.
 ## `ledger` — every money movement (append-only)
 
 Never edit or delete a row. To change a transaction, append a new row with the
-same `id`; to delete it, append one with `deleted` = TRUE. The last row for an
-`id` is the truth.
+same `id` and a later `updated_at`; to delete it, append one with `deleted` =
+TRUE. For each `id`, the row with the latest `updated_at` is the truth (if two
+are equal, the lower one in the tab).
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -29,7 +30,7 @@ same `id`; to delete it, append one with `deleted` = TRUE. The last row for an
 | `note` | text | Free text. |
 | `tags` | text | Comma-separated, lower-case, no `#`. |
 | `source` | `app` \| `claude` \| `import` \| `sample` | Who wrote the row. |
-| `updated_at` | `YYYY-MM-DDTHH:MM` | When this row was written. |
+| `updated_at` | `YYYY-MM-DDTHH:MM:SS` | When this row was written, local time. Decides which row for an `id` wins. |
 | `deleted` | TRUE \| FALSE | TRUE marks the transaction as removed. |
 
 ### How each type moves money
@@ -49,6 +50,9 @@ account (`kind` = `receivable` or `payable`):
 | They repaid | person (receivable) → my account |
 | I borrowed | person (payable) → my account |
 | I repaid | my account → person (payable) |
+
+The other four tabs are ordinary tables: one row per thing, edited in place.
+Rows are added, never removed, and an `id` is never changed or reused.
 
 ## `accounts`
 

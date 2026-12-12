@@ -4,7 +4,8 @@ import { html, render, useState, useEffect } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import { Icon } from './components.js';
 import { TxSheet, newDraft, draftFrom } from './txsheet.js';
-import { Home, Activity, Wallet, People, Insights, Categories, Prefs } from './views.js';
+import { Home, Activity, Wallet, People, Insights, Categories, Prefs, SyncPill } from './views.js';
+import * as Sync from './sync.js';
 
 const ROUTES = ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs'];
 const routeNow = () => { const h = location.hash.slice(1); return ROUTES.includes(h) ? h : 'home'; };
@@ -23,6 +24,9 @@ function App() {
     const onHash = () => { setRoute(routeNow()); const m = document.querySelector('main'); if (m) m.scrollTop = 0; };
     window.addEventListener('hashchange', onHash);
     const off = S.subscribe(() => bump((n) => n + 1));
+    // Only now is the screen listening for updates, so only now may sync start:
+    // a fast answer from Google must not arrive before anyone can show it.
+    Sync.start(intent);
     return () => { window.removeEventListener('hashchange', onHash); off(); };
   }, []);
 
@@ -39,7 +43,7 @@ function App() {
       <button type="button" class="btn primary wide" onClick=${() => ui.openTx()}><${Icon} name="plus" size=${18} stroke=${2.25} /> New transaction</button>
       ${SIDE.map(([id, label, icon]) => html`<a href=${'#' + id} class=${(id === 'people' || id === 'categories' || id === 'prefs' ? route === id : here === id && route !== 'people') ? 'on' : ''}
         aria-current=${route === id ? 'page' : null}><${Icon} name=${icon} size=${18} />${label}</a>`)}
-      <p class="sidefoot meta dim"><i class="dot" style=${{ background: 'var(--warn)' }}></i>Prototype · sample data, saved in this browser only</p>
+      <div class="sidefoot"><${SyncPill} /></div>
     </nav>
 
     <main>
@@ -63,6 +67,7 @@ function App() {
 }
 
 S.init();
+const intent = Sync.consumeRedirect();
 render(html`<${App} />`, document.getElementById('app'));
 
 // Offline support when served as a real site (https or localhost). Sandboxed

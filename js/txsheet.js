@@ -193,6 +193,7 @@ function Picker({ kind, type, personKind: pk, exclude, fieldKey, onPick }) {
     </div>`;
   }
   const groups = [['Cash and bank', (a) => a.kind !== 'investment'], ['Investments', (a) => a.kind === 'investment']];
+  if (!S.realAccounts().some((a) => a.id !== exclude)) return html`<p class="empty">No accounts to choose from yet. Add one in Wallet first.</p>`;
   return html`<div class="picker">
     ${groups.map(([label, test]) => {
       const list = S.realAccounts().filter((a) => test(a) && a.id !== exclude);

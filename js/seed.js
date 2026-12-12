@@ -14,6 +14,28 @@ function rng(seedValue) {
   };
 }
 
+// The default category tree: used by the sample data and as the starting set
+// for a newly created Sheet.
+export function starterCategories() {
+  const cat = (id, name, type, color, subs) => [
+    { id, name, parent: '', type, color },
+    ...subs.map(([sid, sname]) => ({ id: sid, name: sname, parent: id, type, color: '' })),
+  ];
+  return [
+    ...cat('food', 'Food', 'expense', '#FF9153', [['eating-out', 'Eating out'], ['groceries', 'Groceries'], ['coffee', 'Coffee']]),
+    ...cat('shopping', 'Shopping', 'expense', '#4FD1C5', [['clothes', 'Clothes'], ['books', 'Books'], ['gadgets', 'Gadgets']]),
+    ...cat('transport', 'Transport', 'expense', '#7DB0FF', [['cabs', 'Cabs'], ['metro', 'Metro']]),
+    ...cat('subscriptions', 'Subscriptions', 'expense', '#B79CFF', [['software', 'Software'], ['music', 'Music']]),
+    ...cat('entertainment', 'Entertainment', 'expense', '#F78FB3', [['movies', 'Movies'], ['games', 'Games']]),
+    ...cat('health', 'Health', 'expense', '#E5C852', [['pharmacy', 'Pharmacy'], ['gym', 'Gym']]),
+    ...cat('other', 'Other', 'expense', '#8B9199', []),
+    ...cat('freelance', 'Freelance', 'income', '#C8F250', [['client-projects', 'Client projects'], ['bonuses', 'Bonuses']]),
+    ...cat('stipend', 'Stipend', 'income', '#7DB0FF', []),
+    ...cat('interest', 'Interest', 'income', '#4FD1C5', []),
+    ...cat('gifts', 'Gifts', 'income', '#F78FB3', []),
+  ];
+}
+
 export function seed(today) {
   const r = rng(20261212);
   const between = (lo, hi) => Math.round(lo + r() * (hi - lo));
@@ -32,23 +54,7 @@ export function seed(today) {
     { id: 'kabir', name: 'Kabir', kind: 'payable', currency: 'INR', opening: 0, archived: false },
   ];
 
-  const cat = (id, name, type, color, subs) => [
-    { id, name, parent: '', type, color },
-    ...subs.map(([sid, sname]) => ({ id: sid, name: sname, parent: id, type, color: '' })),
-  ];
-  const categories = [
-    ...cat('food', 'Food', 'expense', '#FF9153', [['eating-out', 'Eating out'], ['groceries', 'Groceries'], ['coffee', 'Coffee']]),
-    ...cat('shopping', 'Shopping', 'expense', '#4FD1C5', [['clothes', 'Clothes'], ['books', 'Books'], ['gadgets', 'Gadgets']]),
-    ...cat('transport', 'Transport', 'expense', '#7DB0FF', [['cabs', 'Cabs'], ['metro', 'Metro']]),
-    ...cat('subscriptions', 'Subscriptions', 'expense', '#B79CFF', [['software', 'Software'], ['music', 'Music']]),
-    ...cat('entertainment', 'Entertainment', 'expense', '#F78FB3', [['movies', 'Movies'], ['games', 'Games']]),
-    ...cat('health', 'Health', 'expense', '#E5C852', [['pharmacy', 'Pharmacy'], ['gym', 'Gym']]),
-    ...cat('other', 'Other', 'expense', '#8B9199', []),
-    ...cat('freelance', 'Freelance', 'income', '#C8F250', [['client-projects', 'Client projects'], ['bonuses', 'Bonuses']]),
-    ...cat('stipend', 'Stipend', 'income', '#7DB0FF', []),
-    ...cat('interest', 'Interest', 'income', '#4FD1C5', []),
-    ...cat('gifts', 'Gifts', 'income', '#F78FB3', []),
-  ];
+  const categories = starterCategories();
 
   const budgets = [
     { category: '*', amount: 24000 },

@@ -132,6 +132,12 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding:
 .monthnav { display: flex; justify-content: space-between; align-items: center; }
 .search { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 0 14px; }
 
+/* ---- sync status ---- */
+.pillrow { display: flex; }
+.pill { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--card); color: var(--muted); font-size: 12px; text-align: left; }
+.pill.act { color: var(--text); background: var(--raised); }
+.pill .dot { width: 8px; height: 8px; }
+
 /* ---- home ---- */
 .splitbar { display: flex; height: 6px; gap: 3px; }
 .splitbar span { border-radius: 3px; min-width: 6px; }
@@ -210,7 +216,8 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding:
   .side .btn { margin-bottom: 14px; }
   .side a { min-height: 44px; padding: 0 14px; border-radius: 12px; color: var(--muted); display: flex; align-items: center; gap: 12px; font-size: 14px; }
   .side a.on { background: var(--raised); color: var(--text); font-weight: 500; }
-  .sidefoot { margin-top: auto; padding: 14px; background: var(--card); border-radius: 12px; line-height: 1.5; }
+  .sidefoot { margin-top: auto; }
+  .sidefoot .pill { width: 100%; min-height: 44px; border-radius: 12px; line-height: 1.4; }
   main { padding: 28px 32px 40px; }
   .view { max-width: 1040px; gap: 16px; }
   .view.narrow { max-width: 620px; }

@@ -1,0 +1,170 @@
+// The Sheet contract in code: tabs, columns, how a row becomes cells and back,
+// and what makes a row readable. SCHEMA.md is the same thing in prose.
+
+export const TABLES = {
+  ledger: {
+    cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted'],
+    numeric: ['amount', 'to_amount'], bool: ['deleted'],
+  },
+  accounts: { cols: ['id', 'name', 'kind', 'currency', 'opening', 'archived'], numeric: ['opening'], bool: ['archived'] },
+  categories: { cols: ['id', 'name', 'parent', 'type', 'color'], numeric: [], bool: [] },
+  budgets: { cols: ['category', 'amount'], numeric: ['amount'], bool: [] },
+  rates: { cols: ['date', 'usd_inr'], numeric: ['usd_inr'], bool: [] },
+};
+export const DATA_TABS = Object.keys(TABLES);
+export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates'];
+const lastCol = (tab) => String.fromCharCode(64 + TABLES[tab].cols.length);
+export const dataRange = (tab) => `${tab}!A2:${lastCol(tab)}`;
+
+const TYPES = ['expense', 'income', 'transfer'];
+const CURRENCIES = ['INR', 'USD'];
+const KINDS = ['bank', 'cash', 'wallet', 'investment', 'receivable', 'payable'];
+
+// What identifies a row in each table.
+export const KEY = {
+  ledger: (r) => `${r.id}|${r.updated_at}|${r.deleted ? 1 : 0}`,
+  accounts: (r) => r.id,
+  categories: (r) => `${r.parent}/${r.id}`,
+  budgets: (r) => r.category,
+  rates: (r) => r.date,
+};
+
+export function toCells(tab, row) {
+  const t = TABLES[tab];
+  return t.cols.map((c) => {
+    const v = row[c];
+    if (t.bool.includes(c)) return v === true;
+    if (t.numeric.includes(c)) return v === '' || v == null ? '' : Number(v);
+    return v == null ? '' : String(v);
+  });
+}
+
+export function fromCells(tab, cells) {
+  const t = TABLES[tab];
+  const row = {};
+  t.cols.forEach((c, i) => {
+    const v = cells[i];
+    if (t.bool.includes(c)) row[c] = v === true || /^true$/i.test(String(v ?? '').trim());
+    else if (t.numeric.includes(c)) row[c] = v === '' || v == null ? '' : Number(v);
+    else row[c] = v == null ? '' : String(v).trim();
+  });
+  return row;
+}
+
+export const isBlank = (cells) => !cells || cells.every((v) => v === '' || v == null);
+
+// Returns why a row cannot be used, or '' if it is fine. May tidy the row.
+export function problem(tab, r, accountIds) {
+  if (tab === 'ledger') {
+    if (!r.id) return 'no id';
+    r.ts = r.ts.replace(' ', 'T').slice(0, 16);
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.ts)) return 'ts is not YYYY-MM-DDTHH:MM';
+    if (!TYPES.includes(r.type)) return `type "${r.type}" is not expense, income or transfer`;
+    if (!(Number.isFinite(r.amount) && r.amount > 0)) return 'amount is not a number above zero';
+    if (!CURRENCIES.includes(r.currency)) return `currency "${r.currency}" is not INR or USD`;
+    if (!accountIds.has(r.account)) return `account "${r.account}" is not in the accounts tab`;
+    if (r.type === 'transfer') {
+      if (!accountIds.has(r.to_account)) return `to_account "${r.to_account}" is not in the accounts tab`;
+      if (r.to_account === r.account) return 'transfer has the same account on both sides';
+      if (r.to_amount !== '' && !(Number.isFinite(r.to_amount) && r.to_amount > 0)) return 'to_amount is not a number above zero';
+    } else { r.to_account = ''; r.to_amount = ''; }
+    if (!r.updated_at) r.updated_at = r.ts;
+    if (!r.source) r.source = 'import';
+    return '';
+  }
+  if (tab === 'accounts') {
+    if (!r.id) return 'no id';
+    if (!r.name) return 'no name';
+    if (!KINDS.includes(r.kind)) return `kind "${r.kind}" is not one of ${KINDS.join(', ')}`;
+    if (!CURRENCIES.includes(r.currency)) return `currency "${r.currency}" is not INR or USD`;
+    if (r.opening === '') r.opening = 0;
+    if (!Number.isFinite(r.opening)) return 'opening is not a number';
+    return '';
+  }
+  if (tab === 'categories') {
+    if (!r.id) return 'no id';
+    if (!r.name) return 'no name';
+    if (r.type !== 'expense' && r.type !== 'income') return `type "${r.type}" is not expense or income`;
+    return '';
+  }
+  if (tab === 'budgets') {
+    if (!r.category) return 'no category';
+    if (!(Number.isFinite(r.amount) && r.amount >= 0)) return 'amount is not a number';
+    return '';
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return 'date is not YYYY-MM-DD';
+  if (!(Number.isFinite(r.usd_inr) && r.usd_inr > 0)) return 'usd_inr is not a number above zero';
+  return '';
+}
+
+// The column reference written into the Sheet's own `schema` tab, so anyone
+// writing to the Sheet without this repository can read the format first.
+export const SCHEMA_DOC = [
+  ['tab', 'column', 'type', 'meaning'],
+  ['ledger', '(rule)', 'append-only', 'Never edit or delete a row. To change a transaction, append a new row with the same id and a later updated_at. To remove it, append one with deleted TRUE. For each id, the row with the latest updated_at is the truth.'],
+  ['ledger', 'id', 'text', 'Unique per transaction, chosen by whoever writes the row: 8 random lower-case letters and digits.'],
+  ['ledger', 'ts', 'YYYY-MM-DDTHH:MM', 'When it happened, local time. The time of day is required.'],
+  ['ledger', 'type', 'expense | income | transfer', 'Expense lowers the account. Income raises it. Transfer moves money from account to to_account and leaves net worth unchanged.'],
+  ['ledger', 'amount', 'number above 0', 'Always positive, in the currency column. Direction comes from type.'],
+  ['ledger', 'currency', 'INR | USD', 'Currency of the account column.'],
+  ['ledger', 'account', 'account id', 'Expense: paid from. Income: received into. Transfer: sent from. Must exist in the accounts tab.'],
+  ['ledger', 'to_account', 'account id or blank', 'Transfer only: received into.'],
+  ['ledger', 'to_amount', 'number or blank', "Transfer between currencies only: what arrived, in the receiving account's currency."],
+  ['ledger', 'category', 'category id or blank', 'Expense and income only. A top-level category id.'],
+  ['ledger', 'subcategory', 'category id or blank', 'Optional child of category.'],
+  ['ledger', 'note', 'text', 'Free text.'],
+  ['ledger', 'tags', 'text', 'Comma-separated, lower-case, without the # sign.'],
+  ['ledger', 'source', 'app | claude | import', 'Who wrote the row.'],
+  ['ledger', 'updated_at', 'YYYY-MM-DDTHH:MM:SS', 'When this row was written, local time.'],
+  ['ledger', 'deleted', 'TRUE | FALSE', 'TRUE marks the transaction as removed.'],
+  ['ledger', '(rule)', 'lending and borrowing', 'A person is an account with kind receivable (owes me) or payable (I owe). I lent: my account to person. They repaid: person to my account. I borrowed: person to my account. I repaid: my account to person. All are type transfer, never expense.'],
+  ['accounts', '(rule)', 'edited in place', 'One row per account. Add a row to add an account. Never reuse or change an id.'],
+  ['accounts', 'id', 'text', 'Stable lower-case id used in the ledger, such as main-savings.'],
+  ['accounts', 'name', 'text', 'Display name. Safe to rename.'],
+  ['accounts', 'kind', 'bank | cash | wallet | investment | receivable | payable', 'receivable is a person who owes me. payable is a person I owe.'],
+  ['accounts', 'currency', 'INR | USD', "The account's currency."],
+  ['accounts', 'opening', 'number', 'Balance before the first ledger row. Balances are never stored: balance is opening plus what the ledger moved in, minus what it moved out.'],
+  ['accounts', 'archived', 'TRUE | FALSE', 'TRUE hides the account. Its history stays.'],
+  ['categories', 'id', 'text', 'Stable lower-case id, such as food or eating-out. Unique within its parent.'],
+  ['categories', 'name', 'text', 'Display name. Safe to rename.'],
+  ['categories', 'parent', 'category id or blank', "Blank for a top-level category, else the parent's id."],
+  ['categories', 'type', 'expense | income', 'Which kind of transaction uses it.'],
+  ['categories', 'color', 'hex colour', 'For top-level categories, such as #FF9153.'],
+  ['budgets', 'category', 'category id or *', 'The category this limit applies to. * means the whole month.'],
+  ['budgets', 'amount', 'number', 'Rupees per month.'],
+  ['rates', 'date', 'YYYY-MM-DD', 'The day this rate applies from.'],
+  ['rates', 'usd_inr', 'number', 'Rupees per dollar. Dollar spending is converted at the rate in force on its date. Dollar balances are valued at the latest rate.'],
+];
+
+const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, schema: 5 };
+const cell = (text, bold) => ({ userEnteredValue: { stringValue: text }, ...(bold ? { userEnteredFormat: { textFormat: { bold: true } } } : {}) });
+
+// Body for spreadsheets.create: six tabs, bold frozen header rows, the schema tab filled in.
+export function newSpreadsheet(title) {
+  const sheet = (name, rows) => ({
+    properties: { sheetId: TAB_IDS[name], title: name, gridProperties: { frozenRowCount: 1 } },
+    data: [{ startRow: 0, startColumn: 0, rowData: rows.map((r, i) => ({ values: r.map((v) => cell(v, i === 0)) })) }],
+  });
+  return {
+    properties: { title },
+    sheets: [...DATA_TABS.map((t) => sheet(t, [TABLES[t].cols])), sheet('schema', SCHEMA_DOC)],
+  };
+}
+
+// Text columns are stored as plain text, so an id like 1e234567 or a date
+// string is never turned into a number or a date by Google.
+export function formatRequests() {
+  const reqs = [];
+  for (const tab of DATA_TABS) {
+    const t = TABLES[tab];
+    t.cols.forEach((c, i) => {
+      if (t.numeric.includes(c) || t.bool.includes(c)) return;
+      reqs.push({ repeatCell: { range: { sheetId: TAB_IDS[tab], startColumnIndex: i, endColumnIndex: i + 1 }, cell: { userEnteredFormat: { numberFormat: { type: 'TEXT' } } }, fields: 'userEnteredFormat.numberFormat' } });
+    });
+  }
+  const width = (tab, col, px) => reqs.push({ updateDimensionProperties: { range: { sheetId: TAB_IDS[tab], dimension: 'COLUMNS', startIndex: col, endIndex: col + 1 }, properties: { pixelSize: px }, fields: 'pixelSize' } });
+  [[1, 150], [5, 150], [6, 150], [10, 260], [13, 170]].forEach(([c, px]) => width('ledger', c, px));
+  [[0, 110], [1, 130], [2, 230], [3, 620]].forEach(([c, px]) => width('schema', c, px));
+  reqs.push({ repeatCell: { range: { sheetId: TAB_IDS.schema, startColumnIndex: 3, endColumnIndex: 4 }, cell: { userEnteredFormat: { wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat.wrapStrategy' } });
+  return reqs;
+}

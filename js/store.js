@@ -1,28 +1,38 @@
-// Data layer. Every table here mirrors one tab of the Google Sheet schema
-// (see SCHEMA.md): the app only ever appends rows to `ledger`; edits and
-// deletes are new rows with the same id, and the newest row per id wins.
+// Data layer. Every table here mirrors one tab of the Google Sheet (see
+// SCHEMA.md and schema.js). The ledger is append-only: an edit or delete is a
+// new row with the same id, and the row with the latest updated_at wins.
+//
+// Two modes. 'sample' is the demo data and never leaves the device. 'real' is
+// the owner's data, mirrored to their Sheet by sync.js.
 
-import { seed } from './seed.js';
+import { seed, starterCategories } from './seed.js';
+import { REFERENCE_TABS, KEY, toCells, fromCells, isBlank, problem } from './schema.js';
 
-const KEY = 'finance-tracker.v1';
+const STORE_KEY = 'finance-tracker.v1';
 const listeners = new Set();
 let state = null;
 let version = 0;
 const memo = new Map();
 
+const blankSync = () => ({ sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0 }, skipped: [] });
+
 function load() {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      if (s && Array.isArray(s.ledger) && Array.isArray(s.accounts)) return s;
+      if (s && Array.isArray(s.ledger) && Array.isArray(s.accounts)) {
+        if (!s.mode) s.mode = 'sample';
+        s.sync = { ...blankSync(), ...(s.sync || {}) };
+        return s;
+      }
     }
   } catch (e) { /* storage unavailable: run in memory */ }
   return null;
 }
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* in-memory only */ }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* in-memory only */ }
 }
 
 function changed() {
@@ -32,27 +42,27 @@ function changed() {
   listeners.forEach((fn) => fn());
 }
 
+const sample = () => ({ ...seed(new Date()), mode: 'sample', sync: blankSync() });
+
 export function init() {
   state = load();
-  if (!state) { state = seed(new Date()); save(); }
+  if (!state) { state = sample(); save(); }
 }
 
-export function resetToSample() {
-  state = seed(new Date());
-  changed();
-}
-
+export function resetToSample() { state = sample(); changed(); }
 export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
-export function getVersion() { return version; }
+export function touch() { listeners.forEach((fn) => fn()); }
+export const mode = () => state.mode;
 
 function cached(key, fn) {
   if (!memo.has(key)) memo.set(key, fn());
   return memo.get(key);
 }
 
-export const newId = () => Math.random().toString(36).slice(2, 10);
+export const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0');
 const pad = (n) => String(n).padStart(2, '0');
 export const isoLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const stamp = () => { const d = new Date(); return `${isoLocal(d)}:${pad(d.getSeconds())}`; };
 export const monthKey = (ts) => ts.slice(0, 7);
 export const dayKey = (ts) => ts.slice(0, 10);
 
@@ -71,21 +81,26 @@ export const subcategory = (parent, id) => state.categories.find((c) => c.parent
 export const budgets = () => state.budgets;
 export const budgetFor = (cat) => { const b = state.budgets.find((x) => x.category === cat); return b ? b.amount : 0; };
 
+const dirty = (tab) => { if (state.mode === 'real') state.sync.dirty[tab]++; };
+
 // ---- exchange rate ----------------------------------------------------
 
+export const hasRate = () => state.rates.length > 0;
 export function rateOn(date) {
   const rs = state.rates;
+  if (!rs.length) return 0;
   let r = rs[0].usd_inr;
   for (const x of rs) { if (x.date <= date) r = x.usd_inr; else break; }
   return r;
 }
-export const rateNow = () => state.rates[state.rates.length - 1].usd_inr;
-export const toInr = (amount, currency, date) => currency === 'USD' ? amount * (date ? rateOn(date) : rateNow()) : amount;
+export const rateNow = () => (state.rates.length ? state.rates[state.rates.length - 1].usd_inr : 0);
+export const toInr = (amount, currency, date) => (currency === 'USD' ? amount * (date ? rateOn(date) : rateNow()) : amount);
 
 export function setRateToday(value) {
   const today = dayKey(isoLocal(new Date()));
   const last = state.rates[state.rates.length - 1];
-  if (last.date === today) last.usd_inr = value; else state.rates.push({ date: today, usd_inr: value });
+  if (last && last.date === today) last.usd_inr = value; else state.rates.push({ date: today, usd_inr: value });
+  dirty('rates');
   changed();
 }
 
@@ -94,31 +109,37 @@ export function setRateToday(value) {
 export function transactions() {
   return cached('tx', () => {
     const latest = new Map();
-    for (const row of state.ledger) latest.set(row.id, row);
+    for (const row of state.ledger) {
+      const cur = latest.get(row.id);
+      if (!cur || row.updated_at >= cur.updated_at) latest.set(row.id, row);
+    }
     return [...latest.values()].filter((r) => !r.deleted).sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
   });
 }
 
 export const ledgerRowCount = () => state.ledger.length;
 
-export function saveTransaction(tx) {
-  const now = isoLocal(new Date());
-  const row = {
-    id: tx.id || newId(), ts: tx.ts, type: tx.type, amount: tx.amount, currency: tx.currency,
-    account: tx.account, to_account: tx.to_account || '', to_amount: tx.to_amount || '',
-    category: tx.category || '', subcategory: tx.subcategory || '', note: tx.note || '',
-    tags: tx.tags || '', source: 'app', updated_at: now, deleted: false,
-  };
+function append(row) {
+  if (state.mode === 'real') row._p = true;
   state.ledger.push(row);
   changed();
   return row;
 }
 
+export function saveTransaction(tx) {
+  return append({
+    id: tx.id || newId(), ts: tx.ts, type: tx.type, amount: tx.amount, currency: tx.currency,
+    account: tx.account, to_account: tx.to_account || '', to_amount: tx.to_amount || '',
+    category: tx.category || '', subcategory: tx.subcategory || '', note: tx.note || '',
+    tags: tx.tags || '', source: 'app', updated_at: stamp(), deleted: false,
+  });
+}
+
 export function deleteTransaction(id) {
   const cur = transactions().find((t) => t.id === id);
   if (!cur) return;
-  state.ledger.push({ ...cur, updated_at: isoLocal(new Date()), deleted: true });
-  changed();
+  const { _p, ...row } = cur;
+  append({ ...row, source: 'app', updated_at: stamp(), deleted: true });
 }
 
 // ---- reference edits --------------------------------------------------
@@ -130,6 +151,7 @@ export function addAccount({ name, kind, currency, opening }) {
   while (state.accounts.some((a) => a.id === id)) id += '-' + newId().slice(0, 3);
   const a = { id, name: name.trim(), kind, currency, opening: Number(opening) || 0, archived: false };
   state.accounts.push(a);
+  dirty('accounts');
   changed();
   return a;
 }
@@ -141,15 +163,105 @@ export function addCategory({ name, parent, type }) {
   const color = parent ? '' : palette[categories().length % palette.length];
   const c = { id, name: name.trim(), parent: parent || '', type, color };
   state.categories.push(c);
+  dirty('categories');
   changed();
   return c;
 }
 
-export function renameCategory(cat, name) { cat.name = name.trim(); changed(); }
+export function renameCategory(cat, name) { cat.name = name.trim(); dirty('categories'); changed(); }
 
 export function setBudget(cat, amount) {
   const b = state.budgets.find((x) => x.category === cat);
   if (b) b.amount = amount; else state.budgets.push({ category: cat, amount });
+  dirty('budgets');
+  changed();
+}
+
+// ---- sync support (used by sync.js) -----------------------------------
+
+export const syncMeta = () => state.sync;
+export const pendingCount = () => state.ledger.filter((r) => r._p).length + REFERENCE_TABS.filter((t) => state.sync.dirty[t] > 0).length;
+export function setHint(hint) { state.sync.hint = hint.trim(); save(); }
+
+// Leave sample mode: empty tables bound to one Sheet, ready for the first pull.
+export function enterRealMode(sheetId) {
+  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], ledger: [], sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
+  changed();
+}
+
+// A brand-new Sheet has no categories: start from the default set and queue it for upload.
+export function useStarterCategories() {
+  if (state.categories.length) return;
+  state.categories = starterCategories();
+  dirty('categories');
+  changed();
+}
+
+const sameRows = (tab, a, b) => a.length === b.length && a.every((r, i) => JSON.stringify(toCells(tab, r)) === JSON.stringify(toCells(tab, b[i])));
+
+// Fold what the Sheet holds into the local tables and say what still has to
+// be written back. `raw` maps each tab to its rows of cells below the header.
+//
+// The Sheet is the record: a local row it lacks is kept only if it was never
+// uploaded. A reference table with local edits is merged row by row, local
+// winning; otherwise the Sheet's copy replaces the local one. Rows that cannot
+// be read are skipped and listed, never altered.
+export function applyPull(raw) {
+  const skipped = [];
+  const writes = [];
+  for (const tab of REFERENCE_TABS) {
+    const remote = [];
+    let bad = 0;
+    (raw[tab] || []).forEach((cells, i) => {
+      if (isBlank(cells)) return;
+      const row = fromCells(tab, cells);
+      const why = problem(tab, row);
+      if (why) { bad++; skipped.push({ tab, row: i + 2, reason: why }); } else remote.push(row);
+    });
+    let merged = remote;
+    if (state.sync.dirty[tab] > 0) {
+      const byKey = new Map(remote.map((r) => [KEY[tab](r), r]));
+      state[tab].forEach((r) => byKey.set(KEY[tab](r), r));
+      merged = [...byKey.values()];
+      // An unreadable row in the tab would be overwritten by a rewrite, so wait until it is fixed.
+      if (!bad && !sameRows(tab, merged, remote)) writes.push({ tab, values: merged.map((r) => toCells(tab, r)) });
+    }
+    if (tab === 'rates') merged.sort((a, b) => (a.date < b.date ? -1 : 1));
+    state[tab] = merged;
+  }
+
+  const ids = new Set(state.accounts.map((a) => a.id));
+  const remoteLedger = [];
+  (raw.ledger || []).forEach((cells, i) => {
+    if (isBlank(cells)) return;
+    const row = fromCells('ledger', cells);
+    const why = problem('ledger', row, ids);
+    if (why) skipped.push({ tab: 'ledger', row: i + 2, reason: why }); else remoteLedger.push(row);
+  });
+  const remoteKeys = new Set(remoteLedger.map(KEY.ledger));
+  const pending = state.ledger.filter((r) => r._p && !remoteKeys.has(KEY.ledger(r)));
+  state.ledger = [...remoteLedger, ...pending];
+  state.sync.skipped = skipped;
+  changed();
+  return {
+    append: pending.map((r) => toCells('ledger', r)),
+    appendKeys: pending.map(KEY.ledger),
+    writes,
+    blocked: REFERENCE_TABS.filter((t) => state.sync.dirty[t] > 0 && skipped.some((s) => s.tab === t)),
+    dirtyAt: { ...state.sync.dirty },
+  };
+}
+
+// The writes from applyPull reached the Sheet: clear the "not uploaded" marks,
+// unless something changed again while the upload was in flight.
+export function commitPush(result) {
+  const done = new Set(result.appendKeys);
+  for (const r of state.ledger) if (r._p && done.has(KEY.ledger(r))) delete r._p;
+  for (const tab of REFERENCE_TABS) {
+    if (result.blocked.includes(tab)) continue;
+    if (state.sync.dirty[tab] === result.dirtyAt[tab]) state.sync.dirty[tab] = 0;
+  }
+  state.sync.lastSyncAt = stamp();
   changed();
 }
 
@@ -221,7 +333,8 @@ export const daysInMonth = (month) => { const [y, m] = month.split('-').map(Numb
 export function netWorthSeries(n) {
   return cached('series:' + n, () => {
     const now = currentMonth();
-    const first = transactions().length ? monthKey(transactions()[transactions().length - 1].ts) : now;
+    const txs = transactions();
+    const first = txs.length ? monthKey(txs[txs.length - 1].ts) : now;
     const out = [];
     for (let i = n - 1; i >= 0; i--) {
       const m = shiftMonth(now, -i);
@@ -251,7 +364,7 @@ export function allTags() {
   return Object.entries(counts).sort((a, b) => b[1] - a[1]);
 }
 
-// One tab of the sheet as CSV text, columns in schema order.
+// The ledger tab as CSV text, columns in schema order.
 export function ledgerCsv() {
   const cols = ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted'];
   const esc = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };

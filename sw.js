@@ -1,8 +1,8 @@
 // Offline app shell. Bump CACHE when any file changes so phones pick up the new version.
-const CACHE = 'finance-tracker-v1';
+const CACHE = 'finance-tracker-v2';
 const FILES = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/app.js', './js/store.js', './js/seed.js', './js/format.js', './js/components.js', './js/txsheet.js', './js/views.js',
+  './privacy.html', './js/app.js', './js/config.js', './js/schema.js', './js/sync.js', './js/store.js', './js/seed.js', './js/format.js', './js/components.js', './js/txsheet.js', './js/views.js',
   './vendor/htm-preact.js', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
 ];
 
@@ -15,10 +15,15 @@ self.addEventListener('activate', (e) => {
 });
 
 // Own files: answer from the cache at once, refresh it in the background.
-// Everything else (fonts): network, falling back to whatever was cached.
+// Fonts: network, falling back to the cached copy. Everything else, Google's
+// sign-in and Sheets API above all, goes straight to the network untouched.
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
+
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
-  const own = new URL(e.request.url).origin === self.location.origin;
+  const url = new URL(e.request.url);
+  const own = url.origin === self.location.origin;
+  if (!own && !FONT_HOSTS.includes(url.hostname)) return;
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const hit = await cache.match(e.request, { ignoreSearch: own });
     const fresh = fetch(e.request).then((res) => { if (res.ok || res.type === 'opaque') cache.put(e.request, res.clone()); return res; }).catch(() => hit);

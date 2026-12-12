@@ -5,6 +5,7 @@ import * as S from './store.js';
 import * as F from './format.js';
 import { Icon, TxRow, Seg, MonthNav, Bar, Donut, LineChart, Sparkline, Sheet, ConfirmButton } from './components.js';
 import { newDraft } from './txsheet.js';
+import * as Sync from './sync.js';
 
 const Header = ({ title, sub, back, children }) => html`<header class="viewhead">
   ${back && html`<a class="iconbtn" href=${back} aria-label="Back"><${Icon} name="left" stroke=${2} /></a>`}
@@ -18,6 +19,20 @@ function pace(month, spent, budget) {
   const share = new Date().getDate() / S.daysInMonth(month);
   const diff = spent - budget * share;
   return { share, diff, text: Math.abs(diff) < 1 ? 'On pace' : `${F.rupees(Math.abs(diff))} ${diff > 0 ? 'over' : 'under'} pace` };
+}
+
+// One line on where the data stands; tapping it syncs, or signs in if the pass ran out.
+export function SyncPill() {
+  if (S.mode() !== 'real') return html`<a class="pill" href="#prefs"><i class="dot" style=${{ background: 'var(--warn)' }}></i>Sample data · not saved to a Sheet</a>`;
+  const st = Sync.status();
+  const n = S.pendingCount();
+  const waiting = n ? `${n} ${n === 1 ? 'change' : 'changes'} to upload` : '';
+  if (st.phase === 'syncing') return html`<span class="pill"><i class="dot" style=${{ background: 'var(--usd)' }}></i>Syncing…</span>`;
+  if (st.phase === 'auth' || !Sync.signedIn()) return html`<button type="button" class="pill act" onClick=${() => Sync.signIn('sync')}><i class="dot" style=${{ background: 'var(--warn)' }}></i>Sign in to sync${waiting && ' · ' + waiting}</button>`;
+  if (st.phase === 'offline') return html`<button type="button" class="pill" onClick=${() => Sync.sync()}><i class="dot" style=${{ background: 'var(--dim)' }}></i>Offline${waiting && ' · ' + waiting}</button>`;
+  if (st.phase === 'error') return html`<a class="pill" href="#prefs"><i class="dot" style=${{ background: 'var(--warn)' }}></i>Sync problem · see Preferences</a>`;
+  const last = S.syncMeta().lastSyncAt;
+  return html`<button type="button" class="pill" onClick=${() => Sync.sync()}><i class="dot" style=${{ background: 'var(--accent)' }}></i>${waiting || (last ? 'Synced ' + F.timeLabel(last) : 'Not synced yet')}</button>`;
 }
 
 // ---- Home ---------------------------------------------------------------
@@ -38,6 +53,7 @@ export function Home({ ui }) {
       <a class="iconbtn" href="#categories" aria-label="Categories and tags"><${Icon} name="tree" /></a>
       <a class="iconbtn" href="#prefs" aria-label="Preferences"><${Icon} name="sliders" /></a>
     <//>
+    <div class="pillrow"><${SyncPill} /></div>
     <div class="cols">
       <section class="card big">
         <div class="split">
@@ -51,7 +67,7 @@ export function Home({ ui }) {
         <div class="splitbar"><span style=${{ flex: Math.max(1, nw.inr / held * 100), background: 'var(--accent)' }}></span><span style=${{ flex: Math.max(1, nw.usdInInr / held * 100), background: 'var(--usd)' }}></span></div>
         <div class="two">
           <div class="stack"><span class="meta"><i class="dot" style=${{ background: 'var(--accent)' }}></i>Held in INR</span><span class="strong lg">${F.rupees(nw.inr)}</span></div>
-          <div class="stack"><span class="meta"><i class="dot" style=${{ background: 'var(--usd)' }}></i>Held in USD</span><span class="strong lg">${F.money(nw.usd, 'USD')}</span><span class="meta dim">≈ ${F.rupees(nw.usdInInr)} at ${S.rateNow()}</span></div>
+          <div class="stack"><span class="meta"><i class="dot" style=${{ background: 'var(--usd)' }}></i>Held in USD</span><span class="strong lg">${F.money(nw.usd, 'USD')}</span>${S.hasRate() && html`<span class="meta dim">≈ ${F.rupees(nw.usdInInr)} at ${S.rateNow()}</span>`}</div>
         </div>
         <a class="strip" href="#people"><span>Owed to you <b>${F.rupees(nw.owedToYou)}</b></span><span>You owe <b class="warn">${F.rupees(nw.youOwe)}</b></span><${Icon} name="right" size=${16} stroke=${2} /></a>
       </section>
@@ -65,7 +81,9 @@ export function Home({ ui }) {
     </div>
 
     <div class="between"><h2>Recent</h2><a class="link" href="#activity">See all</a></div>
-    <section class="card list">${recent.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}</section>
+    ${recent.length
+      ? html`<section class="card list">${recent.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}</section>`
+      : html`<p class="empty">${S.realAccounts().length ? 'No transactions yet. Add your first with the + button.' : 'Start by adding an account in Wallet, then record your first transaction.'}</p>`}
   </div>`;
 }
 
@@ -150,6 +168,7 @@ export function Wallet({ ui }) {
       <div class="stack"><span class="meta">Owed</span><span class="strong warn">${F.rupees(nw.youOwe)}</span></div>
       <div class="stack"><span class="meta">Net worth</span><span class="strong pos">${F.rupees(nw.total)}</span></div>
     </section>
+    ${groups.length === 0 && html`<p class="empty">No accounts yet. Add your bank account, cash or wallet with the + button, with its balance today.</p>`}
     <div class="cols">
       ${groups.map(([label, list]) => {
         const usd = list[0].currency === 'USD';
@@ -176,9 +195,12 @@ export function Wallet({ ui }) {
 function AccountSheet({ onClose }) {
   const [f, setF] = useState({ name: '', kind: 'bank', currency: 'INR', opening: '' });
   const [error, setError] = useState('');
+  const [rate, setRate] = useState('');
+  const needsRate = f.currency === 'USD' && !S.hasRate();
   const save = (e) => {
     e.preventDefault();
     if (!f.name.trim()) return setError('Give the account a name.');
+    if (needsRate) { if (!(Number(rate) > 0)) return setError('Enter today\'s rupees-per-dollar rate.'); S.setRateToday(Number(rate)); }
     S.addAccount(f); onClose();
   };
   return html`<${Sheet} title="New account" onClose=${onClose}>
@@ -193,6 +215,8 @@ function AccountSheet({ onClose }) {
       <select id="acc-cur" value=${f.currency} onChange=${(e) => setF({ ...f, currency: e.target.value })}>
         <option value="INR">INR ₹</option><option value="USD">USD $</option>
       </select>
+      ${needsRate && html`<label for="acc-rate">Rupees per dollar today</label>
+        <input id="acc-rate" type="number" inputmode="decimal" step="0.01" min="1" value=${rate} onInput=${(e) => setRate(e.target.value)} placeholder="e.g. 89.40" />`}
       <label for="acc-open">Balance today</label>
       <input id="acc-open" type="number" inputmode="decimal" step="any" value=${f.opening} onInput=${(e) => setF({ ...f, opening: e.target.value })} placeholder="0" />
       ${error && html`<p class="error" role="alert">${error}</p>`}
@@ -423,14 +447,53 @@ export function Categories() {
 // ---- Preferences --------------------------------------------------------
 
 export function Prefs() {
-  const [rate, setRate] = useState(String(S.rateNow()));
+  const [rate, setRate] = useState(S.hasRate() ? String(S.rateNow()) : '');
   const [copied, setCopied] = useState('');
+  const [hint, setHintText] = useState(S.syncMeta().hint);
+  const [link, setLink] = useState('');
+  const real = S.mode() === 'real';
+  const meta = S.syncMeta();
+  const st = Sync.status();
+  const n = S.pendingCount();
   const copy = async () => {
     try { await navigator.clipboard.writeText(S.ledgerCsv()); setCopied('Copied. Paste it into a spreadsheet.'); }
     catch (e) { setCopied('Copying was blocked by the browser.'); }
   };
+  const connect = () => { S.setHint(hint); Sync.signIn('connect'); };
   return html`<div class="view narrow">
     <${Header} title="Preferences" back="#home" />
+
+    <section class="card">
+      <h2>Google Sheet</h2>
+      ${!real && html`
+        <p class="meta para">Connect to keep your real data in a spreadsheet in your own Google Drive. The app can only open the one file it creates. Connecting replaces the sample data on this device.</p>
+        <div class="form">
+          <label for="pref-hint">Google account (optional: skips the account chooser)</label>
+          <input id="pref-hint" type="email" autocomplete="email" placeholder="you@gmail.com" value=${hint} onInput=${(e) => setHintText(e.target.value)} />
+        </div>
+        <button type="button" class="btn primary wide" onClick=${connect}>Connect Google Sheets</button>`}
+      ${real && html`
+        <p class="meta para">${st.phase === 'syncing' ? (st.message || 'Syncing…')
+          : n ? `${n} ${n === 1 ? 'change is' : 'changes are'} waiting to upload.`
+          : meta.lastSyncAt ? `Up to date. Last synced ${F.dayLabel(S.dayKey(meta.lastSyncAt))} at ${F.timeLabel(meta.lastSyncAt)}.` : 'Connected. Not synced yet.'}</p>
+        ${Sync.signedIn() && st.phase !== 'auth'
+          ? html`<button type="button" class="btn wide" disabled=${st.phase === 'syncing'} onClick=${() => Sync.sync()}>Sync now</button>`
+          : html`<button type="button" class="btn primary wide" onClick=${() => Sync.signIn('sync')}>Sign in to sync</button>`}
+        <a class="btn wide" href=${`https://docs.google.com/spreadsheets/d/${meta.sheetId}/edit`} target="_blank" rel="noopener">Open the Sheet</a>`}
+      ${st.message && st.phase !== 'syncing' && html`<p class=${st.phase === 'error' ? 'error' : 'meta'} role="status">${st.message}</p>`}
+      ${st.needsLink && html`<form class="inline" onSubmit=${(e) => { e.preventDefault(); Sync.connectWithLink(link); }}>
+        <label class="sr" for="pref-link">Link to the Sheet</label>
+        <input id="pref-link" type="url" placeholder="Paste the Sheet's link" value=${link} onInput=${(e) => setLink(e.target.value)} /><button type="submit" class="btn">Use it</button>
+      </form>
+      <button type="button" class="btn wide" onClick=${() => Sync.connectNew()}>First device: create the Sheet</button>`}
+      ${real && meta.skipped.length > 0 && html`<div class="stack">
+        <p class="error">${meta.skipped.length} ${meta.skipped.length === 1 ? 'row' : 'rows'} in the Sheet could not be read and ${meta.skipped.length === 1 ? 'is' : 'are'} left out here:</p>
+        ${meta.skipped.slice(0, 8).map((k) => html`<p class="meta">${k.tab}, row ${k.row}: ${k.reason}</p>`)}
+        ${meta.skipped.length > 8 && html`<p class="meta">and ${meta.skipped.length - 8} more.</p>`}
+      </div>`}
+      ${real && html`<${ConfirmButton} label="Disconnect and go back to sample data" confirmLabel=${n ? `Tap again: ${n} unsynced ${n === 1 ? 'change' : 'changes'} will be lost` : 'Tap again to disconnect'} onConfirm=${() => Sync.disconnect()} cls="btn danger wide" />`}
+    </section>
+
     <section class="card">
       <h2>Exchange rate</h2>
       <form class="inline" onSubmit=${(e) => { e.preventDefault(); const v = Number(rate); if (v > 0) S.setRateToday(v); }}>
@@ -439,12 +502,14 @@ export function Prefs() {
       </form>
       <p class="meta dim">Dollar balances are valued at this rate. Past dollar spending keeps the rate of its own date.</p>
     </section>
+
     <section class="card">
-      <h2>Your data</h2>
-      <p class="meta para">This prototype keeps everything in this browser only: ${S.transactions().length} transactions, stored as ${S.ledgerRowCount()} ledger rows. It is sample data. Nothing syncs to Google Sheets yet.</p>
+      <h2>On this device</h2>
+      <p class="meta para">${real ? 'A copy of your Sheet, so the app opens and records instantly and works offline' : 'Sample data, kept in this browser only'}: ${S.transactions().length} transactions, stored as ${S.ledgerRowCount()} ledger rows.</p>
       <button type="button" class="btn wide" onClick=${copy}>Copy ledger as CSV</button>
       ${copied && html`<p class="meta" role="status">${copied}</p>`}
-      <${ConfirmButton} label="Reset to sample data" confirmLabel="Tap again to erase and reset" onConfirm=${() => S.resetToSample()} cls="btn danger wide" />
+      ${!real && html`<${ConfirmButton} label="Reset the sample data" confirmLabel="Tap again to erase and reset" onConfirm=${() => S.resetToSample()} cls="btn danger wide" />`}
+      <a class="link" href="./privacy.html">Privacy</a>
     </section>
   </div>`;
 }
