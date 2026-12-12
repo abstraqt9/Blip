@@ -210,6 +210,13 @@ export function seed(today) {
   person(14, 21, 5000, 'main-savings', 'aarav', 'Trip advance');
   person(2, 13, 3500, 'main-savings', 'meera', 'Concert tickets');
 
+  const goal = (id, text, kind, extra) => ({ id, text, kind, category: '', subcategory: '', word: '', period: '', limit: '', days: '', created: iso(daysBack(45), 0, 0).slice(0, 10), archived: false, ...extra });
+  const goals = [
+    goal('g-coffee', 'Spend less on coffee', 'less', { category: 'food', subcategory: 'coffee' }),
+    goal('g-weekday', 'Under ₹1,200 on most weekdays', 'cap', { period: 'day', limit: 1200, days: 'weekdays' }),
+    goal('g-cabs', 'Keep cabs under ₹1,500 a month', 'cap', { category: 'transport', subcategory: 'cabs', period: 'month', limit: 1500 }),
+  ];
+
   ledger.sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  return { schema: 1, accounts, categories, budgets, rates, ledger };
+  return { schema: 1, accounts, categories, budgets, rates, goals, ledger };
 }

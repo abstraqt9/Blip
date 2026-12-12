@@ -320,6 +320,42 @@ button.col.on:hover .colbar i { background: var(--text); }
 .spark { flex: none; overflow: visible; }
 .mark { flex: none; overflow: visible; }
 
+/* ---- home: what Blip noticed, budget, goals ---- */
+.brandline { display: inline-flex; align-items: center; gap: 8px; }
+.notice { --tone: var(--usd); --tone-tint: var(--raised); border-top: 3px solid var(--tone); gap: 14px; }
+.notice.t-warn { --tone: var(--warn); --tone-tint: var(--warn-tint); }
+.notice.t-good { --tone: var(--accent); --tone-tint: var(--accent-tint); }
+.notice.quiet { --tone: var(--line); }
+.notice h3, .goaltitle { font-family: var(--font-display); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
+.notice .body { font-size: 14px; line-height: 1.5; color: var(--muted); max-width: 60ch; }
+.noticebody { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; flex: 1; }
+.tone { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 10px; border-radius: 13px; background: var(--tone-tint); color: var(--tone); font-size: 12px; font-weight: 600; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; margin-top: 4px; padding: 12px 14px; background: var(--raised); border-radius: 14px; }
+.notice .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.notice .actions .btn { min-height: 40px; }
+.pager { display: flex; align-items: center; gap: 2px; margin: -8px -8px -8px 0; }
+.iconbtn.sm { width: 36px; height: 36px; }
+.budgetcard .num.warn { color: var(--warn); }
+.tightrows { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tightrow { display: grid; grid-template-columns: minmax(0, 8.5em) minmax(0, 1fr) 3em; align-items: center; gap: 10px; font-size: 13px; }
+.tightrow .tname { display: inline-flex; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tightrow .bar { height: 6px; }
+.tightrow .tval { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tightrow .tval.warn { color: var(--warn); }
+.more.plain { border: 0; background: none; padding: 0; gap: 4px; }
+.more.plain:hover { color: var(--text); }
+.goalrow { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; color: var(--text); --tone: var(--dim); }
+.goalrow.ahead, .goalstate.ahead { --tone: var(--accent); }
+.goalrow.behind, .goalstate.behind { --tone: var(--warn); }
+.goalrow .bar { display: block; height: 6px; }
+.goalrow .bar .fill { display: block; background: var(--tone); }
+.goalrow .bar .pace { display: block; top: -3px; height: 12px; }
+.goalrow .state, .goalstate span { color: var(--tone); font-size: 12px; font-weight: 600; flex: none; }
+.goalstate { --tone: var(--dim); min-height: 48px; }
+.goalstate b { font-weight: 500; text-align: right; }
+.form .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form .pair .stack { gap: 8px; }
+
 /* ---- forms ---- */
 .form { display: flex; flex-direction: column; gap: 8px; }
 .form label, .formlabel { font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -391,6 +427,7 @@ button.col.on:hover .colbar i { background: var(--text); }
   .cols { align-items: start; }
   .dash { grid-auto-flow: dense; }
   .dash > .span2, .dash > .wide { grid-column: span 2; }
+  .notice { padding: 24px; }
   h1 { font-size: 28px; }
   .scrim { align-items: center; }
   .sheet { border-radius: 24px; border-bottom: 1px solid var(--line); max-height: calc(100% - 48px); }
@@ -403,8 +440,6 @@ button.col.on:hover .colbar i { background: var(--text); }
 @media (min-width: 1280px) {
   .dash { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dash > .wide { grid-column: 1 / -1; }
-  /* Three columns: Recent takes one, so the last row is cash flow, lending, recent. */
-  .dash > .recent { grid-column: span 1; }
 }
 
 /* ---- motion: everything below is skipped when reduced motion is asked for ---- */

@@ -10,9 +10,10 @@ export const TABLES = {
   categories: { cols: ['id', 'name', 'parent', 'type', 'color', 'icon'], numeric: [], bool: [] },
   budgets: { cols: ['category', 'amount'], numeric: ['amount'], bool: [] },
   rates: { cols: ['date', 'usd_inr'], numeric: ['usd_inr'], bool: [] },
+  goals: { cols: ['id', 'text', 'kind', 'category', 'subcategory', 'word', 'period', 'limit', 'days', 'created', 'archived'], numeric: ['limit'], bool: ['archived'] },
 };
 export const DATA_TABS = Object.keys(TABLES);
-export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates'];
+export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals'];
 const lastCol = (tab) => String.fromCharCode(64 + TABLES[tab].cols.length);
 export const dataRange = (tab) => `${tab}!A2:${lastCol(tab)}`;
 
@@ -27,6 +28,7 @@ export const KEY = {
   categories: (r) => `${r.parent}/${r.id}`,
   budgets: (r) => r.category,
   rates: (r) => r.date,
+  goals: (r) => r.id,
 };
 
 export function toCells(tab, row) {
@@ -92,6 +94,16 @@ export function problem(tab, r, accountIds) {
     if (!(Number.isFinite(r.amount) && r.amount >= 0)) return 'amount is not a number';
     return '';
   }
+  if (tab === 'goals') {
+    if (!r.id) return 'no id';
+    if (!r.text) return 'no text';
+    if (r.kind !== 'less' && r.kind !== 'cap') return `kind "${r.kind}" is not less or cap`;
+    if (r.kind === 'cap') {
+      if (!(Number.isFinite(r.limit) && r.limit > 0)) return 'limit is not a number above zero';
+      if (!['day', 'week', 'month'].includes(r.period)) return `period "${r.period}" is not day, week or month`;
+    }
+    return '';
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return 'date is not YYYY-MM-DD';
   if (!(Number.isFinite(r.usd_inr) && r.usd_inr > 0)) return 'usd_inr is not a number above zero';
   return '';
@@ -136,9 +148,21 @@ export const SCHEMA_DOC = [
   ['budgets', 'amount', 'number', 'Rupees per month.'],
   ['rates', 'date', 'YYYY-MM-DD', 'The day this rate applies from.'],
   ['rates', 'usd_inr', 'number', 'Rupees per dollar. Dollar spending is converted at the rate in force on its date. Dollar balances are valued at the latest rate.'],
+  ['goals', '(rule)', 'a goal in words plus a rule the app can check', 'text is the goal as the owner said it. The other columns are the rule the app measures it by.'],
+  ['goals', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
+  ['goals', 'text', 'text', 'The goal in the owner\'s words, such as "Spend less on coffee".'],
+  ['goals', 'kind', 'less | cap', 'less: spend less on something than usual (usual = average of the previous three months to the same day). cap: stay under a limit.'],
+  ['goals', 'category', 'category id or blank', 'Narrow the goal to one category. Blank with the next two blank means all spending.'],
+  ['goals', 'subcategory', 'category id or blank', 'Narrow it further to one sub-category.'],
+  ['goals', 'word', 'text or blank', 'Narrow it to expenses whose note contains this word, such as chocolate.'],
+  ['goals', 'period', 'day | week | month or blank', 'cap only: the stretch the limit applies to.'],
+  ['goals', 'limit', 'number or blank', 'cap only: rupees per period.'],
+  ['goals', 'days', 'weekdays or blank', 'cap per day only: count only Monday to Friday. A daily cap is met when most days (seven in ten) are under it.'],
+  ['goals', 'created', 'YYYY-MM-DD', 'When the goal was set.'],
+  ['goals', 'archived', 'TRUE | FALSE', 'TRUE retires the goal.'],
 ];
 
-const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, schema: 5 };
+const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, schema: 6 };
 const cell = (text, bold) => ({ userEnteredValue: { stringValue: text }, ...(bold ? { userEnteredFormat: { textFormat: { bold: true } } } : {}) });
 
 // Body for spreadsheets.create: six tabs, bold frozen header rows, the schema tab filled in.

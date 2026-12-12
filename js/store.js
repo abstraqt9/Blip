@@ -14,7 +14,7 @@ let state = null;
 let version = 0;
 const memo = new Map();
 
-const blankSync = () => ({ sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0 }, skipped: [] });
+const blankSync = () => ({ sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0 }, skipped: [] });
 
 function load() {
   try {
@@ -24,6 +24,9 @@ function load() {
       if (s && Array.isArray(s.ledger) && Array.isArray(s.accounts)) {
         if (!s.mode) s.mode = 'sample';
         s.sync = { ...blankSync(), ...(s.sync || {}) };
+        s.sync.dirty = { ...blankSync().dirty, ...(s.sync.dirty || {}) };
+        if (!Array.isArray(s.goals)) s.goals = [];
+        if (!s.seen) s.seen = {};
         return s;
       }
     }
@@ -42,7 +45,7 @@ function changed() {
   listeners.forEach((fn) => fn());
 }
 
-const sample = () => ({ ...seed(new Date()), mode: 'sample', sync: blankSync() });
+const sample = () => ({ ...seed(new Date()), mode: 'sample', seen: {}, sync: blankSync() });
 
 export function init() {
   state = load();
@@ -184,6 +187,29 @@ export function setBudget(cat, amount) {
   changed();
 }
 
+// ---- goals and acknowledged notices ------------------------------------
+
+export const goals = () => state.goals.filter((g) => !g.archived);
+
+export function addGoal(g) {
+  const row = {
+    id: newId(), text: g.text.trim(), kind: g.kind, category: g.category || '', subcategory: g.subcategory || '', word: (g.word || '').trim(),
+    period: g.kind === 'cap' ? g.period : '', limit: g.kind === 'cap' ? Number(g.limit) : '', days: g.kind === 'cap' && g.period === 'day' ? g.days || '' : '',
+    created: today(), archived: false,
+  };
+  state.goals.push(row);
+  dirty('goals');
+  changed();
+  return row;
+}
+export function archiveGoal(goal) { goal.archived = true; dirty('goals'); changed(); }
+
+// Which notices the owner has acknowledged. Kept on this device only.
+export const isAcked = (id) => !!state.seen[id];
+export function ack(id) { state.seen[id] = today(); changed(); }
+export function unackAll() { state.seen = {}; changed(); }
+export const ackedCount = () => Object.keys(state.seen).length;
+
 // ---- sync support (used by sync.js) -----------------------------------
 
 export const syncMeta = () => state.sync;
@@ -192,7 +218,7 @@ export function setHint(hint) { state.sync.hint = hint.trim(); save(); }
 
 // Leave sample mode: empty tables bound to one Sheet, ready for the first pull.
 export function enterRealMode(sheetId) {
-  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], ledger: [], sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
+  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], ledger: [], seen: {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
   changed();
 }
 
@@ -437,6 +463,46 @@ export function dayparts(month) {
     }
     return parts;
   });
+}
+
+// Does an expense fall inside a goal's scope (category, sub-category, a word in the note)?
+export function inScope(t, scope) {
+  if (scope.category && t.category !== scope.category) return false;
+  if (scope.subcategory && t.subcategory !== scope.subcategory) return false;
+  if (scope.word && !(t.note || '').toLowerCase().includes(scope.word.toLowerCase())) return false;
+  return true;
+}
+
+// Spending between two days (inclusive): the total, a count, and both again per 'category/sub-category'.
+export function spendBetween(from, to) {
+  return cached(`win:${from}:${to}`, () => {
+    const by = new Map();
+    let total = 0, count = 0;
+    for (const t of transactions()) {
+      if (t.type !== 'expense') continue;
+      const d = dayKey(t.ts);
+      if (d < from || d > to) continue;
+      const v = toInr(t.amount, t.currency, d);
+      total += v; count++;
+      const k = t.category + '/' + t.subcategory;
+      const e = by.get(k) || { total: 0, count: 0 };
+      e.total += v; e.count++;
+      by.set(k, e);
+    }
+    return { total, count, by };
+  });
+}
+
+// Spending inside a scope for each day between two days: Map of day to rupees.
+export function scopedByDay(scope, from, to) {
+  const out = new Map();
+  for (const t of transactions()) {
+    if (t.type !== 'expense' || !inScope(t, scope)) continue;
+    const d = dayKey(t.ts);
+    if (d < from || d > to) continue;
+    out.set(d, (out.get(d) || 0) + toInr(t.amount, t.currency, d));
+  }
+  return out;
 }
 
 // What the money went on, grouped by the note written on each expense.

@@ -44,6 +44,17 @@ their MoneyThings workflow. Expect large changes.
 - **Motion:** content rises into place, numbers count up, charts draw in,
   presses give feedback. All of it sits inside a `prefers-reduced-motion`
   query in `styles.css` and in `motion.js`, and must stay that way.
+- **Notices are arithmetic, done in the app.** The top card on Home ("Blip
+  noticed") is worked out from the ledger on the device: instant, offline,
+  the same every time, and each notice shows its numbers. A trend must have
+  three or more expenses, a clear margin (the larger of ₹300 and 30%), and
+  beat each of the previous three months to the same date; single large
+  purchases are reported as one-offs, not trends. Keep new detectors that
+  strict: a card that cries wolf gets ignored. Claude's part is judgement
+  (turning a fuzzy goal into a rule, observations code cannot make), written
+  into the Sheet from chat; an in-app button cannot call Claude.
+- **Goals** are a sentence plus a checkable rule (`goals` tab in `SCHEMA.md`).
+  "Got it" on a notice is remembered on the device only (`seen` in the store).
 - **Icons:** accounts, categories and sub-categories carry an `icon` column
   holding one emoji, editable in the app. The owner likes the 3D icons from
   thiings.co (used by MoneyThings). Its terms allow free downloads for
@@ -65,6 +76,8 @@ their MoneyThings workflow. Expect large changes.
 - `js/components.js` — icons, transaction row, charts and widgets (bars,
   heatmap, ring, stacked bar, pace chart, and `ScrubChart`, the daily line you
   drag across on the net worth screen), sheet chrome.
+- `js/insights.js` — what Blip notices: the ranked notices behind the top card
+  on Home, how each goal is scored, and the first reading of a goal sentence.
 - `js/txsheet.js` — add/edit transaction sheet and pickers.
 - `js/views.js` — the screens. `js/app.js` — routing and navigation.
 - `vendor/htm-preact.js` — Preact + htm, vendored so the app works offline.
@@ -82,10 +95,15 @@ node tests/sync.js
 ```
 
 `e2e.js` loads every screen and exercises add, edit, delete, a cross-currency
-transfer, lending, filters, categories, budgets and a reload. `sync.js` runs
+transfer, lending, filters, categories, budgets, the notices and goals on Home,
+and a reload. `sync.js` runs
 sign-in and sync against an in-memory stand-in for Google: two devices, a row
 written by another writer, unreadable rows, an expired pass. Run both before
 pushing.
+
+A Sheet made before the `goals` tab existed would lack it, and reading a
+missing tab fails. No real Sheet had been created by the app when the tab was
+added; if one ever predates a new tab, add the tab before syncing.
 
 ## Sync rules (keep these true)
 

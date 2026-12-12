@@ -121,7 +121,7 @@ const text = (p) => p.textContent('main');
   google.reset();
   const a = await device(browser, base);
   await connect(a);
-  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,schema', 'connecting creates a Sheet with the six tabs');
+  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,schema', 'connecting creates a Sheet with the seven tabs');
   check(google.tab('schema').length > 30, 'the schema tab is filled in');
   check(ledgerRows().length === 0, 'no sample transaction reaches the Sheet');
   check(google.tab('accounts').length === 1, 'no sample account reaches the Sheet');
@@ -145,6 +145,18 @@ const text = (p) => p.textContent('main');
   check((await text(a)).includes('Coffee, via chat'), 'a row added to the Sheet by another writer appears in the app');
   await a.goto(base + '#home');
   check((await a.textContent('.hero')).replace(/[^0-9]/g, '') === '49570', 'net worth reflects both writers (50,000 − 250 − 180)');
+
+  // 3b. Goals travel both ways: one written into the Sheet from chat, one added in the app.
+  google.tab('goals').push(['g0alchat', 'Spend less on coffee', 'less', 'food', 'coffee', '', '', '', '', '2026-12-12', false]);
+  await syncNow(a);
+  await a.goto(base + '#home'); await a.waitForSelector('.goals');
+  check((await a.textContent('.goals')).includes('Spend less on coffee'), 'a goal written into the Sheet by another writer appears in the app');
+  await a.click('.goals button:has-text("Add a goal")');
+  await a.fill('#goal-text', 'Under 150 on most weekdays');
+  await a.click('.sheet button[type="submit"]');
+  await a.goto(base + '#prefs'); await upToDate(a);
+  const goalRows = google.tab('goals').slice(1);
+  check(goalRows.length === 2 && goalRows[1][2] === 'cap' && goalRows[1][7] === 150 && goalRows[1][8] === 'weekdays' && goalRows[0][0] === 'g0alchat', 'a goal added in the app is written to the goals tab as a rule, beside the other writer\'s');
 
   // 4. A second device finds the same Sheet and gets the same data.
   const b = await device(browser, base);

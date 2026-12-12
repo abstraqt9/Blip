@@ -96,3 +96,34 @@ Balances are never stored.
 
 Dollar spending is converted at the rate in force on its date. Dollar balances
 are valued at the latest rate.
+
+## `goals`
+
+A goal is a sentence in the owner's words plus a rule the app can check against
+the ledger. The sentence is what is shown; the rule is what is scored.
+
+| Column | Meaning |
+|---|---|
+| `id` | Unique id, 8 random lower-case letters and digits. |
+| `text` | The goal as the owner said it, such as "Spend less on coffee". |
+| `kind` | `less`: spend less on something than usual. `cap`: stay under a limit. |
+| `category` | Category `id` the goal covers. Blank, with the next two blank, means all spending. |
+| `subcategory` | Narrows it to one sub-category. |
+| `word` | Narrows it to expenses whose note contains this word, such as `chocolate`. |
+| `period` | `cap` only: `day`, `week` or `month`. |
+| `limit` | `cap` only: rupees per period. |
+| `days` | Daily `cap` only: `weekdays` counts Monday to Friday; blank counts every day. |
+| `created` | `YYYY-MM-DD` the goal was set. |
+| `archived` | TRUE retires the goal. |
+
+How the app scores a goal (in `js/insights.js`):
+
+- `less`: this month's spending in scope up to today, against the average of
+  the previous three months up to the same day. On track at 10% or more below.
+- `cap` per day: the share of days this month that stayed under the limit. Met
+  at seven days in ten ("most days").
+- `cap` per week or month: the running total against the limit.
+
+Turning a fuzzy sentence into a rule is the judgement step. The app makes a
+first reading as the owner types; Claude in chat can write a better rule
+straight into this tab.

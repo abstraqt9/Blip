@@ -133,8 +133,40 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('.seg button:has-text("Invested")');
   check(/Investments today/.test(await headline()), 'the chart can show one part of net worth');
 
+  // Home: what Blip noticed, the budget card, goals.
+  await p.goto(base + '#home'); await p.waitForSelector('.notice');
+  const pager = async () => Number(((await p.textContent('.notice .pager .meta')).match(/of (\d+)/) || [])[1]);
+  const firstNote = await p.textContent('.notice h3');
+  const notes = await pager();
+  check(notes >= 2 && firstNote.length > 10, 'the top card lists what Blip noticed');
+  check((await p.locator('.notice .facts .stack').count()) >= 2, 'a notice shows the numbers behind it');
+  await p.click('.notice [aria-label="Next note"]');
+  check((await p.textContent('.notice h3')) !== firstNote, 'the notices can be paged through');
+  await p.click('.notice [aria-label="Previous note"]');
+  await p.click('.notice button:has-text("Got it")');
+  const openTitles = () => p.evaluate(async () => (await import('./js/insights.js')).openNotices().map((n) => n.title));
+  check((await p.textContent('.notice h3')) !== firstNote && !(await openTitles()).includes(firstNote), '"Got it" clears a notice and shows the next');
+  check(/left of|over/.test(await p.textContent('.budgetcard')) && (await p.locator('.budgetcard .tightrow').count()) > 0, 'the budget card shows what is left and the tightest categories');
+  const goalsBefore = await p.locator('.goalrow').count();
+  check(goalsBefore === 3 && /On track|Holding|Slipping/.test(await p.textContent('.goals')), 'goals show how each is going');
+  await p.click('.goals button:has-text("Add a goal")');
+  await p.fill('#goal-text', 'less than 150rs spends on most weekdays');
+  check((await p.inputValue('#goal-limit')) === '150' && (await p.inputValue('#goal-period')) === 'day' && (await p.inputValue('#goal-days')) === 'weekdays', 'a goal sentence is read into a limit, a period and days');
+  await p.fill('#goal-text', 'Spend less on coffee please');
+  check((await p.inputValue('#goal-cat')) === 'food' && (await p.locator('#goal-limit').count()) === 0, 'a goal sentence is matched to a sub-category');
+  await p.fill('#goal-text', 'Eating out under 2k a month');
+  await p.click('.sheet button[type="submit"]');
+  check((await p.locator('.goalrow').count()) === goalsBefore + 1 && /of ₹2,000 this month/.test(await p.textContent('.goals')), 'a new goal is added and scored at once');
+  await p.click('.goalrow:has-text("Eating out under 2k")');
+  await p.click('.sheet button:has-text("Remove this goal")'); await p.click('.sheet button:has-text("Tap again")');
+  check((await p.locator('.goalrow').count()) === goalsBefore, 'a goal can be removed');
+  await p.click('.notice button:has-text("See the expenses"), .notice a:has-text("Open budgets")');
+  check(/#(activity|budgets)/.test(p.url()), 'a notice links to the expenses or budget behind it');
+
   await p.goto(base + '#people'); await p.reload(); await p.waitForSelector('h1');
   check((await p.textContent('main')).includes('Rohan'), 'data survives a reload');
+  await p.goto(base + '#home'); await p.waitForSelector('.notice');
+  check(!(await openTitles()).includes(firstNote) && (await p.textContent('.notice h3')) !== firstNote, 'a cleared notice stays cleared after a reload');
 
   check(errors.length === 0, 'no errors during the run' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await browser.close();

@@ -1,0 +1,266 @@
+// What Blip notices: a short, ranked list of things worth knowing about recent
+// spending, and how each of the owner's goals is going.
+//
+// Everything here is arithmetic on the ledger, so it is instant, works offline
+// and is the same every time. Each notice carries the numbers behind it.
+// Comparisons are like for like: this month to today against the same days of
+// the previous three months, or the last 30 days against the 90 before.
+
+import * as S from './store.js';
+import * as F from './format.js';
+
+const pad = (n) => String(n).padStart(2, '0');
+const monthStart = (month) => `${month}-01`;
+const monthDay = (month, day) => `${month}-${pad(Math.min(day, S.daysInMonth(month)))}`;
+
+function labelFor(key) {
+  const [cat, sub] = key.split('/');
+  const c = S.category(cat), s = sub && S.subcategory(cat, sub);
+  return { name: (s || c || { name: 'Other' }).name, icon: (s && s.icon) || (c && c.icon) || '', q: (s || c || { name: '' }).name };
+}
+
+const ordinal = (n) => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+
+// This period's spending per sub-category beside the same stretch of each of the three periods before.
+// From the 7th on, a period is the month up to today's date; before that, a run of 30 days.
+function compare() {
+  const today = S.today();
+  const month = S.currentMonth();
+  const dom = Number(today.slice(8));
+  const early = dom < 7;
+  const cur = early ? S.spendBetween(S.addDays(today, -29), today) : S.spendBetween(monthStart(month), today);
+  const wins = [1, 2, 3].map((k) => {
+    if (early) return S.spendBetween(S.addDays(today, -29 - 30 * k), S.addDays(today, -30 * k));
+    const m = S.shiftMonth(month, -k);
+    return S.spendBetween(monthStart(m), monthDay(m, dom));
+  });
+  const keys = new Set(cur.by.keys());
+  wins.forEach((w) => w.by.forEach((v, k) => keys.add(k)));
+  const moves = [...keys].map((key) => {
+    const now = cur.by.get(key) || { total: 0, count: 0 };
+    const past = wins.map((w) => w.by.get(key) || { total: 0, count: 0 });
+    const base = past.reduce((t, x) => t + x.total, 0) / 3;
+    return {
+      key, now: now.total, count: now.count, base, diff: now.total - base,
+      months: past.filter((x) => x.total > 0).length,           // how many of the three earlier periods had any
+      usualCount: past.reduce((t, x) => t + x.count, 0) / 3,
+      high: Math.max(...past.map((x) => x.total)), low: Math.min(...past.map((x) => x.total)),
+    };
+  });
+  return { moves, when: early ? 'in the last 30 days' : 'so far this month', by: early ? 'over 30 days' : `by the ${ordinal(dom)}` };
+}
+
+// ---- goals ----------------------------------------------------------------
+
+// How one goal is going: 'ahead', 'level' or 'behind', a line of evidence, and a share for a bar.
+export function goalStatus(g) {
+  const today = S.today();
+  const month = S.currentMonth();
+  const dom = Number(today.slice(8));
+  const scope = { category: g.category, subcategory: g.subcategory, word: g.word };
+  const sum = (m) => { let t = 0; m.forEach((v) => { t += v; }); return t; };
+
+  if (g.kind === 'less') {
+    const cur = sum(S.scopedByDay(scope, monthStart(month), today));
+    let usual = 0;
+    for (let k = 1; k <= 3; k++) { const m = S.shiftMonth(month, -k); usual += sum(S.scopedByDay(scope, monthStart(m), monthDay(m, dom))) / 3; }
+    const diff = cur - usual;
+    const state = usual < 1 ? 'level' : diff <= -0.1 * usual ? 'ahead' : diff <= 0.05 * usual ? 'level' : 'behind';
+    const line = usual < 1 ? `${F.rupees(cur)} so far this month; nothing earlier to compare with`
+      : `${F.rupees(cur)} so far this month, ${Math.abs(diff) < 1 ? 'the same as' : F.rupees(Math.abs(diff)) + (diff > 0 ? ' more than' : ' less than')} usual by now`;
+    return { state, line, share: usual > 0 ? Math.min(1.5, cur / usual) / 1.5 : 0, mark: 1 / 1.5, amount: Math.max(0, diff) };
+  }
+  if (g.period === 'day') {
+    const byDay = S.scopedByDay(scope, monthStart(month), today);
+    let days = 0, ok = 0;
+    for (let d = 1; d <= dom; d++) {
+      const day = `${month}-${pad(d)}`;
+      if (g.days === 'weekdays' && S.weekdayOf(day) > 4) continue;
+      days++;
+      if ((byDay.get(day) || 0) <= g.limit) ok++;
+    }
+    const share = days ? ok / days : 1;
+    return { state: share >= 0.7 ? (share >= 0.9 ? 'ahead' : 'level') : 'behind', share, mark: 0.7, amount: (days - ok) * g.limit,
+      line: `${ok} of ${days} ${g.days === 'weekdays' ? 'weekdays' : 'days'} under ${F.rupees(g.limit)} this month` };
+  }
+  const from = g.period === 'week' ? S.addDays(today, -S.weekdayOf(today)) : monthStart(month);
+  const total = sum(S.scopedByDay(scope, from, today));
+  const span = g.period === 'week' ? 7 : S.daysInMonth(month);
+  const gone = g.period === 'week' ? S.weekdayOf(today) + 1 : dom;
+  const state = total > g.limit ? 'behind' : total > g.limit * (gone / span) * 1.15 ? 'level' : 'ahead';
+  return { state, share: Math.min(1, total / g.limit), mark: gone / span, amount: Math.max(0, total - g.limit),
+    line: `${F.rupees(total)} of ${F.rupees(g.limit)} this ${g.period}${total > g.limit ? `, ${F.rupees(total - g.limit)} over` : ''}` };
+}
+
+// ---- notices --------------------------------------------------------------
+
+// Each notice: { id, tone: 'warn' | 'good' | 'note', tag, icon, title, body, facts: [[label, value]], q, href, weight }
+export function notices() {
+  const out = [];
+  const today = S.today();
+  const month = S.currentMonth();
+  const dom = Number(today.slice(8));
+  const daysIn = S.daysInMonth(month);
+  const stats = S.monthStats(month);
+  const { moves, when, by } = compare();
+  const bucket = (x, step) => Math.floor(Math.abs(x) / step);
+
+  // A habit running above or below usual. To count as a habit and not a one-off or a bill that
+  // moved date, it needs several expenses, a clear margin, and to beat each of the last three periods.
+  const margin = (m) => Math.max(300, 0.3 * m.base);
+  const ups = moves.filter((m) => m.count >= 3 && m.diff >= margin(m) && m.now > m.high).sort((a, b) => b.diff - a.diff);
+  const downs = moves.filter((m) => dom >= 10 && m.months === 3 && m.usualCount >= 3 && -m.diff >= margin(m) && m.now < m.low).sort((a, b) => a.diff - b.diff);
+  const driver = moves.filter((m) => m.diff > 0).sort((a, b) => b.diff - a.diff)[0];
+  // A goal on exactly one sub-category already reports on it; do not say the same thing twice.
+  const held = new Set(S.goals().filter((g) => g.category && g.subcategory && !g.word).map((g) => `${g.category}/${g.subcategory}`));
+  ups.filter((m) => !held.has(m.key)).slice(0, 2).forEach((m) => {
+    const l = labelFor(m.key);
+    out.push({
+      id: `up:${m.key}:${month}:${bucket(m.diff, 500)}`, tone: 'warn', tag: 'Trend', icon: l.icon, q: l.q, weight: 3e6 + m.diff,
+      title: m.base < 1 ? `${l.name} is new: ${F.rupees(m.now)} ${when}` : `${l.name} is running ${F.rupees(m.diff)} above usual`,
+      body: `${F.rupees(m.now)} ${when} across ${F.count(m.count, 'expense')}. ${m.base < 1 ? 'There was nothing here in the three months before.' : `You usually spend about ${F.rupees(m.base)} ${by}, and this is more than in any of the last three months.`}`,
+      facts: [['Now', F.rupees(m.now)], ['Usual', F.rupees(m.base)], ['Extra', F.rupees(m.diff, { sign: 'always' })]],
+    });
+  });
+  downs.filter((m) => !held.has(m.key)).slice(0, 1).forEach((m) => {
+    const l = labelFor(m.key);
+    out.push({
+      id: `down:${m.key}:${month}:${bucket(m.diff, 500)}`, tone: 'good', tag: 'Trend', icon: l.icon, q: l.q, weight: -m.diff,
+      title: `${l.name} is ${F.rupees(-m.diff)} below usual`,
+      body: `${F.rupees(m.now)} ${when}, against about ${F.rupees(m.base)} ${by}. That is less than in any of the last three months.`,
+      facts: [['Now', F.rupees(m.now)], ['Usual', F.rupees(m.base)], ['Saved', F.rupees(-m.diff)]],
+    });
+  });
+
+  // Within one category, money shifting from one sub-category to another.
+  const recent = S.spendBetween(S.addDays(today, -29), today), before = S.spendBetween(S.addDays(today, -119), S.addDays(today, -30));
+  let shift = null;
+  for (const c of S.categories('expense')) {
+    const subs = S.subcategories(c.id);
+    if (subs.length < 2) continue;
+    const tot = (w, f) => subs.reduce((s, x) => s + ((w.by.get(`${c.id}/${x.id}`) || {})[f] || 0), 0);
+    const tNow = tot(recent, 'total'), tBefore = tot(before, 'total');
+    if (tNow < 600 || tBefore < 600 || tot(recent, 'count') < 6 || tot(before, 'count') < 12) continue;
+    for (const x of subs) {
+      const nowV = (recent.by.get(`${c.id}/${x.id}`) || {}).total || 0, beforeV = (before.by.get(`${c.id}/${x.id}`) || {}).total || 0;
+      const d = nowV / tNow - beforeV / tBefore;
+      if (d >= 0.15 && nowV >= 400 && (!shift || d > shift.d)) shift = { c, x, d, nowShare: nowV / tNow, beforeShare: beforeV / tBefore, nowV };
+    }
+  }
+  if (shift) {
+    out.push({
+      id: `shift:${shift.c.id}/${shift.x.id}:${month}:${Math.round(shift.nowShare * 10)}`, tone: 'note', tag: 'Shift', icon: shift.x.icon || shift.c.icon, q: shift.x.name, weight: 1e6 + shift.nowV,
+      title: `More of your ${shift.c.name.toLowerCase()} money is going on ${shift.x.name.toLowerCase()}`,
+      body: `${shift.x.name} is ${F.percent(shift.nowShare)} of ${shift.c.name.toLowerCase()} spending in the last 30 days, up from ${F.percent(shift.beforeShare)} over the three months before.`,
+      facts: [['Last 30 days', F.percent(shift.nowShare)], ['Before', F.percent(shift.beforeShare)], ['Spent', F.rupees(shift.nowV)]],
+    });
+  }
+
+  // The month's budget against an even pace, and category budgets close to their limit.
+  const budget = S.budgetFor('*');
+  if (budget > 0) {
+    const share = dom / daysIn, over = stats.spent - budget * share, left = budget - stats.spent, daysLeft = daysIn - dom + 1;
+    const why = driver && labelFor(driver.key);
+    if (left < 0) {
+      out.push({ id: `budget:over:${month}:${bucket(left, 1000)}`, tone: 'warn', tag: 'Budget', icon: '', href: '#budgets', weight: 5e6 - left,
+        title: `Over this month's budget by ${F.rupees(-left)}`,
+        body: `${F.rupees(stats.spent)} spent against ${F.rupees(budget)}, with ${F.count(daysLeft, 'day')} to go.${why ? ` ${why.name} is the biggest reason.` : ''}`,
+        facts: [['Spent', F.rupees(stats.spent)], ['Budget', F.rupees(budget)], ['Over', F.rupees(-left)]] });
+    } else if (over > 0.08 * budget) {
+      out.push({ id: `budget:pace:${month}:${bucket(over, 1000)}`, tone: 'warn', tag: 'Budget', icon: '', href: '#budgets', weight: 4e6 + over,
+        title: `${F.rupees(over)} ahead of an even pace this month`,
+        body: `${F.rupees(left)} is left for ${F.count(daysLeft, 'day')}: about ${F.rupees(left / daysLeft)} a day keeps you inside the budget.${why ? ` ${why.name} is ${F.rupees(driver.diff)} above its usual, the largest jump.` : ''}`,
+        facts: [['Spent', F.rupees(stats.spent)], ['Even pace', F.rupees(budget * share)], ['A day from here', F.rupees(left / daysLeft)]] });
+    } else if (dom >= 10 && -over > 0.1 * budget) {
+      out.push({ id: `budget:under:${month}:${bucket(over, 1000)}`, tone: 'good', tag: 'Budget', icon: '', href: '#budgets', weight: -over,
+        title: `${F.rupees(-over)} under an even pace this month`,
+        body: `${F.rupees(stats.spent)} spent by day ${dom}; an even pace would be ${F.rupees(budget * share)}.`,
+        facts: [['Spent', F.rupees(stats.spent)], ['Even pace', F.rupees(budget * share)], ['Left', F.rupees(left)]] });
+    }
+  }
+  for (const b of S.budgets()) {
+    if (b.category === '*' || !(b.amount > 0)) continue;
+    const c = S.category(b.category);
+    const spent = stats.byCat[b.category] || 0;
+    if (!c || spent < 0.85 * b.amount || dom / daysIn > 0.9) continue;
+    out.push({ id: `cat:${b.category}:${month}:${spent >= b.amount ? 'over' : 'near'}`, tone: 'warn', tag: 'Budget', icon: c.icon, href: '#budgets', weight: 3.5e6 + spent - b.amount,
+      title: spent >= b.amount ? `${c.name} budget is used up` : `${c.name} budget is nearly gone`,
+      body: `${F.rupees(spent)} of ${F.rupees(b.amount)} with ${F.count(daysIn - dom + 1, 'day')} left in the month.`,
+      facts: [['Spent', F.rupees(spent)], ['Budget', F.rupees(b.amount)], [spent >= b.amount ? 'Over' : 'Left', F.rupees(Math.abs(b.amount - spent))]] });
+  }
+
+  // Goals that are slipping, and goals going well.
+  for (const g of S.goals()) {
+    const st = goalStatus(g);
+    if (st.state === 'behind') out.push({ id: `goal:${g.id}:${month}:behind:${bucket(st.amount, 500)}`, tone: 'warn', tag: 'Goal', icon: '', href: '#home', weight: 3.2e6 + st.amount,
+      title: `Slipping on "${g.text}"`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
+    else if (st.state === 'ahead' && dom >= 7) out.push({ id: `goal:${g.id}:${month}:ahead`, tone: 'good', tag: 'Goal', icon: '', href: '#home', weight: 500,
+      title: `On track with "${g.text}"`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
+  }
+
+  // A single large expense in the last week.
+  const amounts = [];
+  let big = null;
+  for (const t of S.transactions()) {
+    if (t.type !== 'expense') continue;
+    const v = S.toInr(t.amount, t.currency, S.dayKey(t.ts));
+    if (S.dayKey(t.ts) >= S.addDays(today, -89)) amounts.push(v);
+    if (S.dayKey(t.ts) >= S.addDays(today, -6) && (!big || v > big.v)) big = { t, v };
+  }
+  amounts.sort((a, b) => a - b);
+  const median = amounts.length ? amounts[Math.floor(amounts.length / 2)] : 0;
+  if (big && big.v >= Math.max(2000, 8 * median)) {
+    const l = labelFor(big.t.category + '/' + big.t.subcategory);
+    out.push({ id: `big:${big.t.id}`, tone: 'note', tag: 'One-off', icon: l.icon, q: big.t.note || l.q, weight: 1e6 + big.v / 10,
+      title: `${F.rupees(big.v)} on ${big.t.note || l.name} stands out`,
+      body: `${F.dayLong(S.dayKey(big.t.ts))}. A typical expense of yours is about ${F.rupees(median)}.`,
+      facts: [['This one', F.rupees(big.v)], ['Typical', F.rupees(median)]] });
+  }
+
+  return out.sort((a, b) => b.weight - a.weight);
+}
+
+// The notices not yet acknowledged, most important first.
+export const openNotices = () => notices().filter((n) => !S.isAcked(n.id)).slice(0, 6);
+
+// ---- reading a goal written in plain words -------------------------------
+
+const STOP = new Set(['spend', 'spends', 'spending', 'spent', 'less', 'more', 'money', 'than', 'most', 'under', 'keep', 'weekday', 'weekdays', 'weekend', 'weekends', 'month', 'monthly', 'week', 'weekly', 'days', 'daily', 'each', 'every', 'with', 'from', 'that', 'this', 'below', 'within', 'over', 'limit', 'expense', 'expenses', 'total', 'around', 'about', 'rupees', 'save', 'stop', 'buying', 'eating', 'fewer', 'only', 'much', 'many', 'want', 'should', 'need', 'make', 'have', 'stay']);
+
+// A first reading of a goal sentence: the rule, the limit and what it covers.
+// It fills the form; the owner corrects anything it got wrong before saving.
+export function guessGoal(text) {
+  const s = text.toLowerCase().replace(/,/g, '');
+  const out = { kind: 'less', category: '', subcategory: '', word: '', period: 'month', limit: '', days: '' };
+  const num = s.match(/(\d+(?:\.\d+)?)\s*(k\b)?/);
+  if (num) { out.kind = 'cap'; out.limit = String(Number(num[1]) * (num[2] ? 1000 : 1)); }
+  if (/weekday/.test(s)) { out.period = 'day'; out.days = 'weekdays'; }
+  else if (/\b(a day|per day|daily|days|each day|every day)\b/.test(s)) out.period = 'day';
+  else if (/\bweek(ly)?\b/.test(s)) out.period = 'week';
+  const has = (name) => { const n = name.toLowerCase(); return n.length > 2 && (s.includes(n) || (n.endsWith('s') && s.includes(n.slice(0, -1)))); };
+  const cats = S.categories('expense');
+  for (const c of cats) {
+    const sub = S.subcategories(c.id).find((x) => has(x.name));
+    if (sub) { out.category = c.id; out.subcategory = sub.id; return out; }
+  }
+  const cat = cats.find((c) => has(c.name) || has(c.name.split(/\s|&/)[0]));
+  if (cat) { out.category = cat.id; return out; }
+  // No category by that name: look for a word the owner writes in their notes ("chocolate").
+  const notes = S.transactions().filter((t) => t.type === 'expense' && t.note).map((t) => t.note.toLowerCase());
+  let best = null;
+  for (const raw of new Set(s.match(/[a-z]{4,}/g) || [])) {
+    if (STOP.has(raw)) continue;
+    const w = raw.endsWith('s') ? raw.slice(0, -1) : raw;
+    const n = notes.reduce((k, note) => k + (note.includes(w) ? 1 : 0), 0);
+    if (n >= 2 && (!best || n > best.n)) best = { w, n };
+  }
+  if (best) out.word = best.w;
+  return out;
+}
+
+// What a goal covers, in words.
+export function scopeLabel(g) {
+  const c = g.category && S.category(g.category), sub = g.subcategory && S.subcategory(g.category, g.subcategory);
+  const base = sub ? sub.name : c ? c.name : 'All spending';
+  return g.word ? `${base}, notes with "${g.word}"` : base;
+}

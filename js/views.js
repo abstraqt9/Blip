@@ -7,6 +7,7 @@ import { Icon, Glyph, Mark, TxRow, txView, Seg, MonthNav, Bar, StackBar, Ring, D
 import { Num, reduced } from './motion.js';
 import { newDraft } from './txsheet.js';
 import * as Sync from './sync.js';
+import * as I from './insights.js';
 
 const Header = ({ title, sub, back, children }) => html`<header class="viewhead">
   ${back && html`<a class="iconbtn" href=${back} aria-label="Back"><${Icon} name="left" stroke=${2} /></a>`}
@@ -78,6 +79,152 @@ function highlights(month) {
   return out;
 }
 
+// ---- Home: what Blip noticed, the budget, goals ---------------------------
+
+const TONE = { warn: 'Heads up', good: 'Good news', note: 'Worth a look' };
+
+// The top card: one notice at a time, most important first. "Got it" clears it for good.
+function NoticeCard({ ui }) {
+  const list = I.openNotices();
+  const [at, setAt] = useState(0);
+  const i = Math.max(0, Math.min(at, list.length - 1));
+  const n = list[i];
+  const cleared = S.ackedCount();
+  if (!n) {
+    return html`<section class="card big span2 notice quiet">
+      <div class="cardhead"><h2 class="brandline"><${Mark} size=${18} />Blip noticed</h2></div>
+      <h3>Nothing new stands out</h3>
+      <p class="body">Spending is close to your usual pattern and nothing is pressing on a budget or a goal. Blip looks again every time the numbers change.</p>
+      ${cleared > 0 && html`<div class="actions"><button type="button" class="btn" onClick=${() => S.unackAll()}>Show cleared notes again</button></div>`}
+    </section>`;
+  }
+  return html`<section class=${'card big span2 notice t-' + n.tone} aria-live="polite">
+    <div class="cardhead">
+      <h2 class="brandline"><${Mark} size=${18} />Blip noticed</h2>
+      ${list.length > 1 && html`<div class="pager">
+        <button type="button" class="iconbtn ghost sm" aria-label="Previous note" disabled=${i === 0} onClick=${() => setAt(i - 1)}><${Icon} name="left" size=${16} stroke=${2} /></button>
+        <span class="meta">${i + 1} of ${list.length}</span>
+        <button type="button" class="iconbtn ghost sm" aria-label="Next note" disabled=${i === list.length - 1} onClick=${() => setAt(i + 1)}><${Icon} name="right" size=${16} stroke=${2} /></button>
+      </div>`}
+    </div>
+    <div class="noticebody" key=${n.id}>
+      <span class="tone">${n.icon && html`<span aria-hidden="true">${n.icon}</span>`}${TONE[n.tone]} · ${n.tag}</span>
+      <h3>${n.title}</h3>
+      <p class="body">${n.body}</p>
+      ${n.facts.length > 0 && html`<div class="facts">${n.facts.map(([k, v]) => html`<div class="stack"><span class="meta">${k}</span><span class="strong">${v}</span></div>`)}</div>`}
+    </div>
+    <div class="actions">
+      <button type="button" class="btn primary" onClick=${() => { S.ack(n.id); setAt(Math.min(i, list.length - 2)); }}><${Icon} name="check" size=${16} stroke=${2.25} />Got it</button>
+      ${n.q ? html`<button type="button" class="btn" onClick=${() => ui.search(n.q)}>See the expenses</button>`
+        : n.href && n.href !== '#home' ? html`<a class="btn" href=${n.href}>Open budgets</a>` : null}
+    </div>
+  </section>`;
+}
+
+// This month's budget: what is left, the pace, and the category budgets closest to their limit.
+function BudgetCard({ month, stats }) {
+  const monthName = F.monthLabel(month).split(' ')[0];
+  const budget = S.budgetFor('*');
+  const p = pace(month, stats.spent, budget);
+  const dom = new Date().getDate();
+  const daysLeft = S.daysInMonth(month) - dom + 1;
+  const left = budget - stats.spent;
+  const tight = S.budgets().filter((b) => b.category !== '*' && b.amount > 0 && S.category(b.category))
+    .map((b) => ({ c: S.category(b.category), amount: b.amount, spent: stats.byCat[b.category] || 0 }))
+    .sort((a, b) => b.spent / b.amount - a.spent / a.amount).slice(0, 3);
+  return html`<a class="card budgetcard" href="#budgets">
+    <${CardHead} title=${monthName + ' budget'}><span class="more">Budgets<${Icon} name="right" size=${14} stroke=${2} /></span><//>
+    ${budget > 0 ? html`
+      <div class="between end">
+        <div class="stack"><${Num} cls=${'num xl' + (left < 0 ? ' warn' : '')} value=${Math.abs(left)} fmt=${F.rupees} /><span class="meta">${left < 0 ? 'over' : 'left of'} ${F.rupees(budget)}</span></div>
+        <div class="stack right"><span class=${'strong ' + (left > 0 ? 'pos' : 'warn')}>${F.rupees(Math.max(0, left) / daysLeft)}</span><span class="meta">a day for ${F.count(daysLeft, 'day')}</span></div>
+      </div>
+      <${Bar} used=${stats.spent} total=${budget} pace=${p && p.share} warn=${left < 0} />
+      <div class="between"><span class="meta">${F.rupees(stats.spent)} spent</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>
+      ${tight.length > 0 && html`<div class="tightrows">${tight.map((t) => html`<div class="tightrow">
+        <span class="tname"><span aria-hidden="true">${t.c.icon}</span>${t.c.name}</span>
+        <${Bar} used=${t.spent} total=${t.amount} warn=${t.spent > t.amount} />
+        <span class=${'tval' + (t.spent > t.amount ? ' warn' : '')}>${F.percent(t.spent / t.amount)}</span>
+      </div>`)}</div>`}`
+    : html`<p class="meta">No monthly budget yet. Set one to see what is left to spend and how much a day keeps you inside it.</p><span class="strip quiet"><span>Set a budget</span><${Icon} name="right" size=${16} stroke=${2} /></span>`}
+  </a>`;
+}
+
+const STATE_WORD = { ahead: 'On track', level: 'Holding', behind: 'Slipping' };
+
+// Goals in the owner's own words, each with how it is going right now.
+function GoalsCard({ onAdd, onOpen }) {
+  const goals = S.goals();
+  return html`<section class="card goals">
+    <${CardHead} title="Goals"><button type="button" class="more plain" onClick=${onAdd}><${Icon} name="plus" size=${14} stroke=${2.25} />Add a goal</button><//>
+    ${goals.length === 0 && html`<p class="meta">Write a goal the way you would say it, like "spend less on coffee" or "under ₹150 on most weekdays". Blip keeps score against what you actually do.</p>`}
+    <div class="rows">
+      ${goals.map((g) => { const st = I.goalStatus(g); return html`<button type="button" class=${'goalrow ' + st.state} onClick=${() => onOpen(g)}>
+        <span class="between"><span class="title">${g.text}</span><span class="state">${STATE_WORD[st.state]}</span></span>
+        <span class="bar"><span class="fill" style=${{ width: Math.round(st.share * 100) + '%' }}></span>${st.mark != null && html`<span class="pace" style=${{ left: Math.round(st.mark * 100) + '%' }}></span>`}</span>
+        <span class="meta">${st.line}</span>
+      </button>`; })}
+    </div>
+  </section>`;
+}
+
+const BLANK_GOAL = { text: '', kind: 'less', category: '', subcategory: '', word: '', period: 'month', limit: '', days: '' };
+
+// Write a goal, or look at one. Typing the sentence fills in the rule; every field can be corrected.
+function GoalSheet({ goal, onClose }) {
+  const [f, setF] = useState(BLANK_GOAL);
+  const [own, setOwn] = useState(false);   // true once the owner edits the rule by hand: stop guessing
+  const [error, setError] = useState('');
+  if (goal) {
+    const st = I.goalStatus(goal);
+    return html`<${Sheet} title="Goal" onClose=${onClose}>
+      <div class="form">
+        <h3 class="goaltitle">${goal.text}</h3>
+        <div class=${'strip quiet goalstate ' + st.state}><span>${STATE_WORD[st.state]}</span><b>${st.line}</b></div>
+        <p class="meta">${goal.kind === 'less' ? 'Counts as on track when you spend at least 10% less than your usual by this day of the month.'
+          : goal.period === 'day' ? `Counts as on track when at least 7 in 10 ${goal.days === 'weekdays' ? 'weekdays' : 'days'} stay under ${F.rupees(goal.limit)}.`
+          : `Counts as on track while the ${goal.period}'s total stays under ${F.rupees(goal.limit)}.`} Covers: ${I.scopeLabel(goal)}.</p>
+        <${ConfirmButton} label="Remove this goal" confirmLabel="Tap again to remove" onConfirm=${() => { S.archiveGoal(goal); onClose(); }} />
+      </div>
+    <//>`;
+  }
+  const set = (patch) => { setOwn(true); setF((x) => ({ ...x, ...patch })); };
+  const subs = f.category ? S.subcategories(f.category) : [];
+  const save = (e) => {
+    e.preventDefault();
+    if (!f.text.trim()) return setError('Write the goal in a few words.');
+    if (f.kind === 'cap' && !(Number(f.limit) > 0)) return setError('Enter the limit in rupees.');
+    S.addGoal(f); onClose();
+  };
+  return html`<${Sheet} title="New goal" onClose=${onClose}>
+    <form class="form" onSubmit=${save}>
+      <label for="goal-text">Your goal, in your own words</label>
+      <input id="goal-text" type="text" value=${f.text} placeholder="e.g. Spend less on coffee" onInput=${(e) => { const text = e.target.value; setF((x) => (own ? { ...x, text } : { ...I.guessGoal(text), text })); }} />
+      <span class="formlabel">How Blip should check it</span>
+      <${Seg} options=${[['less', 'Less than my usual'], ['cap', 'Under a limit']]} value=${f.kind} onPick=${(kind) => set({ kind })} />
+      ${f.kind === 'cap' && html`<div class="pair">
+        <div class="stack"><label for="goal-limit">Limit (₹)</label><input id="goal-limit" type="number" inputmode="decimal" min="1" step="any" value=${f.limit} onInput=${(e) => set({ limit: e.target.value })} placeholder="150" /></div>
+        <div class="stack"><label for="goal-period">For each</label><select id="goal-period" value=${f.period} onChange=${(e) => set({ period: e.target.value })}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></div>
+      </div>`}
+      ${f.kind === 'cap' && f.period === 'day' && html`<label for="goal-days">Which days</label>
+        <select id="goal-days" value=${f.days} onChange=${(e) => set({ days: e.target.value })}><option value="">Every day</option><option value="weekdays">Weekdays only</option></select>`}
+      <label for="goal-cat">What it covers</label>
+      <select id="goal-cat" value=${f.category} onChange=${(e) => set({ category: e.target.value, subcategory: '' })}>
+        <option value="">All spending</option>${S.categories('expense').map((c) => html`<option value=${c.id}>${c.icon} ${c.name}</option>`)}
+      </select>
+      ${subs.length > 0 && html`<select aria-label="Sub-category" value=${f.subcategory} onChange=${(e) => set({ subcategory: e.target.value })}>
+        <option value="">All of it</option>${subs.map((x) => html`<option value=${x.id}>${x.icon} ${x.name}</option>`)}
+      </select>`}
+      <label for="goal-word">Only expenses whose note contains (optional)</label>
+      <input id="goal-word" type="text" value=${f.word} placeholder="e.g. chocolate" onInput=${(e) => set({ word: e.target.value })} />
+      <p class="meta">${f.kind === 'less' ? 'Compared with what you usually spend on this by the same day of the month, over the last three months.'
+        : f.period === 'day' ? '"Most days" means at least 7 in 10.' : 'Checked against the running total.'}</p>
+      ${error && html`<p class="error" role="alert">${error}</p>`}
+      <button type="submit" class="btn primary wide">Add goal</button>
+    </form>
+  <//>`;
+}
+
 // ---- Home ---------------------------------------------------------------
 
 export function Home({ ui }) {
@@ -85,20 +232,16 @@ export function Home({ ui }) {
   const [weekDay, setWeekDay] = useState(today);
   const [heatDay, setHeatDay] = useState(today);
   const [flowAt, setFlowAt] = useState(5);
+  const [goalSheet, setGoalSheet] = useState(null);   // null, 'new', or a goal
   const nw = S.netWorth();
   const series = S.netWorthSeries(12);
   const month = S.currentMonth();
   const monthName = F.monthLabel(month).split(' ')[0];
   const stats = S.monthStats(month);
-  const budget = S.budgetFor('*');
-  const p = pace(month, stats.spent, budget);
   const prev = series.length > 1 ? series[series.length - 2].total : nw.total;
   const delta = nw.total - prev;
   const held = nw.inr + nw.usdInInr || 1;
   const dom = new Date().getDate();
-  const daysLeft = S.daysInMonth(month) - dom + 1;
-  const safe = budget ? Math.max(0, (budget - stats.spent) / daysLeft) : 0;
-  const saved = stats.income - stats.spent;
 
   const two = S.recentDays(14);
   const week = two.slice(7), before = two.slice(0, 7);
@@ -127,6 +270,8 @@ export function Home({ ui }) {
     <div class="pillrow"><${SyncPill} /></div>
 
     <div class="dash">
+      ${!empty && html`<${NoticeCard} ui=${ui} />`}
+
       <section class="card big span2">
         <div class="split">
           <div class="stack">
@@ -154,20 +299,7 @@ export function Home({ ui }) {
         <p class="readline"><span class="strong">${weekDay === today ? 'Today' : F.dayLong(weekDay)}</span><span>${F.rupees(picked.spent)} · ${F.count(picked.count, 'expense')}</span></p>
       </section>
 
-      <a class="card" href="#budgets">
-        <${CardHead} title=${monthName}><span class="more">Budgets<${Icon} name="right" size=${14} stroke=${2} /></span><//>
-        <div class="between">
-          <div class="stats3">
-            <div class="stack"><span class="meta">Income</span><span class="strong pos">${F.rupees(stats.income)}</span></div>
-            <div class="stack"><span class="meta">Spent</span><span class="strong">${F.rupees(stats.spent)}</span></div>
-            <div class="stack"><span class="meta">Saved</span><span class=${'strong' + (saved < 0 ? ' warn' : '')}>${F.rupees(saved)}</span></div>
-          </div>
-          <${Ring} share=${stats.income > 0 ? saved / stats.income : 0} label=${stats.income > 0 ? F.percent(Math.max(0, saved) / stats.income) : '–'} size=${64} />
-        </div>
-        <${Bar} used=${stats.spent} total=${budget} pace=${p && p.share} warn=${stats.spent > budget && budget > 0} />
-        <div class="between"><span class="meta">${budget ? `${F.rupees(stats.spent)} of ${F.rupees(budget)}` : 'No budget set'}</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>
-        ${budget > 0 && html`<div class="strip quiet"><span>Safe to spend today</span><b class=${safe > 0 ? 'pos' : 'warn'}>${F.rupees(safe)}</b></div>`}
-      </a>
+      <${BudgetCard} month=${month} stats=${stats} />
 
       ${S.realAccounts().length > 0 && html`<section class="wide">
         <${CardHead} title="Accounts" href="#wallet" link="Wallet" />
@@ -206,6 +338,8 @@ export function Home({ ui }) {
         <p class="readline"><span class="strong">${heatDay === today ? 'Today' : F.dayLong(heatDay)}</span><span>${F.rupees(heatStats.spent)} · ${F.count(heatStats.count, 'expense')}</span></p>
       </section>`}
 
+      <${GoalsCard} onAdd=${() => setGoalSheet('new')} onOpen=${setGoalSheet} />
+
       ${openPeople.length > 0 && html`<section class="card">
         <${CardHead} title="Lent and borrowed" href="#people" link="All" />
         <div class="rows">
@@ -227,13 +361,14 @@ export function Home({ ui }) {
         </div>
       </section>`}
 
-      <section class="span2 recent">
+      <section class="recent">
         <${CardHead} title="Recent" href="#activity" link="See all" />
         ${recent.length
           ? html`<div class="card list">${recent.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}</div>`
           : html`<p class="empty">${S.realAccounts().length ? 'No transactions yet. Add your first with the + button.' : 'Start by adding an account in Wallet, then record your first transaction.'}</p>`}
       </section>
     </div>
+    ${goalSheet && html`<${GoalSheet} goal=${goalSheet === 'new' ? null : goalSheet} onClose=${() => setGoalSheet(null)} />`}
   </div>`;
 }
 
@@ -251,7 +386,8 @@ export function Activity({ ui, filters, setFilters }) {
     if (filters.type !== 'all' && kind !== filters.type) return false;
     if (q) {
       const c = S.category(t.category), a = S.account(t.account);
-      const hay = [t.note, t.tags, c && c.name, t.subcategory, a && a.name, String(t.amount)].join(' ').toLowerCase();
+      const sub = t.subcategory && S.subcategory(t.category, t.subcategory);
+      const hay = [t.note, t.tags, c && c.name, t.subcategory, sub && sub.name, a && a.name, String(t.amount)].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
