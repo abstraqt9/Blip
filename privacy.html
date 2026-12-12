@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <title>Blip privacy</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 <style>
   :root { color-scheme: dark; --bg: #0D0E10; --text: #F3F4F1; --muted: #A6ABB2; --line: #2A2E34; --accent: #C8F250; }
+  @media (prefers-color-scheme: light) { :root { color-scheme: light; --bg: #F3F4EF; --text: #14160F; --muted: #5B6058; --line: #DDE0D7; --accent: #4E7A00; } }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; }
   main { max-width: 65ch; margin: 0 auto; padding: 48px 20px 64px; }
   h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }

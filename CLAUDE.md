@@ -35,6 +35,11 @@ their MoneyThings workflow. Expect large changes.
   headings, Inter for text. The owner approved this direction.
 - **Name and mark:** Blip. The mark is a dot sending out rings; the same
   "ping" is the motion motif (newest value on a chart, the add button, sync).
+- **Theme:** light and dark, following the system setting only (no in-app
+  switch). Dark tokens are the base in `:root`; the light palette overrides
+  them in one `prefers-color-scheme: light` block. `--accent` is for text and
+  lines and darkens in light; `--accent-fill` is the brand lime for solid
+  buttons in both. Never hard-code a colour outside those token blocks.
 - **Motion:** content rises into place, numbers count up, charts draw in,
   presses give feedback. All of it sits inside a `prefers-reduced-motion`
   query in `styles.css` and in `motion.js`, and must stay that way.
