@@ -4,6 +4,10 @@ The contract between the app and anything else that writes the data (Claude in
 chat, you by hand). One Google Sheet, one tab per table below, header row = the
 column names exactly as written. The app's local store mirrors these tables.
 
+A sixth tab, `schema`, repeats this column reference inside the Sheet so that
+anyone writing to it (Claude in a chat, with no access to this repository) can
+read the format first. The app ignores that tab.
+
 ## `ledger` — every money movement (append-only)
 
 Never edit or delete a row. To change a transaction, append a new row with the
