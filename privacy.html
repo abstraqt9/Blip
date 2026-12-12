@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blip privacy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<style>
+  :root { color-scheme: dark; --bg: #0D0E10; --text: #F3F4F1; --muted: #A6ABB2; --line: #2A2E34; --accent: #C8F250; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  main { max-width: 65ch; margin: 0 auto; padding: 48px 20px 64px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 17px; margin: 32px 0 8px; }
+  p, li { color: var(--muted); }
+  p { margin: 0 0 12px; }
+  ul { margin: 0 0 12px; padding-left: 20px; }
+  a { color: var(--accent); }
+  .updated { font-size: 14px; border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Blip privacy</h1>
+  <p class="updated">Last updated 12 December 2026</p>
+
+  <p>Blip is a personal finance tracker that runs entirely in your browser. There is no Blip server and no account with us. The person who built it cannot see anything you enter.</p>
+
+  <h2>What is stored, and where</h2>
+  <ul>
+    <li><strong>In your browser.</strong> The transactions, accounts, categories and budgets you enter are saved in this browser's storage on your device.</li>
+    <li><strong>In your Google Drive, if you sign in.</strong> When you sign in with Google, Blip creates one spreadsheet in your own Drive and keeps your data in it. That file belongs to you.</li>
+  </ul>
+
+  <h2>What Blip can access in your Google account</h2>
+  <p>Blip asks Google for permission to see and edit only the files it creates itself. It cannot open your other spreadsheets, documents or files. It reads and writes that one spreadsheet directly between your browser and Google.</p>
+
+  <h2>What Blip does not do</h2>
+  <ul>
+    <li>It does not send your data to the developer or to any third party.</li>
+    <li>It has no analytics, advertising or tracking.</li>
+    <li>It does not sell or share anything.</li>
+  </ul>
+  <p>The app loads its typefaces from Google Fonts, so your browser makes a request to Google for the font files when the app opens.</p>
+
+  <h2>Removing your data</h2>
+  <ul>
+    <li>Clear this site's data in your browser to erase what is stored on the device.</li>
+    <li>Delete the spreadsheet from your Google Drive to erase the copy there.</li>
+    <li>Remove Blip's access at any time from your Google Account, under Security, in the list of third-party apps with access.</li>
+  </ul>
+
+  <h2>Questions</h2>
+  <p>Open an issue on the project's <a href="https://github.com/abstraqt9/Blip">GitHub repository</a>.</p>
+
+  <p><a href="./">Back to the app</a></p>
+</main>
+</body>
+</html>
