@@ -2,7 +2,7 @@
    wide screens = sidebar + cards flowing into columns. One accent (lime) means
    "yours / positive"; orange means "owed / over"; blue marks dollars.
    Motion idea: a blip. Things arrive by rising into place, numbers count up,
-   and the live points (the newest value, the add button, sync) send out a ring.
+   and the live points (the newest value, the brand mark, sync) send out a ring.
    Theme: follows the system. Dark is the base; the light palette below swaps
    the same tokens. --accent is for text and lines and so darkens in light;
    --accent-fill is the brand lime for solid buttons and stays lime in both. */
@@ -93,7 +93,6 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding:
 .tabs a.on { color: var(--accent); }
 .tabs a.on svg { transform: translateY(-2px) scale(1.08); }
 .fab { position: relative; justify-self: center; width: 52px; height: 52px; border-radius: 26px; border: 0; background: var(--accent-fill); color: var(--accent-fill-ink); display: flex; align-items: center; justify-content: center; transition: transform 0.15s var(--ease); }
-.fab::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; pointer-events: none; }
 .fab:active { transform: scale(0.92); }
 
 .view { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
@@ -394,7 +393,6 @@ button.col.on:hover .colbar i { background: var(--text); }
   @keyframes arc { from { stroke-dasharray: 0 400; } }
   @keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
   @keyframes ping { from { transform: scale(1); opacity: 0.6; } to { transform: scale(3.4); opacity: 0; } }
-  @keyframes breathe { 0%, 100% { transform: scale(1); opacity: 0; } 12% { opacity: 0.55; } 60% { transform: scale(1.55); opacity: 0; } }
   @keyframes ringOut { 0%, 100% { transform: scale(0.82); opacity: 0.15; } 50% { transform: scale(1); opacity: 0.7; } }
   @keyframes popIn { from { opacity: 0; transform: scale(0.6); } }
   @keyframes pop { 0% { transform: scale(0.94); } 60% { transform: scale(1.03); } 100% { transform: scale(1); } }
@@ -423,7 +421,6 @@ button.col.on:hover .colbar i { background: var(--text); }
   .bignum.pop { animation: pop 0.18s var(--ease); }
   .row.fresh { animation: flash 2.2s ease-out both; border-radius: 12px; }
   .ping { transform-box: fill-box; transform-origin: center; animation: ping 2.4s ease-out infinite; }
-  .fab::after { animation: breathe 3.6s ease-out infinite; }
   .mark .ring1 { transform-box: fill-box; transform-origin: center; animation: ringOut 3.2s ease-in-out infinite; }
   .mark .ring2 { transform-box: fill-box; transform-origin: center; animation: ringOut 3.2s ease-in-out 0.5s infinite; }
   .pill .dot.live { animation: blink 0.9s ease-in-out infinite; }

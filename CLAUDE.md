@@ -34,7 +34,8 @@ their MoneyThings workflow. Expect large changes.
 - **Look:** dark graphite, one lime accent, Space Grotesk for numbers and
   headings, Inter for text. The owner approved this direction.
 - **Name and mark:** Blip. The mark is a dot sending out rings; the same
-  "ping" is the motion motif (newest value on a chart, the add button, sync).
+  "ping" is the motion motif (newest value on a chart, the brand mark, sync).
+  The owner asked for no ring on the mobile add button.
 - **Theme:** light and dark, following the system setting only (no in-app
   switch). Dark tokens are the base in `:root`; the light palette overrides
   them in one `prefers-color-scheme: light` block. `--accent` is for text and
