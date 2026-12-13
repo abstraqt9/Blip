@@ -34,6 +34,7 @@ are equal, the lower one in the tab).
 | `deleted` | TRUE \| FALSE | TRUE marks the transaction as removed. |
 | `place` | text or blank | Where the money was spent (shop, cafe, site). Filled only when the owner said where; never guessed. |
 | `flag` | text or blank | Why the row needs the owner to look at it, in a few words ("guessed category"). Blank means nothing to check. |
+| `class` | `need` \| `want` \| blank | Blank follows the category's default. Fill it only to overrule the default for this one expense. |
 
 ### How each type moves money
 
@@ -95,6 +96,10 @@ Balances are never stored.
 | `type` | `expense` or `income`. |
 | `color` | Hex colour for top-level categories. |
 | `icon` | Picture shown beside the category or sub-category: a single emoji, or blank. |
+| `class` | `need`, `want` or blank: the default for spending here. A sub-category left blank follows its parent. Expense categories only. |
+
+An expense's class is its own `class` if set, else its sub-category's, else its
+category's, else none.
 
 ## `budgets`
 
@@ -145,6 +150,27 @@ How the app scores a goal (in `js/insights.js`):
 Turning a fuzzy sentence into a rule is the judgement step. The app makes a
 first reading as the owner types; Claude in chat can write a better rule
 straight into this tab.
+
+## `pots`
+
+A pot sets money aside inside a real account for a purpose. The money does not
+move: it stays in the account and in net worth. The app shows it as set aside
+and the rest of the account as free. Changing a pot is an edit to its row, not
+a ledger entry, so pots have no history.
+
+| Column | Meaning |
+|---|---|
+| `id` | Unique id, 8 random lower-case letters and digits. |
+| `name` | What the money is for (Guitar). |
+| `icon` | A single emoji, or blank. |
+| `account` | The account `id` that holds the money. |
+| `saved` | How much is set aside now, in the account's currency. |
+| `target` | Optional: how much the pot is meant to reach. |
+| `archived` | TRUE closes the pot and frees its money. |
+
+Free balance of an account = its balance minus the `saved` of its open pots.
+When a writer has to guess which account paid for something, it compares the
+amount with the free balance, not the full one.
 
 ## `notes`
 

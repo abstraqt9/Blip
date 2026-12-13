@@ -14,7 +14,7 @@ let state = null;
 let version = 0;
 const memo = new Map();
 
-const blankSync = () => ({ sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, notes: 0 }, skipped: [] });
+const blankSync = () => ({ sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, notes: 0 }, skipped: [] });
 
 function load() {
   try {
@@ -27,6 +27,7 @@ function load() {
         s.sync.dirty = { ...blankSync().dirty, ...(s.sync.dirty || {}) };
         if (!Array.isArray(s.goals)) s.goals = [];
         if (!Array.isArray(s.notes)) s.notes = [];
+        if (!Array.isArray(s.pots)) s.pots = [];
         if (!s.seen) s.seen = {};
         // Sample data is not the owner's: when a newer sample set ships, replace it.
         if (s.mode === 'sample' && s.sample !== SAMPLE_VERSION) return null;
@@ -147,6 +148,7 @@ export function saveTransaction(tx) {
     account: tx.account, to_account: tx.to_account || '', to_amount: tx.to_amount || '',
     category: tx.category || '', subcategory: tx.subcategory || '', note: tx.note || '',
     tags: tx.tags || '', source: 'app', updated_at: stamp(), deleted: false,
+    class: tx.class === 'need' || tx.class === 'want' ? tx.class : '',
     place: (tx.place || '').trim(), flag: '',   // a row saved here has been seen by the owner, so any flag is cleared
   });
 }
@@ -177,7 +179,7 @@ export function addCategory({ name, parent, type, icon = '' }) {
   while (state.categories.some((c) => c.id === id && (c.parent || '') === (parent || ''))) id += '-' + newId().slice(0, 3);
   const palette = ['#FF9153', '#4FD1C5', '#7DB0FF', '#B79CFF', '#F78FB3', '#E5C852', '#8FD694', '#F2A6FF'];
   const color = parent ? '' : palette[categories().length % palette.length];
-  const c = { id, name: name.trim(), parent: parent || '', type, color, icon };
+  const c = { id, name: name.trim(), parent: parent || '', type, color, icon, class: '' };
   state.categories.push(c);
   dirty('categories');
   changed();
@@ -185,6 +187,26 @@ export function addCategory({ name, parent, type, icon = '' }) {
 }
 
 export function renameCategory(cat, name) { cat.name = name.trim(); dirty('categories'); changed(); }
+
+// Need or want. A category carries the default; a sub-category left blank follows its parent;
+// a single expense can overrule both.
+export function setClass(row, cls) { row.class = cls; dirty('categories'); changed(); }
+export function defaultClass(catId, subId) {
+  const sub = subId && subcategory(catId, subId), c = category(catId);
+  return (sub && sub.class) || (c && c.class) || '';
+}
+export const classOf = (t) => (t.type !== 'expense' && t.type !== 'refund' ? '' : t.class || defaultClass(t.category, t.subcategory));
+
+// ---- pots: money set aside inside a real account ------------------------
+
+export const pots = () => state.pots.filter((p) => !p.archived);
+export const potted = (accountId) => pots().reduce((s, p) => s + (p.account === accountId ? Number(p.saved) || 0 : 0), 0);
+export function savePot(pot, f) {
+  const values = { name: f.name.trim(), icon: f.icon || '', account: f.account, saved: Number(f.saved) || 0, target: f.target === '' || f.target == null ? '' : Number(f.target) };
+  if (pot) Object.assign(pot, values); else state.pots.push({ id: newId(), ...values, archived: false });
+  dirty('pots'); changed();
+}
+export function archivePot(pot) { pot.archived = true; dirty('pots'); changed(); }
 
 // Set the emoji shown for a category row or an account row.
 export function setIcon(row, icon) {
@@ -251,7 +273,7 @@ export function setHint(hint) { state.sync.hint = hint.trim(); save(); }
 
 // Leave sample mode: empty tables bound to one Sheet, ready for the first pull.
 export function enterRealMode(sheetId) {
-  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], notes: [], ledger: [], seen: {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
+  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], notes: [], ledger: [], seen: {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
   changed();
 }
 
@@ -372,10 +394,11 @@ export function netWorth(until) {
 // Spending and income for one month, in INR at each day's rate.
 export function monthStats(month) {
   return cached('month:' + month, () => {
-    const out = { spent: 0, income: 0, byCat: {}, bySub: {}, count: 0 };
+    const out = { spent: 0, income: 0, byCat: {}, bySub: {}, byClass: { need: 0, want: 0, '': 0 }, count: 0 };
     for (const t of transactions()) {
       if (monthKey(t.ts) !== month) continue;
       const v = toInr(t.amount, t.currency, dayKey(t.ts));
+      if (t.type === 'expense' || t.type === 'refund') out.byClass[classOf(t)] += t.type === 'refund' ? -v : v;
       if (t.type === 'expense') {
         out.spent += v; out.count++;
         out.byCat[t.category] = (out.byCat[t.category] || 0) + v;
@@ -438,7 +461,7 @@ export function allTags() {
 
 // The ledger tab as CSV text, columns in schema order.
 export function ledgerCsv() {
-  const cols = ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag'];
+  const cols = ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class'];
   const esc = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   return [cols.join(','), ...state.ledger.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
 }

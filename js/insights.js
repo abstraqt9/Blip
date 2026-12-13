@@ -235,6 +235,25 @@ export function notices() {
       facts: [['Waiting', String(toCheck.length)], ['Worth', F.rupees(toCheck.reduce((t, x) => t + S.toInr(x.amount, x.currency, S.dayKey(x.ts)), 0))], ['Oldest', F.shortDate(toCheck[toCheck.length - 1].ts)]] });
   }
 
+  // Pots: an account that now holds less than was set aside in it, and a pot that reached its target.
+  const balNow = S.balances();
+  for (const a of S.realAccounts()) {
+    const set = S.potted(a.id);
+    if (set > 0 && (balNow[a.id] || 0) < set - 0.004) {
+      const short = set - (balNow[a.id] || 0), names = S.pots().filter((p) => p.account === a.id).map((p) => p.name);
+      out.push({ id: `pot:short:${a.id}:${bucket(short, 500)}`, tone: 'warn', tag: 'Pots', icon: '', href: '#wallet', weight: 5.2e6 + short,
+        title: `${a.name} has dipped into your pots by ${F.money(short, a.currency, { whole: true })}`,
+        body: `You set aside ${F.money(set, a.currency, { whole: true })} there (${names.join(', ')}) but it holds ${F.money(balNow[a.id] || 0, a.currency, { whole: true })}. Top the account up, or lower a pot so the numbers are honest.`,
+        facts: [['Set aside', F.money(set, a.currency, { whole: true })], ['In the account', F.money(balNow[a.id] || 0, a.currency, { whole: true })], ['Short', F.money(short, a.currency, { whole: true })]] });
+    }
+  }
+  for (const p of S.pots()) {
+    if (!(p.target > 0) || p.saved < p.target) continue;
+    const a = S.account(p.account) || { currency: 'INR', name: '' };
+    out.push({ id: `pot:full:${p.id}:${p.target}`, tone: 'good', tag: 'Pots', icon: p.icon, href: '#wallet', weight: 800,
+      title: `The ${p.name} pot is full`, body: `${F.money(p.saved, a.currency, { whole: true })} is set aside in ${a.name}, which is the target you set.`, facts: [] });
+  }
+
   // What Claude wrote after looking through the ledger (the notes tab).
   for (const n of S.claudeNotes()) {
     out.push({ id: 'note:' + n.id, note: n.id, tone: n.tone, tag: n.tag || 'Note', icon: '', q: n.q, weight: 5.5e6, by: 'claude',

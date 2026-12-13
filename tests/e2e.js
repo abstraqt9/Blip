@@ -212,6 +212,44 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check((await p.getAttribute('.field[role="switch"]', 'aria-checked')) === 'true', 'a refund opens for editing as a refund');
   await p.click('.sheet [aria-label="Close"]');
 
+  // Pots: money set aside inside an account shows as not free, without moving.
+  await p.goto(base + '#wallet'); await p.waitForSelector('.pots');
+  const nwPots = await p.evaluate(async () => Math.round((await import('./js/store.js')).netWorth().total));
+  check((await p.locator('.potrow').count()) === 2 && /in pots · .* free/.test(await p.textContent('main')), 'pots are listed and their account shows what is free');
+  await p.click('button:has-text("Add a pot")');
+  await p.fill('#pot-name', 'Test bike'); await p.fill('#pot-saved', '99999999');
+  await p.click('.sheet button[type="submit"]');
+  check(/does not hold that much/.test(await p.textContent('.sheet .error')), 'a pot cannot set aside more than the account holds');
+  await p.fill('#pot-saved', '5000'); await p.fill('#pot-target', '5000');
+  await p.click('.sheet button[type="submit"]');
+  const potState = await p.evaluate(async () => { const S = await import('./js/store.js'); return { potted: S.potted('main-savings'), nw: Math.round(S.netWorth().total) }; });
+  check((await p.locator('.potrow').count()) === 3 && potState.potted === 47000 && potState.nw === nwPots, 'a new pot raises the amount set aside and leaves net worth alone');
+  check((await p.evaluate(async () => (await import('./js/insights.js')).notices().map((n) => n.title))).some((t) => /Test bike pot is full/.test(t)), 'a pot that reaches its target is noticed');
+  await p.click('.potrow:has-text("Test bike")');
+  await p.click('.sheet button:has-text("Close this pot")'); await p.click('.sheet button:has-text("Tap again")');
+  check((await p.locator('.potrow').count()) === 2, 'closing a pot frees its money');
+
+  // Need or want: a default on the category, overruled on one expense.
+  const classes = () => p.evaluate(async () => { const S = await import('./js/store.js'); const c = S.monthStats(S.currentMonth()).byClass; return { need: Math.round(c.need), want: Math.round(c.want), none: Math.round(c['']) }; });
+  await p.goto(base + '#insights'); await p.waitForSelector('h1');
+  check(/Needs and wants/.test(await p.textContent('main')) && /Biggest wants/.test(await p.textContent('main')), 'spending is split into needs and wants');
+  const c0 = await classes();
+  await p.goto(base + '#home');
+  await p.click('.fab');
+  for (const k of ['4', '0', '0']) await key(k);
+  await p.click('.field:has-text("Category")'); await p.click('.picker .chip:has-text("Groceries")');
+  check(/Need · from the category/.test(await p.textContent('.field:has-text("Need or want")')), 'an expense takes need or want from its category');
+  await p.click('.field:has-text("Need or want")'); await p.click('.field:has-text("Need or want")');
+  check(/Want · set for this one/.test(await p.textContent('.field:has-text("Need or want")')), 'need or want can be overruled for one expense');
+  await p.fill('#tx-note', 'Fancy cheese');
+  await save();
+  const c1 = await classes();
+  check(c1.want - c0.want === 400 && c1.need === c0.need, 'the overruled expense counts as a want');
+  await p.goto(base + '#categories'); await p.waitForSelector('h1');
+  await p.click('.row:has-text("Gifts") .classchip');
+  const c2 = await classes();
+  check(c2.none > c1.none && c2.want < c1.want, 'changing a category from want changes how its spending is counted');
+
   await p.goto(base + '#people'); await p.reload(); await p.waitForSelector('h1');
   check((await p.textContent('main')).includes('Rohan'), 'data survives a reload');
   await p.goto(base + '#home'); await p.waitForSelector('.notice');

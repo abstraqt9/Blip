@@ -3,18 +3,19 @@
 
 export const TABLES = {
   ledger: {
-    cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag'],
+    cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class'],
     numeric: ['amount', 'to_amount'], bool: ['deleted'],
   },
   accounts: { cols: ['id', 'name', 'kind', 'currency', 'opening', 'archived', 'icon'], numeric: ['opening'], bool: ['archived'] },
-  categories: { cols: ['id', 'name', 'parent', 'type', 'color', 'icon'], numeric: [], bool: [] },
+  categories: { cols: ['id', 'name', 'parent', 'type', 'color', 'icon', 'class'], numeric: [], bool: [] },
   budgets: { cols: ['category', 'amount'], numeric: ['amount'], bool: [] },
   rates: { cols: ['date', 'usd_inr'], numeric: ['usd_inr'], bool: [] },
   goals: { cols: ['id', 'text', 'kind', 'category', 'subcategory', 'word', 'period', 'limit', 'days', 'created', 'archived'], numeric: ['limit'], bool: ['archived'] },
+  pots: { cols: ['id', 'name', 'icon', 'account', 'saved', 'target', 'archived'], numeric: ['saved', 'target'], bool: ['archived'] },
   notes: { cols: ['id', 'created', 'from', 'tone', 'tag', 'title', 'body', 'facts', 'q', 'expires', 'seen'], numeric: [], bool: [] },
 };
 export const DATA_TABS = Object.keys(TABLES);
-export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals', 'notes'];
+export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals', 'pots', 'notes'];
 const lastCol = (tab) => String.fromCharCode(64 + TABLES[tab].cols.length);
 export const dataRange = (tab) => `${tab}!A2:${lastCol(tab)}`;
 
@@ -31,6 +32,7 @@ export const KEY = {
   rates: (r) => r.date,
   goals: (r) => r.id,
   notes: (r) => r.id,
+  pots: (r) => r.id,
 };
 
 export function toCells(tab, row) {
@@ -72,6 +74,7 @@ export function problem(tab, r, accountIds) {
       if (r.to_account === r.account) return 'transfer has the same account on both sides';
       if (r.to_amount !== '' && !(Number.isFinite(r.to_amount) && r.to_amount > 0)) return 'to_amount is not a number above zero';
     } else { r.to_account = ''; r.to_amount = ''; }
+    if (r.class !== 'need' && r.class !== 'want') r.class = '';
     if (!r.updated_at) r.updated_at = r.ts;
     if (!r.source) r.source = 'import';
     return '';
@@ -89,6 +92,7 @@ export function problem(tab, r, accountIds) {
     if (!r.id) return 'no id';
     if (!r.name) return 'no name';
     if (r.type !== 'expense' && r.type !== 'income') return `type "${r.type}" is not expense or income`;
+    if (r.class !== 'need' && r.class !== 'want') r.class = '';
     return '';
   }
   if (tab === 'budgets') {
@@ -105,6 +109,15 @@ export function problem(tab, r, accountIds) {
       if (!(Number.isFinite(r.limit) && r.limit > 0)) return 'limit is not a number above zero';
       if (!['day', 'week', 'month'].includes(r.period)) return `period "${r.period}" is not day, week or month`;
     }
+    return '';
+  }
+  if (tab === 'pots') {
+    if (!r.id) return 'no id';
+    if (!r.name) return 'no name';
+    if (!r.account) return 'no account';
+    if (r.saved === '') r.saved = 0;
+    if (!(Number.isFinite(r.saved) && r.saved >= 0)) return 'saved is not a number';
+    if (r.target !== '' && !(Number.isFinite(r.target) && r.target >= 0)) return 'target is not a number';
     return '';
   }
   if (tab === 'notes') {
@@ -142,6 +155,7 @@ export const SCHEMA_DOC = [
   ['ledger', 'deleted', 'TRUE | FALSE', 'TRUE marks the transaction as removed.'],
   ['ledger', 'place', 'text or blank', 'Where the money was spent (shop, cafe, site). Fill it only when the owner actually said where; never guess.'],
   ['ledger', 'flag', 'text or blank', 'Why this row needs the owner to look at it, in a few words, such as "guessed category" or "assumed IDFC: more than the HDFC balance". The app lists flagged rows for review and clears the flag when the owner confirms or edits the row. Blank means nothing to check.'],
+  ['ledger', 'class', 'need | want | blank', 'Leave blank to follow the category\'s default. Fill it only to overrule the default for this one expense.'],
   ['ledger', '(rule)', 'lending and borrowing', 'A person is an account with kind receivable (owes me) or payable (I owe). I lent: my account to person. They repaid: person to my account. I borrowed: person to my account. I repaid: my account to person. All are type transfer, never expense.'],
   ['accounts', '(rule)', 'edited in place', 'One row per account. Add a row to add an account. Never reuse or change an id.'],
   ['accounts', 'id', 'text', 'Stable lower-case id used in the ledger, such as main-savings.'],
@@ -157,6 +171,7 @@ export const SCHEMA_DOC = [
   ['categories', 'type', 'expense | income', 'Which kind of transaction uses it.'],
   ['categories', 'color', 'hex colour', 'For top-level categories, such as #FF9153.'],
   ['categories', 'icon', 'emoji or blank', 'Picture shown beside the category or sub-category, as a single emoji.'],
+  ['categories', 'class', 'need | want | blank', 'Whether spending here is a need or a want by default. A sub-category left blank follows its parent. Expense categories only.'],
   ['budgets', 'category', 'category id or *', 'The category this limit applies to. * means the whole month.'],
   ['budgets', 'amount', 'number', 'Rupees per month.'],
   ['rates', 'date', 'YYYY-MM-DD', 'The day this rate applies from.'],
@@ -173,6 +188,14 @@ export const SCHEMA_DOC = [
   ['goals', 'days', 'weekdays or blank', 'cap per day only: count only Monday to Friday. A daily cap is met when most days (seven in ten) are under it.'],
   ['goals', 'created', 'YYYY-MM-DD', 'When the goal was set.'],
   ['goals', 'archived', 'TRUE | FALSE', 'TRUE retires the goal.'],
+  ['pots', '(rule)', 'money set aside inside a real account', 'A pot earmarks part of an account for a purpose. The money stays in the account and in net worth; the app shows it as set aside and the rest as free. Changing a pot is an edit to its row, not a ledger entry.'],
+  ['pots', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
+  ['pots', 'name', 'text', 'What the money is for, such as Guitar.'],
+  ['pots', 'icon', 'emoji or blank', 'Picture shown beside the pot.'],
+  ['pots', 'account', 'account id', 'The account that holds the money.'],
+  ['pots', 'saved', 'number', 'How much is set aside now, in the account\'s currency.'],
+  ['pots', 'target', 'number or blank', 'How much the pot is meant to reach.'],
+  ['pots', 'archived', 'TRUE | FALSE', 'TRUE closes the pot and frees its money.'],
   ['notes', '(rule)', 'messages between Claude and the owner', 'Claude writes what it found in the data (from = claude); the app shows it in the top card on Home. The owner asks for a fresh look or asks a question from the app (from = app). Each side marks the other side\'s rows as seen and changes nothing else in them.'],
   ['notes', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
   ['notes', 'created', 'YYYY-MM-DD', 'When the row was written.'],
@@ -187,7 +210,7 @@ export const SCHEMA_DOC = [
   ['notes', 'seen', 'YYYY-MM-DD or blank', 'For from = claude: the day the owner pressed "Got it" (written by the app). For from = app: the day Claude dealt with the request (written by Claude).'],
 ];
 
-const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, notes: 6, schema: 7 };
+const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, pots: 6, notes: 7, schema: 8 };
 const cell = (text, bold) => ({ userEnteredValue: { stringValue: text }, ...(bold ? { userEnteredFormat: { textFormat: { bold: true } } } : {}) });
 
 // Body for spreadsheets.create: one tab per table plus the schema tab, bold frozen header rows, the schema tab filled in.

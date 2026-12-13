@@ -121,7 +121,7 @@ const text = (p) => p.textContent('main');
   google.reset();
   const a = await device(browser, base);
   await connect(a);
-  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,notes,schema', 'connecting creates a Sheet with the eight tabs');
+  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,notes,schema', 'connecting creates a Sheet with the nine tabs');
   check(google.tab('schema').length > 30, 'the schema tab is filled in');
   check(ledgerRows().length === 0, 'no sample transaction reaches the Sheet');
   check(google.tab('accounts').length === 1, 'no sample account reaches the Sheet');
@@ -184,6 +184,14 @@ const text = (p) => p.textContent('main');
   await a.goto(base + '#prefs'); await upToDate(a);
   const noteRows = google.tab('notes').slice(1);
   check(noteRows.length === 2 && /^\d{4}-\d{2}-\d{2}$/.test(noteRows[0][10]) && noteRows[1][2] === 'app' && noteRows[1][5] === 'Why was October expensive?' && noteRows[1][10] === '', 'clearing a note and asking a question are both written to the notes tab');
+
+  // 3d. A pot made in the app is written to the pots tab; an override of need/want travels in the ledger.
+  await a.goto(base + '#wallet');
+  await a.click('button:has-text("Add a pot")'); await a.fill('#pot-name', 'Guitar'); await a.fill('#pot-saved', '5000'); await a.click('.sheet button[type="submit"]');
+  await a.goto(base + '#prefs'); await upToDate(a);
+  const potRows = google.tab('pots').slice(1);
+  check(potRows.length === 1 && potRows[0][1] === 'Guitar' && potRows[0][3] === 'main-savings' && potRows[0][4] === 5000 && potRows[0][6] === false, 'a pot is written to the pots tab');
+  check(google.tab('categories')[0].includes('class') && google.tab('categories').some((r) => r[0] === 'groceries') && google.tab('ledger')[0].includes('class'), 'categories and the ledger carry the need/want column');
 
   // 4. A second device finds the same Sheet and gets the same data.
   const b = await device(browser, base);

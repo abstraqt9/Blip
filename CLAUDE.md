@@ -67,6 +67,14 @@ their MoneyThings workflow. Expect large changes.
   with an exact binomial test against all spending, and the bar is divided by
   the number of candidates tested. Do not replace it with a bare percentage
   threshold: with dozens of candidates that reports chance as habit.
+- **Pots** set money aside inside a real account (`pots` tab). Nothing moves
+  and net worth is unchanged; the account shows a free balance. A pot is one
+  row edited in place, with no history, by the owner's choice of a "virtual"
+  feature. The app warns when an account holds less than its pots.
+- **Need or want** is a `class` on a category (default), inherited by its
+  sub-categories unless they set their own, and overridable on one expense.
+  The owner asked for it "as tags for now": budgets by class are deliberately
+  not built until their budget is rethought with them.
 - **Refunds** are their own ledger type: money in, spending in the category
   down, never income.
 - **Place** is an optional column on a transaction, filled only when the owner
@@ -148,13 +156,12 @@ added; if one ever predates a new tab, add the tab before syncing.
 
 Agreed with the owner, in rough order (features first, connection later):
 
-1. Pots: money set aside inside a real account for a purpose, shown as
-   blocked there (the owner's idea; design not settled).
-2. Needs and wants: a class per sub-category, and budgets by class. The
-   owner's old budget numbers are stale and need rethinking with them.
+1. Budgets rethought with the owner (the old numbers are stale), possibly by
+   need and want.
+2. An in-app list of what happened (the owner calls it a notification
+   centre), which belongs with recurring entries that add themselves.
 3. A value set on a date for an account (applies from that date forward).
-4. Bundles (a name and a set of days), recurring entries that add themselves,
-   and an in-app list of what happened.
+4. Bundles (a name and a set of days).
 5. The connection that replaces Google sign-in, then the logging routine for
    chat, then the import from MoneyThings.
 

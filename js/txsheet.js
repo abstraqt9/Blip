@@ -7,6 +7,7 @@ import { Icon, Glyph, Seg, Sheet, ConfirmButton } from './components.js';
 import { toast, markFresh, buzz } from './motion.js';
 
 const DIRS = [['lend', 'I lent'], ['repaid', 'They repaid'], ['borrow', 'I borrowed'], ['repay', 'I repaid']];
+const CLASS_NAME = { need: 'Need', want: 'Want' };
 const personKind = (dir) => (dir === 'lend' || dir === 'repaid' ? 'receivable' : 'payable');
 
 function evaluate(expr) {
@@ -23,12 +24,12 @@ export function newDraft(patch = {}) {
     id: '', mode: 'expense', expr: '0', ts: S.isoLocal(new Date()), note: '',
     account: lastExpense ? lastExpense.account : first ? first.id : '', to_account: '',
     category: lastExpense ? lastExpense.category : '', subcategory: lastExpense ? lastExpense.subcategory : '',
-    dir: 'lend', person: '', arrives: '', refund: false, place: '', flag: '', ...patch,
+    dir: 'lend', person: '', arrives: '', refund: false, place: '', flag: '', cls: '', ...patch,
   };
 }
 
 export function draftFrom(t) {
-  const base = { id: t.id, expr: String(t.amount), ts: t.ts, note: t.note || '', to_account: '', category: '', subcategory: '', dir: 'lend', person: '', arrives: '', refund: false, place: t.place || '', flag: t.flag || '' };
+  const base = { id: t.id, expr: String(t.amount), ts: t.ts, note: t.note || '', to_account: '', category: '', subcategory: '', dir: 'lend', person: '', arrives: '', refund: false, place: t.place || '', flag: t.flag || '', cls: t.class || '' };
   if (t.type === 'expense' || t.type === 'income') return { ...base, mode: t.type, account: t.account, category: t.category, subcategory: t.subcategory };
   if (t.type === 'refund') return { ...base, mode: 'expense', refund: true, account: t.account, category: t.category, subcategory: t.subcategory };
   const from = S.account(t.account), to = S.account(t.to_account);
@@ -86,7 +87,7 @@ export function TxSheet({ initial, onClose }) {
   const save = () => {
     if (!(amount > 0)) return setError('Enter an amount above zero.');
     const tags = (d.note.match(/#[\w-]+/g) || []).map((t) => t.slice(1).toLowerCase()).join(',');
-    const common = { id: d.id, ts: d.ts, amount, note: d.note.trim(), tags, place: d.mode === 'expense' ? d.place : '' };
+    const common = { id: d.id, ts: d.ts, amount, note: d.note.trim(), tags, place: d.mode === 'expense' ? d.place : '', class: d.mode === 'expense' ? d.cls : '' };
     let row;
     if (d.mode === 'expense' || d.mode === 'income') {
       if (!d.account) return setError('Choose an account.');
@@ -154,6 +155,8 @@ export function TxSheet({ initial, onClose }) {
       ${d.mode === 'expense' && field(back ? 'Back into' : 'Account', accName(d.account), () => setPicking({ kind: 'account', title: back ? 'Refunded into' : 'Paid from', key: 'account' }))}
       ${d.mode === 'expense' && html`<label class="field" for="tx-place"><span class="meta">Place</span>
         <input id="tx-place" type="text" placeholder="Optional: shop, cafe, site" value=${d.place} onInput=${(e) => set({ place: e.target.value })} /></label>`}
+      ${d.mode === 'expense' && html`<button type="button" class="field" aria-label="Need or want. Tap to change." onClick=${() => set({ cls: d.cls === '' ? 'need' : d.cls === 'need' ? 'want' : '' })}>
+        <span class="meta">Need or want</span><span class="strong">${d.cls ? CLASS_NAME[d.cls] + ' · set for this one' : (CLASS_NAME[S.defaultClass(d.category, d.subcategory)] || 'Not set') + ' · from the category'}</span></button>`}
       ${d.mode === 'expense' && html`<button type="button" class="field" role="switch" aria-checked=${d.refund} onClick=${() => set({ refund: !d.refund })}><span class="meta">Refund</span><span class="strong">${d.refund ? 'Yes: money back, lowers this category' : 'No'}</span></button>`}
       ${d.mode === 'income' && field('Into', accName(d.account), () => setPicking({ kind: 'account', title: 'Received into', key: 'account' }))}
       ${d.mode === 'transfer' && field('From', accName(d.account), () => setPicking({ kind: 'account', title: 'From account', key: 'account' }))}

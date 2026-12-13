@@ -17,22 +17,23 @@ function rng(seedValue) {
 // The default category tree: used by the sample data and as the starting set
 // for a newly created Sheet.
 export function starterCategories() {
-  const cat = (id, name, type, color, icon, subs) => [
-    { id, name, parent: '', type, color, icon },
-    ...subs.map(([sid, sname, sicon]) => ({ id: sid, name: sname, parent: id, type, color: '', icon: sicon })),
+  // The last argument is the need/want default; a sub-category may carry its own as a fourth item.
+  const cat = (id, name, type, color, icon, subs, cls = '') => [
+    { id, name, parent: '', type, color, icon, class: cls },
+    ...subs.map(([sid, sname, sicon, scls = '']) => ({ id: sid, name: sname, parent: id, type, color: '', icon: sicon, class: scls })),
   ];
   return [
-    ...cat('food', 'Food', 'expense', '#FF9153', '🍽️', [['eating-out', 'Eating out', '🍜'], ['groceries', 'Groceries', '🛒'], ['coffee', 'Coffee', '☕'], ['snacks', 'Snacks', '🍫'], ['mess', 'Mess fee', '🍛']]),
-    ...cat('transport', 'Transport', 'expense', '#7DB0FF', '🚌', [['cabs', 'Cabs', '🚕'], ['metro', 'Metro', '🚇'], ['autos', 'Autos', '🛺']]),
-    ...cat('shopping', 'Shopping', 'expense', '#4FD1C5', '🛍️', [['clothes', 'Clothes', '👕'], ['gadgets', 'Gadgets', '🎧'], ['home', 'Home', '🛋️']]),
-    ...cat('bills', 'Bills', 'expense', '#8FD694', '🧾', [['phone', 'Phone', '📱'], ['internet', 'Internet', '🌐'], ['electricity', 'Electricity', '💡']]),
-    ...cat('subscriptions', 'Subscriptions', 'expense', '#B79CFF', '🔁', [['software', 'Software', '💻'], ['music', 'Music', '🎵'], ['storage', 'Storage', '☁️']]),
-    ...cat('entertainment', 'Entertainment', 'expense', '#F78FB3', '🎬', [['movies', 'Movies', '🍿'], ['games', 'Games', '🎮'], ['events', 'Events', '🎟️']]),
-    ...cat('health', 'Health', 'expense', '#E5C852', '❤️', [['pharmacy', 'Pharmacy', '💊'], ['gym', 'Gym', '🏋️'], ['doctor', 'Doctor', '🩺']]),
-    ...cat('education', 'Education', 'expense', '#6FD3F2', '🎓', [['courses', 'Courses', '🧑‍💻'], ['books', 'Books', '📚'], ['fees', 'Fees', '📝']]),
-    ...cat('travel', 'Travel', 'expense', '#F2A6FF', '🧳', [['trains', 'Trains', '🚆'], ['stays', 'Stays', '🏨'], ['flights', 'Flights', '✈️']]),
-    ...cat('personal', 'Personal care', 'expense', '#D9B38C', '🧼', [['haircut', 'Haircut', '💈'], ['toiletries', 'Toiletries', '🧴']]),
-    ...cat('gifts-given', 'Gifts', 'expense', '#FF7A8A', '🎁', []),
+    ...cat('food', 'Food', 'expense', '#FF9153', '🍽️', [['eating-out', 'Eating out', '🍜', 'want'], ['groceries', 'Groceries', '🛒'], ['coffee', 'Coffee', '☕', 'want'], ['snacks', 'Snacks', '🍫', 'want'], ['mess', 'Mess fee', '🍛']], 'need'),
+    ...cat('transport', 'Transport', 'expense', '#7DB0FF', '🚌', [['cabs', 'Cabs', '🚕', 'want'], ['metro', 'Metro', '🚇'], ['autos', 'Autos', '🛺']], 'need'),
+    ...cat('shopping', 'Shopping', 'expense', '#4FD1C5', '🛍️', [['clothes', 'Clothes', '👕'], ['gadgets', 'Gadgets', '🎧'], ['home', 'Home', '🛋️', 'need']], 'want'),
+    ...cat('bills', 'Bills', 'expense', '#8FD694', '🧾', [['phone', 'Phone', '📱'], ['internet', 'Internet', '🌐'], ['electricity', 'Electricity', '💡']], 'need'),
+    ...cat('subscriptions', 'Subscriptions', 'expense', '#B79CFF', '🔁', [['software', 'Software', '💻'], ['music', 'Music', '🎵'], ['storage', 'Storage', '☁️']], 'want'),
+    ...cat('entertainment', 'Entertainment', 'expense', '#F78FB3', '🎬', [['movies', 'Movies', '🍿'], ['games', 'Games', '🎮'], ['events', 'Events', '🎟️']], 'want'),
+    ...cat('health', 'Health', 'expense', '#E5C852', '❤️', [['pharmacy', 'Pharmacy', '💊'], ['gym', 'Gym', '🏋️'], ['doctor', 'Doctor', '🩺']], 'need'),
+    ...cat('education', 'Education', 'expense', '#6FD3F2', '🎓', [['courses', 'Courses', '🧑‍💻'], ['books', 'Books', '📚'], ['fees', 'Fees', '📝']], 'need'),
+    ...cat('travel', 'Travel', 'expense', '#F2A6FF', '🧳', [['trains', 'Trains', '🚆'], ['stays', 'Stays', '🏨'], ['flights', 'Flights', '✈️']], 'want'),
+    ...cat('personal', 'Personal care', 'expense', '#D9B38C', '🧼', [['haircut', 'Haircut', '💈'], ['toiletries', 'Toiletries', '🧴']], 'need'),
+    ...cat('gifts-given', 'Gifts', 'expense', '#FF7A8A', '🎁', [], 'want'),
     ...cat('other', 'Other', 'expense', '#8B9199', '📦', []),
     ...cat('freelance', 'Freelance', 'income', '#C8F250', '💼', [['client-projects', 'Client projects', '🧑‍💻'], ['bonuses', 'Bonuses', '🎉']]),
     ...cat('stipend', 'Stipend', 'income', '#7DB0FF', '💰', []),
@@ -42,7 +43,7 @@ export function starterCategories() {
 }
 
 // Raise this when the sample data changes, so devices still on sample data pick up the new set.
-export const SAMPLE_VERSION = 4;
+export const SAMPLE_VERSION = 5;
 
 export function seed(today) {
   const r = rng(20261212);
@@ -102,7 +103,7 @@ export function seed(today) {
     ledger.push({
       id: 's' + (n++).toString(36).padStart(5, '0'), ts, type, amount, currency: acc.currency, account,
       to_account: '', to_amount: '', category: '', subcategory: '', note: '', tags: '', source: 'sample',
-      updated_at: ts, deleted: false, place: '', flag: '', ...extra,
+      updated_at: ts, deleted: false, place: '', flag: '', class: '', ...extra,
     });
   };
   // Pocket accounts are refilled from savings just before they would run dry.
@@ -254,5 +255,9 @@ export function seed(today) {
     facts: `Under ₹100: ${small.length} of ${spends.length} | Their total: ₹${Math.round(sumOf(small)).toLocaleString('en-IN')} | All spending: ₹${Math.round(sumOf(spends)).toLocaleString('en-IN')}`,
     q: '', expires: '', seen: '',
   }] : [];
-  return { schema: 1, sample: SAMPLE_VERSION, accounts, categories, budgets, rates, goals, notes, ledger };
+  const pots = [
+    { id: 'p-guitar', name: 'Guitar', icon: '🎸', account: 'main-savings', saved: 12000, target: 20000, archived: false },
+    { id: 'p-laptop', name: 'New laptop', icon: '💻', account: 'main-savings', saved: 30000, target: 90000, archived: false },
+  ];
+  return { schema: 1, sample: SAMPLE_VERSION, accounts, categories, budgets, rates, goals, pots, notes, ledger };
 }

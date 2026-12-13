@@ -147,7 +147,7 @@ function NoticeCard({ ui }) {
       <button type="button" class="btn primary" onClick=${() => { if (n.note) S.ackNote(n.note); else S.ack(n.id); setAt(Math.min(i, list.length - 2)); }}><${Icon} name="check" size=${16} stroke=${2.25} />Got it</button>
       ${n.review ? html`<button type="button" class="btn" onClick=${() => ui.review()}>Check them</button>`
         : n.q ? html`<button type="button" class="btn" onClick=${() => ui.search(n.q)}>See the expenses</button>`
-        : n.href && n.href !== '#home' ? html`<a class="btn" href=${n.href}>Open budgets</a>` : null}
+        : n.href && n.href !== '#home' ? html`<a class="btn" href=${n.href}>${n.href === '#wallet' ? 'Open pots' : 'Open budgets'}</a>` : null}
     </div>
     ${foot}
   </section>`;
@@ -345,7 +345,8 @@ export function Home({ ui }) {
             <${Glyph} row=${a} fallback="wallet" size=${32} />
             <span class="meta">${a.name}</span>
             <span class="strong">${F.money(bal[a.id] || 0, a.currency)}</span>
-            <span class=${'tiny ' + ((moved[a.id] || 0) >= 0 ? 'pos' : 'warn')}>${Math.abs(moved[a.id] || 0) < 0.005 ? 'No change' : F.money(moved[a.id], a.currency, { sign: 'always' })}</span>
+            ${S.potted(a.id) > 0 ? html`<span class="tiny dim">${F.money((bal[a.id] || 0) - S.potted(a.id), a.currency, { whole: true })} free</span>`
+              : html`<span class=${'tiny ' + ((moved[a.id] || 0) >= 0 ? 'pos' : 'warn')}>${Math.abs(moved[a.id] || 0) < 0.005 ? 'No change' : F.money(moved[a.id], a.currency, { sign: 'always' })}</span>`}
           </button>`)}
         </div>
       </section>`}
@@ -511,6 +512,7 @@ function IconSheet({ row, onClose }) {
 export function Wallet({ ui }) {
   const [adding, setAdding] = useState(false);
   const [iconFor, setIconFor] = useState(null);
+  const [pot, setPot] = useState(null);   // null, 'new', or a pot
   const bal = S.balances(), moved = S.accountChanges();
   const nw = S.netWorth();
   const real = S.realAccounts();
@@ -552,7 +554,8 @@ export function Wallet({ ui }) {
             ${list.map((a) => html`<div class="row static">
               <button type="button" class="iconpick" aria-label=${'Change the icon for ' + a.name} onClick=${() => setIconFor(a)}><${Glyph} row=${a} fallback="wallet" /></button>
               <button type="button" class="rowmain" onClick=${() => ui.showAccount(a.id)}>
-                <span class="grow"><span class="title">${a.name}</span><span class=${'meta ' + (Math.abs(moved[a.id]) < 0.005 ? '' : moved[a.id] > 0 ? 'pos' : 'warn')}>${Math.abs(moved[a.id]) < 0.005 ? 'No change this month' : F.money(moved[a.id], a.currency, { sign: 'always' }) + ' this month'}</span></span>
+                <span class="grow"><span class="title">${a.name}</span><span class=${'meta ' + (Math.abs(moved[a.id]) < 0.005 ? '' : moved[a.id] > 0 ? 'pos' : 'warn')}>${Math.abs(moved[a.id]) < 0.005 ? 'No change this month' : F.money(moved[a.id], a.currency, { sign: 'always' }) + ' this month'}</span>
+                  ${S.potted(a.id) > 0 && html`<span class="meta">${F.money(S.potted(a.id), a.currency, { whole: true })} in pots · ${F.money(bal[a.id] - S.potted(a.id), a.currency, { whole: true })} free</span>`}</span>
                 <span class="amt"><span class="title">${F.money(bal[a.id], a.currency)}</span>${a.currency === 'USD' && html`<span class="meta dim">≈ ${F.rupees(S.toInr(bal[a.id], 'USD'))}</span>`}</span>
               </button>
             </div>`)}
@@ -560,13 +563,63 @@ export function Wallet({ ui }) {
         </div>`;
       })}
     </div>
+    <div class="stack gap">
+      <div class="between grouphead"><h2 class="grouplabel">Pots</h2><button type="button" class="more plain" onClick=${() => setPot('new')}><${Icon} name="plus" size=${14} stroke=${2.25} />Add a pot</button></div>
+      ${S.pots().length === 0 ? html`<p class="meta para">A pot sets money aside inside one of your accounts for something you are saving towards. The money stays where it is; Blip shows it as not yours to spend.</p>`
+        : html`<section class="card list pots">${S.pots().map((p) => { const a = S.account(p.account) || { name: '?', currency: 'INR' }; return html`<button type="button" class="row potrow" onClick=${() => setPot(p)}>
+          <span class="tile emoji" aria-hidden="true">${p.icon || '🫙'}</span>
+          <span class="grow"><span class="between"><span class="title">${p.name}</span><span class="title">${F.money(p.saved, a.currency, { whole: true })}</span></span>
+            ${p.target > 0 && html`<${Bar} used=${p.saved} total=${p.target} color="var(--accent)" />`}
+            <span class="between"><span class="meta">in ${a.name}</span><span class="meta">${p.target > 0 ? (p.saved >= p.target ? 'Full' : `${F.percent(p.saved / p.target)} of ${F.money(p.target, a.currency, { whole: true })}`) : 'No target'}</span></span></span>
+        </button>`; })}</section>`}
+    </div>
     <div class="two tiles">
       <a class="card" href="#people"><span class="meta">Owed to you · ${F.count(owedBy, 'person').replace('persons', 'people')}</span><span class="strong lg">${F.rupees(nw.owedToYou)}</span></a>
       <a class="card" href="#people"><span class="meta">You owe · ${F.count(owedTo, 'person').replace('persons', 'people')}</span><span class="strong lg warn">${F.rupees(nw.youOwe)}</span></a>
     </div>
     ${adding && html`<${AccountSheet} onClose=${() => setAdding(false)} />`}
     ${iconFor && html`<${IconSheet} row=${iconFor} onClose=${() => setIconFor(null)} />`}
+    ${pot && html`<${PotSheet} pot=${pot === 'new' ? null : pot} onClose=${() => setPot(null)} />`}
   </div>`;
+}
+
+// Set money aside inside an account, or change a pot.
+function PotSheet({ pot, onClose }) {
+  const holders = S.realAccounts().filter((a) => a.kind !== 'investment');
+  const [f, setF] = useState(pot ? { name: pot.name, icon: pot.icon, account: pot.account, saved: String(pot.saved), target: pot.target === '' ? '' : String(pot.target) }
+    : { name: '', icon: '🎯', account: holders[0] ? holders[0].id : '', saved: '', target: '' });
+  const [error, setError] = useState('');
+  const acc = S.account(f.account);
+  const others = acc ? S.potted(acc.id) - (pot && pot.account === acc.id ? Number(pot.saved) || 0 : 0) : 0;
+  const balance = acc ? S.balances()[acc.id] || 0 : 0;
+  const free = balance - others - (Number(f.saved) || 0);
+  const save = (e) => {
+    e.preventDefault();
+    if (!f.name.trim()) return setError('Say what the pot is for.');
+    if (!acc) return setError('Choose the account that holds the money.');
+    if (!(Number(f.saved) >= 0)) return setError('Enter how much to set aside.');
+    if (free < -0.004) return setError(`${acc.name} does not hold that much: it would be ${F.money(-free, acc.currency, { whole: true })} short.`);
+    S.savePot(pot, f); toast(pot ? 'Pot updated' : 'Pot added'); onClose();
+  };
+  return html`<${Sheet} title=${pot ? 'Pot' : 'New pot'} onClose=${onClose}>
+    <form class="form" onSubmit=${save}>
+      <label for="pot-name">What it is for</label>
+      <input id="pot-name" type="text" value=${f.name} placeholder="e.g. Guitar" onInput=${(e) => setF({ ...f, name: e.target.value })} />
+      <span class="formlabel">Icon</span>
+      <div class="chips wrap">${['🎯', '🎸', '💻', '📱', '✈️', '🎁', '🏠', '🎓', '🛟'].map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => setF({ ...f, icon: e })}>${e}</button>`)}</div>
+      <label for="pot-acc">Kept in</label>
+      <select id="pot-acc" value=${f.account} onChange=${(e) => setF({ ...f, account: e.target.value })}>${holders.map((a) => html`<option value=${a.id}>${a.name}</option>`)}</select>
+      <div class="pair">
+        <div class="stack"><label for="pot-saved">Set aside now</label><input id="pot-saved" type="number" inputmode="decimal" min="0" step="any" value=${f.saved} placeholder="5000" onInput=${(e) => setF({ ...f, saved: e.target.value })} /></div>
+        <div class="stack"><label for="pot-target">Target (optional)</label><input id="pot-target" type="number" inputmode="decimal" min="0" step="any" value=${f.target} placeholder="20000" onInput=${(e) => setF({ ...f, target: e.target.value })} /></div>
+      </div>
+      ${acc && html`<div class=${'strip quiet' + (free < 0 ? ' short' : '')}><span>Free in ${acc.name} after this</span><b class=${free < 0 ? 'warn' : 'pos'}>${F.money(free, acc.currency, { whole: true })}</b></div>`}
+      <p class="meta">The money does not move. It stays in the account and in your net worth; Blip just stops counting it as free to spend.</p>
+      ${error && html`<p class="error" role="alert">${error}</p>`}
+      <button type="submit" class="btn primary wide">${pot ? 'Save' : 'Add pot'}</button>
+      ${pot && html`<${ConfirmButton} label="Close this pot and free the money" confirmLabel="Tap again to close it" onConfirm=${() => { S.archivePot(pot); toast('Pot closed'); onClose(); }} />`}
+    </form>
+  <//>`;
 }
 
 function AccountSheet({ onClose }) {
@@ -683,6 +736,9 @@ function Spending({ month, setMonth }) {
   const parts = S.dayparts(month);
   const notes = S.topNotes(month, 6);
   const noteMax = notes.length ? notes[0].total : 1;
+  // The sub-categories (or categories with none) that count as wants by default, largest first.
+  const wants = Object.entries(stats.bySub).map(([k, value]) => { const [c, sub] = k.split('/'); const row = (sub && S.subcategory(c, sub)) || S.category(c); return { name: row ? row.name : 'Other', value, cls: S.defaultClass(c, sub) }; })
+    .filter((w) => w.cls === 'want' && w.value > 0).sort((a, b) => b.value - a.value).slice(0, 3);
   return html`<div class="dash">
     <section class="card chartcard">
       <${Donut} parts=${cats.map((c) => ({ id: c.id, name: c.name, value: c.value, color: c.color }))} total=${stats.spent} label="Spent" active=${open} />
@@ -708,6 +764,16 @@ function Spending({ month, setMonth }) {
           </div>`}`;
       })}
     </section>
+    ${stats.spent > 0 && html`<section class="card span2">
+      <${CardHead} title="Needs and wants" href="#categories" link="Set per category" />
+      <${StackBar} parts=${[{ name: 'Needs', value: stats.byClass.need, color: 'var(--accent)' }, { name: 'Wants', value: stats.byClass.want, color: 'var(--usd)' }, { name: 'Not set', value: stats.byClass[''], color: 'var(--dim)' }]} />
+      <div class="stats3 wide3">
+        <div class="stack"><span class="meta"><i class="dot" style=${{ background: 'var(--accent)' }}></i>Needs</span><span class="strong lg">${F.rupees(stats.byClass.need)}</span><span class="meta">${F.percent(stats.byClass.need / stats.spent)}</span></div>
+        <div class="stack"><span class="meta"><i class="dot" style=${{ background: 'var(--usd)' }}></i>Wants</span><span class="strong lg">${F.rupees(stats.byClass.want)}</span><span class="meta">${F.percent(stats.byClass.want / stats.spent)}</span></div>
+        <div class="stack"><span class="meta"><i class="dot" style=${{ background: 'var(--dim)' }}></i>Not set</span><span class="strong lg">${F.rupees(stats.byClass[''])}</span><span class="meta">${F.percent(stats.byClass[''] / stats.spent)}</span></div>
+      </div>
+      ${wants.length > 0 && html`<p class="readline"><span class="strong">Biggest wants</span><span>${wants.map((w) => `${w.name} ${F.rupees(w.value)}`).join(' · ')}</span></p>`}
+    </section>`}
     <section class="card">
       <${CardHead} title="Day by day" />
       <${Heatmap} days=${heat} selected=${sel.day} onSelect=${setDay} />
@@ -904,11 +970,18 @@ export function Categories() {
   const nameOrInput = (c) => renaming === c
     ? html`<form class="inline grow" onSubmit=${(e) => { e.preventDefault(); const v = e.target.elements.name.value; if (v.trim()) S.renameCategory(c, v); setRenaming(null); }}>
         <label class="sr" for="rename-cat">Rename ${c.name}</label><input id="rename-cat" name="name" type="text" value=${c.name} /><button type="submit" class="btn">Save</button></form>`
-    : html`<span class="grow"><span class="title">${c.name}</span></span>`;
+    : html`<span class="grow"><span class="title">${c.name}</span>${!c.parent && amountOf(c) > 0 && html`<span class="meta">${F.rupees(amountOf(c))}</span>`}</span>`;
+  // Need, want, or (for a sub-category) whatever its parent says. Tapping steps through the choices.
+  const classChip = (row, parent) => {
+    const shown = row.class || (parent && parent.class) || '';
+    const next = row.class === '' ? 'need' : row.class === 'need' ? 'want' : '';
+    return html`<button type="button" class=${'classchip ' + (shown || 'none') + (row.class ? '' : ' inherited')} aria-label=${`${row.name} counts as ${shown || 'neither need nor want'}${!row.class && shown ? ', from its category' : ''}. Tap to change.`}
+      onClick=${() => S.setClass(row, next)}>${shown === 'need' ? 'Need' : shown === 'want' ? 'Want' : 'Set'}</button>`;
+  };
   return html`<div class="view narrow">
     <${Header} title="Categories" back="#home" />
     <${Seg} options=${[['expense', 'Expense'], ['income', 'Income'], ['tags', 'Tags']]} value=${tab} onPick=${(t) => { setTab(t); setOpen(''); setRenaming(null); }} />
-    ${tab !== 'tags' && html`<p class="meta">Tap an icon to change it. Amounts are for ${F.monthLabel(month)}.</p>
+    ${tab !== 'tags' && html`<p class="meta">Tap an icon to change it${tab === 'expense' ? ', or the Need / Want mark to switch it. A sub-category follows its category until you set it' : ''}. Amounts are for ${F.monthLabel(month)}.</p>
     <section class="card list">
       ${S.categories(tab).map((c) => {
         const subs = S.subcategories(c.id);
@@ -916,7 +989,8 @@ export function Categories() {
         return html`<div class="row static">
             <button type="button" class="iconpick" aria-label=${'Change the icon for ' + c.name} onClick=${() => setIconFor(c)}><${Glyph} row=${c} /></button>
             ${nameOrInput(c)}
-            ${renaming !== c && html`<span class="meta">${amountOf(c) ? F.rupees(amountOf(c)) : ''}</span>
+            ${renaming !== c && tab === 'expense' && classChip(c)}
+            ${renaming !== c && html`
               <button type="button" class="iconbtn ghost" aria-label=${'Rename ' + c.name} onClick=${() => setRenaming(c)}><${Icon} name="pencil" size=${16} /></button>
               <button type="button" class="iconbtn ghost" aria-expanded=${isOpen} aria-label=${`${c.name}: ${F.count(subs.length, 'sub-categor').replace(/rs$/, 'ries').replace(/r$/, 'ry')}`} onClick=${() => { setOpen(isOpen ? '' : c.id); setSubDraft(''); }}>
                 <span class="meta">${subs.length || ''}</span><${Icon} name=${isOpen ? 'down' : 'right'} size=${16} stroke=${2} /></button>`}
@@ -924,7 +998,7 @@ export function Categories() {
           ${isOpen && html`<div class="subtree">
             ${subs.map((s) => html`<div class="subrow">
               <button type="button" class="iconpick" aria-label=${'Change the icon for ' + s.name} onClick=${() => setIconFor(s)}><${Glyph} row=${s} size=${28} /></button>
-              ${renaming === s ? nameOrInput(s) : html`<span class="grow">${s.name}</span><span class="meta">${tab === 'expense' && stats.bySub[c.id + '/' + s.id] ? F.rupees(stats.bySub[c.id + '/' + s.id]) : ''}</span>
+              ${renaming === s ? nameOrInput(s) : html`<span class="grow">${s.name}</span>${tab === 'expense' && classChip(s, c)}<span class="meta">${tab === 'expense' && stats.bySub[c.id + '/' + s.id] ? F.rupees(stats.bySub[c.id + '/' + s.id]) : ''}</span>
               <button type="button" class="iconbtn ghost" aria-label=${'Rename ' + s.name} onClick=${() => setRenaming(s)}><${Icon} name="pencil" size=${14} /></button>`}</div>`)}
             <form class="inline" onSubmit=${addSub(c.id)}><label class="sr" for=${'sub-' + c.id}>New sub-category in ${c.name}</label>
               <input id=${'sub-' + c.id} type="text" placeholder=${'New sub-category in ' + c.name} value=${subDraft} onInput=${(e) => setSubDraft(e.target.value)} /><button type="submit" class="btn">Add</button></form>
