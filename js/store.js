@@ -129,11 +129,19 @@ export const ledgerRowCount = () => state.ledger.length;
 
 // Rows another writer was unsure about, newest first. Confirming one keeps it as it is and clears the flag.
 export const flagged = () => transactions().filter((t) => t.flag);
-export function confirmFlag(id) {
-  const cur = transactions().find((t) => t.id === id);
-  if (!cur || !cur.flag) return;
-  const { _p, ...row } = cur;
-  append({ ...row, flag: '', updated_at: stamp() });
+export function confirmFlag(id) { return confirmFlags([id]); }
+// Confirm several at once. Returns how many were confirmed.
+export function confirmFlags(ids) {
+  const want = new Set(ids), at = stamp();
+  const rows = transactions().filter((t) => t.flag && want.has(t.id));
+  for (const cur of rows) {
+    const { _p, ...row } = cur;
+    const next = { ...row, flag: '', updated_at: at };
+    if (state.mode === 'real') next._p = true;
+    state.ledger.push(next);
+  }
+  if (rows.length) changed();
+  return rows.length;
 }
 
 function append(row) {

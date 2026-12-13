@@ -160,6 +160,18 @@ const text = (p) => p.textContent('main');
   const chai = ledgerRows().filter((r) => col(r, 'id') === 'cl4ude02');
   check(chai.length === 2 && col(chai[1], 'flag') === '' && col(chai[1], 'place') === 'Tapri' && col(chai[1], 'source') === 'claude', 'confirming appends a row with the flag cleared and everything else kept');
 
+  // 3a2. Several flagged rows are approved in one go.
+  google.tab('ledger').push(['cl4ude04', '2026-12-12T12:00', 'expense', 40, 'INR', 'main-savings', '', '', 'food', 'coffee', 'Tea', '', 'claude', '2026-12-12T12:00:05', false, '', 'guessed category']);
+  google.tab('ledger').push(['cl4ude05', '2026-12-12T12:30', 'refund', 40, 'INR', 'main-savings', '', '', 'food', 'coffee', 'Tea refunded', '', 'claude', '2026-12-12T12:30:05', false, '', 'assumed the account']);
+  await syncNow(a);
+  await a.goto(base + '#activity'); await a.click('.chip:has-text("To check")');
+  check((await a.locator('.row.tx .okbtn').count()) === 2, 'each flagged row offers a one-tap approve');
+  await a.click('.reviewbar .btn'); await a.click('.reviewbar .btn');
+  check((await text(a)).includes('Nothing left to check'), 'all flagged rows can be approved together, after a second tap');
+  await a.goto(base + '#prefs'); await upToDate(a);
+  const cleared = ledgerRows().filter((r) => ['cl4ude04', 'cl4ude05'].includes(col(r, 'id')));
+  check(cleared.length === 4 && cleared.slice(2).every((r) => col(r, 'flag') === '' && col(r, 'source') === 'claude') && cleared.slice(2).map((r) => col(r, 'id')).sort().join() === 'cl4ude04,cl4ude05', 'approving together appends one cleared row for each');
+
   // 3b. Goals travel both ways: one written into the Sheet from chat, one added in the app.
   google.tab('goals').push(['g0alchat', 'Spend less on coffee', 'less', 'food', 'coffee', '', '', '', '', '2026-12-12', false]);
   await syncNow(a);
@@ -206,7 +218,7 @@ const text = (p) => p.textContent('main');
   for (const d of ['3', '0', '0']) await b.click(`.keypad [aria-label="${d}"]`);
   await b.click('.sheethead .btn.primary');
   await b.goto(base + '#prefs'); await upToDate(b);
-  check(ledgerRows().length === 6, 'an edit appends a row and leaves the old one in place');
+  check(ledgerRows().length === 10, 'an edit appends a row and leaves the old one in place');
   await syncNow(a);
   await a.goto(base + '#home');
   check((await a.textContent('.hero')).replace(/[^0-9]/g, '') === '49520', 'the first device picks up the edit (50,000 − 300 − 180)');
@@ -216,10 +228,10 @@ const text = (p) => p.textContent('main');
   google.tab('ledger').push(['bad00002', '2026-12-12T10:05', 'expense', 40, 'INR', 'no-such-account', '', '', 'food', '', 'Unknown account', '', 'claude', '2026-12-12T10:05:00', false]);
   await syncNow(a);
   const prefs = await text(a);
-  check(prefs.includes('2 rows in the Sheet could not be read') && prefs.includes('ledger, row 8') && prefs.includes('no-such-account'), 'unreadable rows are listed with their row numbers and reasons');
+  check(prefs.includes('2 rows in the Sheet could not be read') && prefs.includes('ledger, row 12') && prefs.includes('no-such-account'), 'unreadable rows are listed with their row numbers and reasons');
   await a.goto(base + '#home');
   check((await a.textContent('.hero')).replace(/[^0-9]/g, '') === '49520' && a.errors.length === 0, 'unreadable rows are left out without breaking the totals');
-  check(ledgerRows().length === 8, 'the app does not alter or remove the unreadable rows');
+  check(ledgerRows().length === 12, 'the app does not alter or remove the unreadable rows');
 
   // 7. An expired pass keeps changes on the device, then uploads them after signing in.
   google.expire = true;

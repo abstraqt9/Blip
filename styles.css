@@ -390,6 +390,12 @@ button.col.on:hover .colbar i { background: var(--text); }
 .flagbox { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--raised); border-left: 3px solid var(--usd); font-size: 13px; line-height: 1.45; }
 .flagbox .btn { flex: none; min-height: 40px; background: var(--card); }
 .meta.pad { padding: 4px 4px 8px; }
+.reviewbar { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; padding: 12px 14px; border-radius: 16px; background: var(--card); box-shadow: var(--card-shadow); }
+.reviewbar .meta { flex: 1 1 220px; font-size: 13px; line-height: 1.45; }
+.reviewbar .btn { flex: none; min-height: 40px; }
+.okbtn { flex: none; width: 40px; height: 40px; border: 0; border-radius: 20px; background: var(--accent-tint); color: var(--accent); display: flex; align-items: center; justify-content: center; transition: transform 0.15s var(--ease), background 0.2s, color 0.2s; }
+.okbtn:active { transform: scale(0.9); }
+@media (hover: hover) { .okbtn:hover { background: var(--accent-fill); color: var(--accent-fill-ink); } }
 
 .askline { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .askline .more { min-height: 28px; }

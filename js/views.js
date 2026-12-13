@@ -495,7 +495,10 @@ export function Activity({ ui, filters, setFilters }) {
       ${active.length > 1 && html`<button type="button" class="chip" onClick=${() => setFilters({ account: '', category: '', cls: '', tag: '' })}>Clear all</button>`}
     </div>`}
     ${filtering && html`<${FilterSheet} filters=${filters} setFilters=${setFilters} count=${rows.length} onClose=${() => setFiltering(false)} />`}
-    ${filters.type === 'review' && days.length > 0 && html`<p class="meta pad">Entries logged from chat where something was assumed. Open one to fix it, or press "Looks right" inside it.</p>`}
+    ${filters.type === 'review' && days.length > 0 && html`<div class="reviewbar">
+      <p class="meta">Entries logged from chat where something was assumed. Tap the tick on a row to approve it, or the row itself to fix it.</p>
+      <${ConfirmButton} cls="btn primary" label=${`Approve all ${rows.length}`} confirmLabel=${`Tap again: all ${rows.length} look right`} onConfirm=${() => { const n = S.confirmFlags(rows.map((t) => t.id)); toast(`${n} ${n === 1 ? 'entry' : 'entries'} approved`); }} />
+    </div>`}
     ${days.length === 0 && html`<p class="empty">${filters.type === 'review' ? 'Nothing left to check.' : `Nothing here for ${F.monthLabel(month)} with these filters.`}</p>`}
     <div class="daylist">
       ${days.map((g) => html`<section id=${'day-' + g.day}>

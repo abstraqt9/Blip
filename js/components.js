@@ -103,6 +103,17 @@ export function txView(t) {
 
 export function TxRow({ t, onOpen, time }) {
   const v = txView(t);
+  // An entry waiting to be checked can be approved from the row itself, without opening it.
+  if (t.flag) {
+    return html`<div class=${'row tx static review' + (isFresh(t.id) ? ' fresh' : '')}>
+      <button type="button" class="rowmain" onClick=${() => onOpen(t)}>
+        ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
+        <span class="grow"><span class="title">${v.title}</span><span class="meta">${time && t.ts.slice(11) !== '00:00' ? F.timeLabel(t.ts) + ' · ' : ''}${v.meta}</span><span class="flagline">Check: ${t.flag}</span></span>
+        <span class="amt"><span class=${'title' + (v.positive ? ' pos' : '')}>${v.amount}</span>${v.sub && html`<span class="meta">${v.sub}</span>`}</span>
+      </button>
+      <button type="button" class="okbtn" aria-label=${`Looks right: ${v.title}, ${v.amount}`} title="Looks right" onClick=${() => S.confirmFlag(t.id)}><${Icon} name="check" size=${18} stroke=${2.25} /></button>
+    </div>`;
+  }
   return html`<button class=${'row tx' + (isFresh(t.id) ? ' fresh' : '')} onClick=${() => onOpen(t)}>
     ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
     <span class="grow"><span class="title">${v.title}</span><span class="meta">${time && t.ts.slice(11) !== '00:00' ? F.timeLabel(t.ts) + ' · ' : ''}${v.meta}</span>${t.flag && html`<span class="flagline">Check: ${t.flag}</span>`}</span>
