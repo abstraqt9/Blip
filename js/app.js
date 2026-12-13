@@ -19,7 +19,7 @@ function App() {
   const [route, setRoute] = useState(routeNow());
   const [, bump] = useState(0);
   const [sheet, setSheet] = useState(null);
-  const [filters, setF] = useState({ type: 'all', account: '', q: '', month: S.currentMonth() });
+  const [filters, setF] = useState({ type: 'all', account: '', category: '', cls: '', tag: '', q: '', month: S.currentMonth() });
 
   useEffect(() => {
     const onHash = () => { setRoute(routeNow()); const m = document.querySelector('main'); if (m) m.scrollTop = 0; };
@@ -35,9 +35,9 @@ function App() {
   const ui = {
     openTx: (draft) => setSheet(draft || newDraft()),
     editTx: (t) => setSheet(draftFrom(t)),
-    showAccount: (id) => { setFilters({ account: id, type: 'all', q: '' }); location.hash = 'activity'; },
-    review: () => { setFilters({ account: '', type: 'review', q: '' }); location.hash = 'activity'; },
-    search: (q) => { setFilters({ account: '', type: 'all', q, month: S.currentMonth() }); location.hash = 'activity'; },
+    showAccount: (id) => { setFilters({ account: id, type: 'all', q: '', category: '', cls: '', tag: '' }); location.hash = 'activity'; },
+    review: () => { setFilters({ account: '', type: 'review', q: '', category: '', cls: '', tag: '' }); location.hash = 'activity'; },
+    search: (q) => { setFilters({ account: '', type: 'all', q, category: '', cls: '', tag: '', month: S.currentMonth() }); location.hash = 'activity'; },
   };
   const here = section(route);
 

@@ -162,6 +162,16 @@ export function deleteTransaction(id) {
 
 // ---- reference edits --------------------------------------------------
 
+export function updateAccount(a, { name, kind, icon }) {
+  a.name = name.trim(); a.icon = icon || '';
+  if (kind && !isPerson(a)) a.kind = kind;
+  dirty('accounts'); changed();
+}
+// Hides an account. Its history stays, so it may only be archived once it is empty: an account
+// that still held money would go on counting towards net worth with nowhere to see it.
+export function archiveAccount(a) { a.archived = true; dirty('accounts'); changed(); }
+
+
 const slug = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || newId();
 
 export function addAccount({ name, kind, currency, opening, icon = '' }) {

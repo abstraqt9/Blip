@@ -50,6 +50,7 @@ export function TxSheet({ initial, onClose }) {
   const [d, setD] = useState(initial);
   const [picking, setPicking] = useState(null);
   const [error, setError] = useState('');
+  const [more, setMore] = useState(!!(initial.id && (initial.place || initial.refund || initial.cls)));
   const padRef = useRef(null);
   const set = (patch) => { setError(''); setD((x) => ({ ...x, ...patch })); };
   useEffect(() => { if (padRef.current) padRef.current.focus(); }, []);
@@ -116,6 +117,11 @@ export function TxSheet({ initial, onClose }) {
     set(patch);
   };
 
+  if (picking && picking.kind === 'when') {
+    return html`<${Sheet} title="When" onClose=${() => setPicking(null)}>
+      <${WhenPicker} value=${d.ts} onDone=${(ts) => { set({ ts }); setPicking(null); }} />
+    <//>`;
+  }
   if (picking) {
     return html`<${Sheet} title=${picking.title} onClose=${() => setPicking(null)}>
       <${Picker} kind=${picking.kind} type=${d.mode} personKind=${personKind(d.dir)} exclude=${picking.exclude} fieldKey=${picking.key}
@@ -129,7 +135,8 @@ export function TxSheet({ initial, onClose }) {
     return s ? `${c.name} › ${s.name}` : c.name;
   };
   const accName = (id) => { const a = S.account(id); return a ? `${a.name} · ${a.currency}` : 'Choose'; };
-  const field = (label, value, open) => html`<button type="button" class="field" onClick=${open}><span class="meta">${label}</span><span class="strong">${value}</span></button>`;
+  const field = (label, value, open, id) => html`<button type="button" id=${id} class="field" onClick=${open}><span class="meta">${label}</span><span class="strong">${value}</span></button>`;
+  const summary = [whenLabel(d.ts), d.mode === 'expense' && d.place, d.mode === 'expense' && d.refund && 'Refund', d.mode === 'expense' && d.cls && CLASS_NAME[d.cls]].filter(Boolean).join(' · ');
   const hasOp = /[+-]/.test(d.expr.slice(1));
   const keys = ['1', '2', '3', 'del', '4', '5', '6', '+', '7', '8', '9', '-', '.', '0', '00', '='];
   const keyLabel = { del: 'Delete last digit', '+': 'Plus', '-': 'Minus', '=': 'Equals', '.': 'Decimal point' };
@@ -153,11 +160,6 @@ export function TxSheet({ initial, onClose }) {
     <div class="card fields">
       ${(d.mode === 'expense' || d.mode === 'income') && field('Category', catName(), () => setPicking({ kind: 'category', title: 'Category' }))}
       ${d.mode === 'expense' && field(back ? 'Back into' : 'Account', accName(d.account), () => setPicking({ kind: 'account', title: back ? 'Refunded into' : 'Paid from', key: 'account' }))}
-      ${d.mode === 'expense' && html`<label class="field" for="tx-place"><span class="meta">Place</span>
-        <input id="tx-place" type="text" placeholder="Optional: shop, cafe, site" value=${d.place} onInput=${(e) => set({ place: e.target.value })} /></label>`}
-      ${d.mode === 'expense' && html`<button type="button" class="field" aria-label="Need or want. Tap to change." onClick=${() => set({ cls: d.cls === '' ? 'need' : d.cls === 'need' ? 'want' : '' })}>
-        <span class="meta">Need or want</span><span class="strong">${d.cls ? CLASS_NAME[d.cls] + ' · set for this one' : (CLASS_NAME[S.defaultClass(d.category, d.subcategory)] || 'Not set') + ' · from the category'}</span></button>`}
-      ${d.mode === 'expense' && html`<button type="button" class="field" role="switch" aria-checked=${d.refund} onClick=${() => set({ refund: !d.refund })}><span class="meta">Refund</span><span class="strong">${d.refund ? 'Yes: money back, lowers this category' : 'No'}</span></button>`}
       ${d.mode === 'income' && field('Into', accName(d.account), () => setPicking({ kind: 'account', title: 'Received into', key: 'account' }))}
       ${d.mode === 'transfer' && field('From', accName(d.account), () => setPicking({ kind: 'account', title: 'From account', key: 'account' }))}
       ${d.mode === 'transfer' && field('To', accName(d.to_account), () => setPicking({ kind: 'account', title: 'To account', key: 'to_account', exclude: d.account }))}
@@ -165,10 +167,18 @@ export function TxSheet({ initial, onClose }) {
       ${d.mode === 'people' && field(d.dir === 'lend' || d.dir === 'repay' ? 'From' : 'Into', accName(d.account), () => setPicking({ kind: 'account', title: 'Your account', key: 'account' }))}
       ${cross && html`<label class="field" for="tx-arrives"><span class="meta">Arrives as ${F.symbol(to.currency)}</span>
         <input id="tx-arrives" type="number" inputmode="decimal" step="any" value=${arrival} onInput=${(e) => set({ arrives: e.target.value })} /></label>`}
-      <label class="field" for="tx-when"><span class="meta">When</span>
-        <input id="tx-when" type="datetime-local" value=${d.ts} onInput=${(e) => e.target.value && set({ ts: e.target.value })} /></label>
       <label class="field" for="tx-note"><span class="meta">Note</span>
         <input id="tx-note" type="text" placeholder="Add a note or #tag" value=${d.note} onInput=${(e) => set({ note: e.target.value })} /></label>
+      <button type="button" class="field morebtn" aria-expanded=${more} onClick=${() => setMore(!more)}>
+        <span class="meta">More details</span><span class="moresum">${more ? '' : summary}<${Icon} name="down" size=${16} stroke=${2} /></span></button>
+      ${more && html`<div class="morefields">
+        ${field('When', whenLabel(d.ts), () => setPicking({ kind: 'when', title: 'When' }), 'tx-when')}
+        ${d.mode === 'expense' && html`<label class="field" for="tx-place"><span class="meta">Place</span>
+          <input id="tx-place" type="text" placeholder="Optional: shop, cafe, site" value=${d.place} onInput=${(e) => set({ place: e.target.value })} /></label>`}
+        ${d.mode === 'expense' && html`<button type="button" class="field" aria-label="Need or want. Tap to change." onClick=${() => set({ cls: d.cls === '' ? 'need' : d.cls === 'need' ? 'want' : '' })}>
+          <span class="meta">Need or want</span><span class="strong">${d.cls ? CLASS_NAME[d.cls] + ' · set for this one' : (CLASS_NAME[S.defaultClass(d.category, d.subcategory)] || 'Not set') + ' · from the category'}</span></button>`}
+        ${d.mode === 'expense' && html`<button type="button" class="field" role="switch" aria-checked=${d.refund} onClick=${() => set({ refund: !d.refund })}><span class="meta">Refund</span><span class="strong">${d.refund ? 'Yes: money back, lowers this category' : 'No'}</span></button>`}
+      </div>`}
     </div>
 
     ${error && html`<p class="error" role="alert">${error}</p>`}
@@ -180,6 +190,55 @@ export function TxSheet({ initial, onClose }) {
 
     ${d.id && html`<${ConfirmButton} label="Delete transaction" confirmLabel="Tap again to delete" onConfirm=${() => { S.deleteTransaction(d.id); toast('Deleted'); onClose(); }} />`}
   <//>`;
+}
+
+// "Today, 5:46 am", "Yesterday", "Sat 12 Dec, 9:10 pm". Exactly midnight means the time is not known.
+export function whenLabel(ts) {
+  const day = S.dayKey(ts), today = S.today();
+  const name = day === today ? 'Today' : day === S.addDays(today, -1) ? 'Yesterday' : F.dayLong(day);
+  return ts.slice(11, 16) === '00:00' ? name : `${name}, ${F.timeLabel(ts)}`;
+}
+
+// Day and time, in the app's own style: quick choices, a month to tap, and the time.
+function WhenPicker({ value, onDone }) {
+  const today = S.today();
+  const [day, setDay] = useState(S.dayKey(value));
+  const [time, setTime] = useState(value.slice(11, 16));
+  const [month, setMonth] = useState(value.slice(0, 7));
+  const known = time !== '00:00';
+  const h24 = Number(time.slice(0, 2)), mins = time.slice(3, 5);
+  const pm = h24 >= 12, h12 = ((h24 + 11) % 12) + 1;
+  const pad = (n) => String(n).padStart(2, '0');
+  const setHM = (h, m, isPm) => setTime(`${pad((Math.min(12, Math.max(1, h)) % 12) + (isPm ? 12 : 0))}:${pad(Math.min(59, Math.max(0, m)))}`);
+  const now = () => { const n = S.isoLocal(new Date()); setDay(n.slice(0, 10)); setTime(n.slice(11, 16) === '00:00' ? '00:01' : n.slice(11, 16)); setMonth(n.slice(0, 7)); };
+  const pick = (d) => { setDay(d); setMonth(d.slice(0, 7)); };
+  const first = month + '-01', lead = S.weekdayOf(first), count = S.daysInMonth(month);
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => `${month}-${pad(i + 1)}`)];
+  const quick = [['Now', now, false], ['Today', () => pick(today), day === today], ['Yesterday', () => pick(S.addDays(today, -1)), day === S.addDays(today, -1)], ['No time', () => setTime(known ? '00:00' : S.isoLocal(new Date()).slice(11, 16)), !known]];
+  return html`<div class="when">
+    <div class="chips wrap">${quick.map(([label, run, on]) => html`<button type="button" class=${'chip' + (on ? ' on' : '')} aria-pressed=${on} onClick=${run}>${label}</button>`)}</div>
+    <div class="card calendar">
+      <div class="between">
+        <button type="button" class="iconbtn ghost sm" aria-label="Previous month" onClick=${() => setMonth(S.shiftMonth(month, -1))}><${Icon} name="left" size=${18} stroke=${2} /></button>
+        <span class="strong">${F.monthLabel(month)}</span>
+        <button type="button" class="iconbtn ghost sm" aria-label="Next month" disabled=${month >= today.slice(0, 7)} onClick=${() => setMonth(S.shiftMonth(month, 1))}><${Icon} name="right" size=${18} stroke=${2} /></button>
+      </div>
+      <div class="heat" key=${month}>
+        ${F.WEEKDAYS.map((w) => html`<span class="heathead">${w.slice(0, 1)}</span>`)}
+        ${cells.map((c) => (c ? html`<button type="button" class=${'cell' + (c === day ? ' picked' : '') + (c === today ? ' today' : '') + (c > today ? ' lf' : '')} disabled=${c > today} aria-pressed=${c === day} aria-label=${F.dayLong(c)} onClick=${() => setDay(c)}>${Number(c.slice(8))}</button>` : html`<span></span>`))}
+      </div>
+    </div>
+    <div class=${'card timerow' + (known ? '' : ' off')}>
+      <span class="meta">Time</span>
+      <div class="timebox">
+        <label class="sr" for="when-h">Hour</label><input id="when-h" type="number" inputmode="numeric" min="1" max="12" disabled=${!known} value=${known ? h12 : ''} placeholder="–" onInput=${(e) => e.target.value && setHM(Number(e.target.value), Number(mins), pm)} />
+        <span class="colon">:</span>
+        <label class="sr" for="when-m">Minute</label><input id="when-m" type="number" inputmode="numeric" min="0" max="59" disabled=${!known} value=${known ? mins : ''} placeholder="–" onInput=${(e) => e.target.value !== '' && setHM(h12, Number(e.target.value), pm)} />
+      </div>
+      <${Seg} small options=${[['am', 'AM'], ['pm', 'PM']]} value=${known ? (pm ? 'pm' : 'am') : ''} onPick=${(v) => known && setHM(h12, Number(mins), v === 'pm')} />
+    </div>
+    <button type="button" class="btn primary wide" onClick=${() => onDone(`${day}T${time}`)}>Done · ${whenLabel(`${day}T${time}`)}</button>
+  </div>`;
 }
 
 function Picker({ kind, type, personKind: pk, exclude, fieldKey, onPick }) {

@@ -1,6 +1,6 @@
 // Shared pieces: icons, the transaction row, charts and small widgets, sheet chrome.
 
-import { html, useState, useEffect, useRef } from '../vendor/htm-preact.js';
+import { html, render, useState, useEffect, useLayoutEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
 import { isFresh } from './motion.js';
@@ -110,8 +110,10 @@ export function TxRow({ t, onOpen, time }) {
   </button>`;
 }
 
-export function Seg({ options, value, onPick, small }) {
-  return html`<div class=${'seg' + (small ? ' small' : '')} style=${{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+export function Seg({ options, value, onPick, small, id }) {
+  const at = options.findIndex(([v]) => v === value);
+  return html`<div id=${id} data-value=${value} class=${'seg' + (small ? ' small' : '')} style=${{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, '--n': options.length, '--i': Math.max(0, at) }}>
+    ${at >= 0 && html`<span class="thumb" aria-hidden="true"></span>`}
     ${options.map(([id, label, href]) => href
       ? html`<a href=${href} class=${value === id ? 'on' : ''} aria-current=${value === id ? 'page' : null}>${label}</a>`
       : html`<button type="button" class=${value === id ? 'on' : ''} aria-pressed=${value === id} onClick=${() => onPick(id)}>${label}</button>`)}
@@ -121,9 +123,10 @@ export function Seg({ options, value, onPick, small }) {
 export function MonthNav({ month, onChange }) {
   const atNow = month >= S.currentMonth();
   return html`<div class="monthnav">
-    <button type="button" class="iconbtn ghost" aria-label="Previous month" onClick=${() => onChange(S.shiftMonth(month, -1))}><${Icon} name="left" size=${18} stroke=${2} /></button>
-    <span class="strong">${F.monthLabel(month)}</span>
-    <button type="button" class="iconbtn ghost" aria-label="Next month" disabled=${atNow} onClick=${() => onChange(S.shiftMonth(month, 1))}><${Icon} name="right" size=${18} stroke=${2} /></button>
+    <button type="button" class="iconbtn ghost sm" aria-label="Previous month" onClick=${() => onChange(S.shiftMonth(month, -1))}><${Icon} name="left" size=${18} stroke=${2} /></button>
+    <span class="monthname" key=${month}>${F.monthLabel(month)}</span>
+    <button type="button" class="iconbtn ghost sm" aria-label="Next month" disabled=${atNow} onClick=${() => onChange(S.shiftMonth(month, 1))}><${Icon} name="right" size=${18} stroke=${2} /></button>
+    ${!atNow && html`<button type="button" class="nowbtn" onClick=${() => onChange(S.currentMonth())}>This month</button>`}
   </div>`;
 }
 
@@ -179,12 +182,12 @@ export function Donut({ parts, total, label, active }) {
 }
 
 // Vertical bars with labels. `pick` makes them buttons; `on` marks one.
-export function Columns({ items, on, pick, height = 84, label }) {
+export function Columns({ items, on, pick, height = 84, label, fill }) {
   const max = Math.max(...items.map((x) => x.value), 1);
-  return html`<div class="columns" role=${pick ? null : 'img'} aria-label=${pick ? null : `${label}: ${items.map((x) => `${x.label} ${F.compactRupees(x.value)}`).join(', ')}`}
+  return html`<div class=${'columns' + (fill ? ' fill' : '')} role=${pick ? null : 'img'} aria-label=${pick ? null : `${label}: ${items.map((x) => `${x.label} ${F.compactRupees(x.value)}`).join(', ')}`}
     style=${{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
     ${items.map((x, i) => {
-      const bar = html`<span class="colbar" style=${{ height: height + 'px' }}><i style=${{ height: Math.max(3, (x.value / max) * 100) + '%', animationDelay: i * 35 + 'ms' }}></i></span><span class="collabel">${x.label}</span>`;
+      const bar = html`<span class="colbar" style=${fill ? { minHeight: height + 'px' } : { height: height + 'px' }}><i style=${{ height: Math.max(3, (x.value / max) * 100) + '%', animationDelay: i * 35 + 'ms' }}></i></span><span class="collabel">${x.label}</span>`;
       const cls = 'col' + (on === i ? ' on' : '') + (x.dim ? ' dim' : '');
       return pick
         ? html`<button type="button" class=${cls} aria-pressed=${on === i} aria-label=${`${x.name || x.label}: ${F.rupees(x.value)}`} onClick=${() => pick(i)}>${bar}</button>`
@@ -194,12 +197,12 @@ export function Columns({ items, on, pick, height = 84, label }) {
 }
 
 // Two bars per period, side by side: money in and money out.
-export function PairColumns({ items, on, pick, height = 84 }) {
+export function PairColumns({ items, on, pick, height = 84, fill }) {
   const max = Math.max(...items.map((x) => Math.max(x.a, x.b)), 1);
-  return html`<div class="columns" style=${{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+  return html`<div class=${'columns' + (fill ? ' fill' : '')} style=${{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
     ${items.map((x, i) => html`<button type="button" class=${'col' + (on === i ? ' on' : '')} aria-pressed=${on === i}
       aria-label=${`${x.name}: in ${F.rupees(x.a)}, out ${F.rupees(x.b)}`} onClick=${() => pick(i)}>
-      <span class="colbar pair" style=${{ height: height + 'px' }}>
+      <span class="colbar pair" style=${fill ? { minHeight: height + 'px' } : { height: height + 'px' }}>
         <i class="in" style=${{ height: Math.max(3, (x.a / max) * 100) + '%', animationDelay: i * 35 + 'ms' }}></i>
         <i class="out" style=${{ height: Math.max(3, (x.b / max) * 100) + '%', animationDelay: i * 35 + 60 + 'ms' }}></i>
       </span><span class="collabel">${x.label}</span></button>`)}
@@ -307,14 +310,26 @@ export function Sparkline({ series }) {
 }
 
 // Modal chrome: a bottom sheet on a phone, a centred dialog on a wide screen.
+// Draws its children in a layer attached to the page itself. A sheet opened from inside a card
+// would otherwise be boxed in by that card: an element that is (or was) animated with a transform
+// becomes the frame for anything "fixed" inside it.
+function Layer({ children }) {
+  const node = useRef(null);
+  if (!node.current) { node.current = document.createElement('div'); node.current.className = 'layer'; document.body.appendChild(node.current); }
+  useLayoutEffect(() => { render(children, node.current); });
+  useEffect(() => () => { render(null, node.current); node.current.remove(); }, []);
+  return null;
+}
+
 export function Sheet({ title, onClose, children, action }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
-  return html`<div class="scrim" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
+  return html`<${Layer}><div class="scrim" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <div class="sheet" role="dialog" aria-modal="true" aria-label=${title}>
+      <span class="grabber" aria-hidden="true"></span>
       <div class="sheethead">
         <button type="button" class="iconbtn" aria-label="Close" onClick=${onClose}><${Icon} name="close" /></button>
         <h2>${title}</h2>
@@ -322,6 +337,21 @@ export function Sheet({ title, onClose, children, action }) {
       </div>
       ${children}
     </div>
+  </div><//>`;
+}
+
+// A drop-down in the app's own style: a button that opens its choices in place.
+// `options` is a list of [value, label].
+export function Select({ id, value, options, onChange, label, placeholder = 'Choose' }) {
+  const [open, setOpen] = useState(false);
+  const cur = options.find((o) => o[0] === value);
+  return html`<div class=${'select' + (open ? ' open' : '')}>
+    <button type="button" id=${id} data-value=${value} class="selectbtn" aria-haspopup="listbox" aria-expanded=${open} aria-label=${label} onClick=${() => setOpen(!open)}>
+      <span class=${cur ? '' : 'dim'}>${cur ? cur[1] : placeholder}</span><${Icon} name="down" size=${16} stroke=${2} /></button>
+    ${open && html`<div class="selectlist" role="listbox">
+      ${options.map(([v, text]) => html`<button type="button" role="option" aria-selected=${v === value} class=${'selectopt' + (v === value ? ' on' : '')} onClick=${() => { onChange(v); setOpen(false); }}>
+        <span>${text}</span>${v === value && html`<${Icon} name="check" size=${16} stroke=${2.25} />`}</button>`)}
+    </div>`}
   </div>`;
 }
 

@@ -1,9 +1,9 @@
 // The screens. Each reads derived numbers from the store and renders them.
 
-import { html, useState } from '../vendor/htm-preact.js';
+import { html, useState, useEffect } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, Glyph, Mark, TxRow, txView, Seg, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
+import { Icon, Glyph, Mark, TxRow, txView, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
 import { Num, reduced, toast } from './motion.js';
 import { newDraft } from './txsheet.js';
 import * as Sync from './sync.js';
@@ -241,17 +241,15 @@ function GoalSheet({ goal, onClose }) {
         <input id="goal-earn" type="number" inputmode="decimal" min="1" step="any" value=${f.limit} onInput=${(e) => set({ limit: e.target.value })} placeholder="100000" />`}
       ${f.kind === 'cap' && html`<div class="pair">
         <div class="stack"><label for="goal-limit">Limit (₹)</label><input id="goal-limit" type="number" inputmode="decimal" min="1" step="any" value=${f.limit} onInput=${(e) => set({ limit: e.target.value })} placeholder="150" /></div>
-        <div class="stack"><label for="goal-period">For each</label><select id="goal-period" value=${f.period} onChange=${(e) => set({ period: e.target.value })}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></div>
+        <div class="stack"><span class="formlabel">For each</span><${Seg} small id="goal-period" options=${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']]} value=${f.period} onPick=${(period) => set({ period })} /></div>
       </div>`}
-      ${f.kind === 'cap' && f.period === 'day' && html`<label for="goal-days">Which days</label>
-        <select id="goal-days" value=${f.days} onChange=${(e) => set({ days: e.target.value })}><option value="">Every day</option><option value="weekdays">Weekdays only</option></select>`}
-      ${f.kind !== 'earn' && html`<label for="goal-cat">What it covers</label>
-      <select id="goal-cat" value=${f.category} onChange=${(e) => set({ category: e.target.value, subcategory: '' })}>
-        <option value="">All spending</option>${S.categories('expense').map((c) => html`<option value=${c.id}>${c.icon} ${c.name}</option>`)}
-      </select>
-      ${subs.length > 0 && html`<select aria-label="Sub-category" value=${f.subcategory} onChange=${(e) => set({ subcategory: e.target.value })}>
-        <option value="">All of it</option>${subs.map((x) => html`<option value=${x.id}>${x.icon} ${x.name}</option>`)}
-      </select>`}
+      ${f.kind === 'cap' && f.period === 'day' && html`<span class="formlabel">Which days</span>
+        <${Seg} small id="goal-days" options=${[['', 'Every day'], ['weekdays', 'Weekdays only']]} value=${f.days} onPick=${(days) => set({ days })} />`}
+      ${f.kind !== 'earn' && html`<span class="formlabel">What it covers</span>
+      <${Select} id="goal-cat" label="Category" value=${f.category} onChange=${(category) => set({ category, subcategory: '' })}
+        options=${[['', 'All spending'], ...S.categories('expense').map((c) => [c.id, `${c.icon} ${c.name}`])]} />
+      ${subs.length > 0 && html`<${Select} id="goal-sub" label="Sub-category" value=${f.subcategory} onChange=${(subcategory) => set({ subcategory })}
+        options=${[['', `All of ${S.category(f.category).name}`], ...subs.map((x) => [x.id, `${x.icon} ${x.name}`])]} />`}
       <label for="goal-word">Only expenses whose note contains (optional)</label>
       <input id="goal-word" type="text" value=${f.word} placeholder="e.g. chocolate" onInput=${(e) => set({ word: e.target.value })} />`}
       <p class="meta">${f.kind === 'earn' ? 'Counts income entries in the month. It is only called slipping late in the month, because income arrives in lumps.' : f.kind === 'less' ? 'Compared with what you usually spend on this by the same day of the month, over the last three months.'
@@ -265,6 +263,7 @@ function GoalSheet({ goal, onClose }) {
 // ---- Home ---------------------------------------------------------------
 
 export function Home({ ui }) {
+  const cols = useCols();
   const today = S.today();
   const [weekDay, setWeekDay] = useState(today);
   const [heatDay, setHeatDay] = useState(today);
@@ -299,6 +298,51 @@ export function Home({ ui }) {
   const picked6 = flow[flowAt];
   const openPeople = S.people().map((p) => ({ p, owes: p.kind === 'receivable', amount: Math.abs(bal[p.id] || 0) })).filter((x) => x.amount > 0.004).sort((a, b) => b.amount - a.amount);
 
+  const whereCard = cats.length > 0 && html`<section class="elastic card">
+        <${CardHead} title="Where it went" href="#insights" link="Spending" />
+        <${StackBar} parts=${cats.map((c) => ({ name: c.name, value: c.value, color: c.color }))} />
+        <div class="rows spread">
+          ${cats.slice(0, 6).map((c) => html`<div class="row static slim">
+            <${Glyph} row=${c} size=${32} /><span class="grow"><span class="title">${c.name}</span><span class="meta">${F.percent(c.value / stats.spent)} of spending</span></span>
+            <span class="amt"><span class="title">${F.rupees(c.value)}</span><${Delta} now=${c.value} before=${c.before} /></span>
+          </div>`)}
+        </div>
+        <p class="tiny dim">Arrows compare with the same days of last month.</p>
+      </section>`;
+  const heatCard = !empty && html`<section class="card">
+        <${CardHead} title=${monthName + ' day by day'} />
+        <${Heatmap} days=${heat} selected=${heatDay} onSelect=${setHeatDay} />
+        <p class="readline"><span class="strong">${heatDay === today ? 'Today' : F.dayLong(heatDay)}</span><span>${F.rupees(heatStats.spent)} · ${F.count(heatStats.count, 'expense')}</span></p>
+      </section>`;
+  const goalsCard = html`<${GoalsCard} onAdd=${() => setGoalSheet('new')} onOpen=${setGoalSheet} />`;
+  const lentCard = openPeople.length > 0 && html`<section class="card">
+        <${CardHead} title="Lent and borrowed" href="#people" link="All" />
+        <div class="rows">
+          ${openPeople.slice(0, 4).map((x) => html`<div class="row static slim">
+            <span class=${'avatar sm' + (x.owes ? '' : ' owe')} aria-hidden="true">${x.p.name.slice(0, 1).toUpperCase()}</span>
+            <span class="grow"><span class="title">${x.p.name}</span><span class="meta">${x.owes ? 'owes you' : 'you owe'}</span></span>
+            <span class=${'title' + (x.owes ? '' : ' warn')}>${F.money(x.amount, x.p.currency)}</span>
+          </div>`)}
+        </div>
+        <a class="strip quiet foot" href="#people"><span>Owed to you <b>${F.rupees(nw.owedToYou)}</b></span><span>You owe <b class="warn">${F.rupees(nw.youOwe)}</b></span></a>
+      </section>`;
+  const cashCard = !empty && html`<section class="elastic card">
+        <${CardHead} title="Cash flow"><div class="legend"><span><i class="dot" style=${{ background: 'var(--accent)' }}></i>In</span><span><i class="dot" style=${{ background: 'var(--text)' }}></i>Out</span></div><//>
+        <${PairColumns} fill items=${flow} on=${flowAt} pick=${setFlowAt} height=${92} />
+        <div class="stats3 wide3">
+          <div class="stack"><span class="meta">${picked6.name.split(' ')[0]} in</span><span class="strong pos">${F.rupees(picked6.a)}</span></div>
+          <div class="stack"><span class="meta">Out</span><span class="strong">${F.rupees(picked6.b)}</span></div>
+          <div class="stack"><span class="meta">Kept</span><span class=${'strong' + (picked6.a - picked6.b < 0 ? ' warn' : '')}>${F.rupees(picked6.a - picked6.b)}</span></div>
+        </div>
+      </section>`;
+  const recentCard = html`<section class="recent">
+        <${CardHead} title="Recent" href="#activity" link="See all" />
+        ${recent.length
+          ? html`<div class="card list">${recent.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}</div>`
+          : html`<p class="empty">${S.realAccounts().length ? 'No transactions yet. Add your first with the + button.' : 'Start by adding an account in Wallet, then record your first transaction.'}</p>`}
+      </section>`;
+  const C = { where: whereCard, heat: heatCard, goals: goalsCard, lent: lentCard, cash: cashCard, recent: recentCard };
+  const plan = cols === 3 ? [['where', 'lent'], ['heat', 'cash'], ['goals', 'recent']] : cols === 2 ? [['where', 'heat', 'lent'], ['goals', 'cash', 'recent']] : [['where', 'heat', 'goals', 'lent', 'cash', 'recent']];
   return html`<div class="view">
     <${Header} title=${F.greeting()} sub=${F.todayLabel()}>
       <a class="iconbtn" href="#categories" aria-label="Categories and tags"><${Icon} name="tree" /></a>
@@ -332,7 +376,7 @@ export function Home({ ui }) {
           <div class="stack"><${Num} cls="num xl" value=${todayStats.spent} fmt=${F.rupees} /><span class="meta">${todayStats.count ? F.count(todayStats.count, 'expense') + ' today' : 'Nothing spent yet today'}</span></div>
           <div class="stack right"><span class="strong">${F.rupees(weekTotal)}</span><span class="meta">last 7 days <${Delta} now=${weekTotal} before=${beforeTotal} /></span></div>
         </div>
-        <${Columns} items=${week.map((d) => ({ label: F.weekdayLetter(d.day), name: F.dayLong(d.day), value: d.spent }))} on=${week.findIndex((d) => d.day === weekDay)} pick=${(i) => setWeekDay(week[i].day)} height=${64} />
+        <${Columns} items=${week.map((d) => ({ label: F.weekdayLetter(d.day), name: F.dayLong(d.day), value: d.spent }))} on=${week.findIndex((d) => d.day === weekDay)} pick=${(i) => setWeekDay(week[i].day)} height=${64} fill />
         <p class="readline"><span class="strong">${weekDay === today ? 'Today' : F.dayLong(weekDay)}</span><span>${F.rupees(picked.spent)} · ${F.count(picked.count, 'expense')}</span></p>
       </section>
 
@@ -358,54 +402,8 @@ export function Home({ ui }) {
         </div>
       </section>`}
 
-      ${cats.length > 0 && html`<section class="card">
-        <${CardHead} title="Where it went" href="#insights" link="Spending" />
-        <${StackBar} parts=${cats.map((c) => ({ name: c.name, value: c.value, color: c.color }))} />
-        <div class="rows">
-          ${cats.slice(0, 6).map((c) => html`<div class="row static slim">
-            <${Glyph} row=${c} size=${32} /><span class="grow"><span class="title">${c.name}</span><span class="meta">${F.percent(c.value / stats.spent)} of spending</span></span>
-            <span class="amt"><span class="title">${F.rupees(c.value)}</span><${Delta} now=${c.value} before=${c.before} /></span>
-          </div>`)}
-        </div>
-        <p class="tiny dim">Arrows compare with the same days of last month.</p>
-      </section>`}
-
-      ${!empty && html`<section class="card">
-        <${CardHead} title=${monthName + ' day by day'} />
-        <${Heatmap} days=${heat} selected=${heatDay} onSelect=${setHeatDay} />
-        <p class="readline"><span class="strong">${heatDay === today ? 'Today' : F.dayLong(heatDay)}</span><span>${F.rupees(heatStats.spent)} · ${F.count(heatStats.count, 'expense')}</span></p>
-      </section>`}
-
-      <${GoalsCard} onAdd=${() => setGoalSheet('new')} onOpen=${setGoalSheet} />
-
-      ${openPeople.length > 0 && html`<section class="card">
-        <${CardHead} title="Lent and borrowed" href="#people" link="All" />
-        <div class="rows">
-          ${openPeople.slice(0, 4).map((x) => html`<div class="row static slim">
-            <span class=${'avatar sm' + (x.owes ? '' : ' owe')} aria-hidden="true">${x.p.name.slice(0, 1).toUpperCase()}</span>
-            <span class="grow"><span class="title">${x.p.name}</span><span class="meta">${x.owes ? 'owes you' : 'you owe'}</span></span>
-            <span class=${'title' + (x.owes ? '' : ' warn')}>${F.money(x.amount, x.p.currency)}</span>
-          </div>`)}
-        </div>
-      </section>`}
-
-      ${!empty && html`<section class="card">
-        <${CardHead} title="Cash flow"><div class="legend"><span><i class="dot" style=${{ background: 'var(--accent)' }}></i>In</span><span><i class="dot" style=${{ background: 'var(--text)' }}></i>Out</span></div><//>
-        <${PairColumns} items=${flow} on=${flowAt} pick=${setFlowAt} height=${92} />
-        <div class="stats3 wide3">
-          <div class="stack"><span class="meta">${picked6.name.split(' ')[0]} in</span><span class="strong pos">${F.rupees(picked6.a)}</span></div>
-          <div class="stack"><span class="meta">Out</span><span class="strong">${F.rupees(picked6.b)}</span></div>
-          <div class="stack"><span class="meta">Kept</span><span class=${'strong' + (picked6.a - picked6.b < 0 ? ' warn' : '')}>${F.rupees(picked6.a - picked6.b)}</span></div>
-        </div>
-      </section>`}
-
-      <section class="recent">
-        <${CardHead} title="Recent" href="#activity" link="See all" />
-        ${recent.length
-          ? html`<div class="card list">${recent.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}</div>`
-          : html`<p class="empty">${S.realAccounts().length ? 'No transactions yet. Add your first with the + button.' : 'Start by adding an account in Wallet, then record your first transaction.'}</p>`}
-      </section>
     </div>
+    <div class="mcols">${plan.map((col) => html`<div class="mcol">${col.map((k) => C[k])}</div>`)}</div>
     ${goalSheet && html`<${GoalSheet} goal=${goalSheet === 'new' ? null : goalSheet} onClose=${() => setGoalSheet(null)} />`}
   </div>`;
 }
@@ -421,6 +419,9 @@ export function Activity({ ui, filters, setFilters }) {
     if (filters.type === 'review') return !!t.flag;
     if (S.monthKey(t.ts) !== month) return false;
     if (filters.account && t.account !== filters.account && t.to_account !== filters.account) return false;
+    if (filters.category && t.category !== filters.category) return false;
+    if (filters.cls && S.classOf(t) !== filters.cls) return false;
+    if (filters.tag && !(t.tags || '').split(',').includes(filters.tag)) return false;
     const kind = t.type === 'transfer' ? S.describe(t).kind : t.type === 'refund' ? 'expense' : t.type;
     if (filters.type !== 'all' && kind !== filters.type) return false;
     if (q) {
@@ -440,7 +441,16 @@ export function Activity({ ui, filters, setFilters }) {
     if (t.type === 'expense') g.spent += S.toInr(t.amount, t.currency, k);
     else if (t.type === 'refund') g.spent -= S.toInr(t.amount, t.currency, k);
   }
+  const [filtering, setFiltering] = useState(false);
   const acc = filters.account && S.account(filters.account);
+  const fcat = filters.category && S.category(filters.category);
+  // The filters that are on, each with what turning it off means.
+  const active = [
+    acc && [`${acc.name} only`, { account: '' }],
+    fcat && [fcat.name, { category: '' }],
+    filters.cls && [filters.cls === 'need' ? 'Needs' : 'Wants', { cls: '' }],
+    filters.tag && ['#' + filters.tag, { tag: '' }],
+  ].filter(Boolean);
   const toCheck = S.flagged().length;
   const chips = [...(toCheck || filters.type === 'review' ? [['review', `To check · ${toCheck}`]] : []), ['all', 'All'], ['expense', 'Expenses'], ['income', 'Income'], ['transfer', 'Transfers'], ['people', 'Lent and borrowed']];
   const strip = S.monthDays(month);
@@ -449,11 +459,12 @@ export function Activity({ ui, filters, setFilters }) {
   const jump = (i) => { const el = document.getElementById('day-' + strip[i].day); if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
   return html`<div class="view">
     <${Header} title="Activity">
+      <button type="button" class=${'iconbtn' + (active.length ? ' has' : '')} aria-label=${active.length ? `Filters, ${active.length} on` : 'Filters'} onClick=${() => setFiltering(true)}><${Icon} name="sliders" />${active.length > 0 && html`<i class="badge">${active.length}</i>`}</button>
       <button type="button" class="iconbtn" aria-label="Search" aria-pressed=${searching} onClick=${() => { setSearching(!searching); if (searching) setFilters({ q: '' }); }}><${Icon} name="search" /></button>
     <//>
     ${searching && html`<div><label class="sr" for="tx-search">Search transactions</label>
       <input id="tx-search" class="search" type="search" placeholder="Search notes, categories, accounts, tags" value=${filters.q} onInput=${(e) => setFilters({ q: e.target.value })} /></div>`}
-    <div class="dash">
+    <div class="dash lead">
       <section class="card tight">
         <${MonthNav} month=${month} onChange=${(m) => setFilters({ month: m })} />
         <div class="three">
@@ -470,13 +481,17 @@ export function Activity({ ui, filters, setFilters }) {
       <section class="card">
         <${CardHead} title="Spending by day"><span class="meta">Tap a bar to jump to that day</span><//>
         <${Columns} items=${strip.map((d, i) => ({ label: [0, 7, 14, 21, 28].includes(i) ? String(i + 1) : '', name: F.dayLong(d.day), value: d.spent, dim: d.future }))}
-          on=${strip.findIndex((d) => d.day === S.today())} pick=${jump} height=${56} />
+          on=${strip.findIndex((d) => d.day === S.today())} pick=${jump} height=${56} fill />
       </section>
     </div>
     <div class="chips">
       ${chips.map(([id, label]) => html`<button type="button" class=${'chip' + (filters.type === id ? ' on' : '')} aria-pressed=${filters.type === id} onClick=${() => setFilters({ type: id })}>${label}</button>`)}
     </div>
-    ${acc && html`<div class="chips"><button type="button" class="chip on" onClick=${() => setFilters({ account: '' })}>${acc.name} only · clear</button></div>`}
+    ${active.length > 0 && html`<div class="chips">
+      ${active.map(([label, clear]) => html`<button type="button" class="chip on filterchip" aria-label=${'Remove filter: ' + label} onClick=${() => setFilters(clear)}>${label}<${Icon} name="close" size=${14} stroke=${2.25} /></button>`)}
+      ${active.length > 1 && html`<button type="button" class="chip" onClick=${() => setFilters({ account: '', category: '', cls: '', tag: '' })}>Clear all</button>`}
+    </div>`}
+    ${filtering && html`<${FilterSheet} filters=${filters} setFilters=${setFilters} count=${rows.length} onClose=${() => setFiltering(false)} />`}
     ${filters.type === 'review' && days.length > 0 && html`<p class="meta pad">Entries logged from chat where something was assumed. Open one to fix it, or press "Looks right" inside it.</p>`}
     ${days.length === 0 && html`<p class="empty">${filters.type === 'review' ? 'Nothing left to check.' : `Nothing here for ${F.monthLabel(month)} with these filters.`}</p>`}
     <div class="daylist">
@@ -486,6 +501,27 @@ export function Activity({ ui, filters, setFilters }) {
       </section>`)}
     </div>
   </div>`;
+}
+
+// Narrow Activity by account, category, need or want, and tag. Changes apply as they are made.
+function FilterSheet({ filters, setFilters, count, onClose }) {
+  const tags = S.allTags();
+  return html`<${Sheet} title="Filters" onClose=${onClose}>
+    <div class="form">
+      <span class="formlabel">Account</span>
+      <${Select} id="filter-account" label="Account" value=${filters.account} onChange=${(account) => setFilters({ account })}
+        options=${[['', 'Any account'], ...S.realAccounts().map((a) => [a.id, `${a.icon || ''} ${a.name}`.trim()]), ...S.people().map((a) => [a.id, a.name])]} />
+      <span class="formlabel">Category</span>
+      <${Select} id="filter-category" label="Category" value=${filters.category} onChange=${(category) => setFilters({ category })}
+        options=${[['', 'Any category'], ...S.categories().map((c) => [c.id, `${c.icon || ''} ${c.name}`.trim()])]} />
+      <span class="formlabel">Need or want</span>
+      <${Seg} small id="filter-class" options=${[['', 'Either'], ['need', 'Needs'], ['want', 'Wants']]} value=${filters.cls} onPick=${(cls) => setFilters({ cls })} />
+      ${tags.length > 0 && html`<span class="formlabel">Tag</span>
+        <${Select} id="filter-tag" label="Tag" value=${filters.tag} onChange=${(tag) => setFilters({ tag })} options=${[['', 'Any tag'], ...tags.map(([t, n]) => [t, `#${t} · ${n}`])]} />`}
+      <button type="button" class="btn primary wide" onClick=${onClose}>Show ${F.count(count, 'transaction')}</button>
+      <button type="button" class="btn wide" onClick=${() => setFilters({ account: '', category: '', cls: '', tag: '' })}>Clear filters</button>
+    </div>
+  <//>`;
 }
 
 // ---- Wallet -------------------------------------------------------------
@@ -513,6 +549,7 @@ export function Wallet({ ui }) {
   const [adding, setAdding] = useState(false);
   const [iconFor, setIconFor] = useState(null);
   const [pot, setPot] = useState(null);   // null, 'new', or a pot
+  const [manage, setManage] = useState(null);
   const bal = S.balances(), moved = S.accountChanges();
   const nw = S.netWorth();
   const real = S.realAccounts();
@@ -530,6 +567,37 @@ export function Wallet({ ui }) {
     { name: 'Investments', value: inv, color: '#B79CFF' },
     { name: 'Owed to you', value: nw.owedToYou, color: '#4FD1C5' },
   ].filter((m) => m.value > 0);
+  const groupBlock = ([label, list]) => {
+        const usd = list[0].currency === 'USD';
+        const sum = list.reduce((s, a) => s + bal[a.id], 0);
+        return html`<div class="stack gap">
+          <div class="between grouphead"><h2 class="grouplabel">${label}</h2><span class="strong">${F.money(sum, usd ? 'USD' : 'INR')}${usd && html` <span class="meta dim">≈ ${F.rupees(S.toInr(sum, 'USD'))}</span>`}</span></div>
+          <section class="card list">
+            ${list.map((a) => html`<div class="row static">
+              <button type="button" class="iconpick" aria-label=${'Change the icon for ' + a.name} onClick=${() => setIconFor(a)}><${Glyph} row=${a} fallback="wallet" /></button>
+              <button type="button" class="rowmain" aria-label=${'Manage ' + a.name} onClick=${() => setManage(a)}>
+                <span class="grow"><span class="title">${a.name}</span><span class=${'meta ' + (Math.abs(moved[a.id]) < 0.005 ? '' : moved[a.id] > 0 ? 'pos' : 'warn')}>${Math.abs(moved[a.id]) < 0.005 ? 'No change this month' : F.money(moved[a.id], a.currency, { sign: 'always' }) + ' this month'}</span>
+                  ${S.potted(a.id) > 0 && html`<span class="meta">${F.money(S.potted(a.id), a.currency, { whole: true })} in pots · ${F.money(bal[a.id] - S.potted(a.id), a.currency, { whole: true })} free</span>`}</span>
+                <span class="amt"><span class="title">${F.money(bal[a.id], a.currency)}</span>${a.currency === 'USD' && html`<span class="meta dim">≈ ${F.rupees(S.toInr(bal[a.id], 'USD'))}</span>`}</span>
+              </button>
+            </div>`)}
+          </section>
+        </div>`;
+      };
+  const potsBlock = html`<div class="stack gap">
+      <div class="between grouphead"><h2 class="grouplabel">Pots</h2><button type="button" class="more plain" onClick=${() => setPot('new')}><${Icon} name="plus" size=${14} stroke=${2.25} />Add a pot</button></div>
+      ${S.pots().length === 0 ? html`<p class="meta para">A pot sets money aside inside one of your accounts for something you are saving towards. The money stays where it is; Blip shows it as not yours to spend.</p>`
+        : html`<section class="card list pots">${S.pots().map((p) => { const a = S.account(p.account) || { name: '?', currency: 'INR' }; return html`<button type="button" class="row potrow" onClick=${() => setPot(p)}>
+          <span class="tile emoji" aria-hidden="true">${p.icon || '🫙'}</span>
+          <span class="grow"><span class="between"><span class="title">${p.name}</span><span class="title">${F.money(p.saved, a.currency, { whole: true })}</span></span>
+            ${p.target > 0 && html`<${Bar} used=${p.saved} total=${p.target} color="var(--accent)" />`}
+            <span class="between"><span class="meta">in ${a.name}</span><span class="meta">${p.target > 0 ? (p.saved >= p.target ? 'Full' : `${F.percent(p.saved / p.target)} of ${F.money(p.target, a.currency, { whole: true })}`) : 'No target'}</span></span></span>
+        </button>`; })}</section>`}
+    </div>`;
+  const tilesBlock = html`<div class="two tiles">
+      <a class="card" href="#people"><span class="meta">Owed to you · ${F.count(owedBy, 'person').replace('persons', 'people')}</span><span class="strong lg">${F.rupees(nw.owedToYou)}</span></a>
+      <a class="card" href="#people"><span class="meta">You owe · ${F.count(owedTo, 'person').replace('persons', 'people')}</span><span class="strong lg warn">${F.rupees(nw.youOwe)}</span></a>
+    </div>`;
   return html`<div class="view">
     <${Header} title="Wallet">
       <button type="button" class="iconbtn" aria-label="Add account" onClick=${() => setAdding(true)}><${Icon} name="plus" /></button>
@@ -545,39 +613,11 @@ export function Wallet({ ui }) {
     </section>
     ${groups.length === 0 && html`<p class="empty">No accounts yet. Add your bank account, cash or wallet with the + button, with its balance today.</p>`}
     <div class="cols">
-      ${groups.map(([label, list]) => {
-        const usd = list[0].currency === 'USD';
-        const sum = list.reduce((s, a) => s + bal[a.id], 0);
-        return html`<div class="stack gap">
-          <div class="between grouphead"><h2 class="grouplabel">${label}</h2><span class="strong">${F.money(sum, usd ? 'USD' : 'INR')}${usd && html` <span class="meta dim">≈ ${F.rupees(S.toInr(sum, 'USD'))}</span>`}</span></div>
-          <section class="card list">
-            ${list.map((a) => html`<div class="row static">
-              <button type="button" class="iconpick" aria-label=${'Change the icon for ' + a.name} onClick=${() => setIconFor(a)}><${Glyph} row=${a} fallback="wallet" /></button>
-              <button type="button" class="rowmain" onClick=${() => ui.showAccount(a.id)}>
-                <span class="grow"><span class="title">${a.name}</span><span class=${'meta ' + (Math.abs(moved[a.id]) < 0.005 ? '' : moved[a.id] > 0 ? 'pos' : 'warn')}>${Math.abs(moved[a.id]) < 0.005 ? 'No change this month' : F.money(moved[a.id], a.currency, { sign: 'always' }) + ' this month'}</span>
-                  ${S.potted(a.id) > 0 && html`<span class="meta">${F.money(S.potted(a.id), a.currency, { whole: true })} in pots · ${F.money(bal[a.id] - S.potted(a.id), a.currency, { whole: true })} free</span>`}</span>
-                <span class="amt"><span class="title">${F.money(bal[a.id], a.currency)}</span>${a.currency === 'USD' && html`<span class="meta dim">≈ ${F.rupees(S.toInr(bal[a.id], 'USD'))}</span>`}</span>
-              </button>
-            </div>`)}
-          </section>
-        </div>`;
-      })}
-    </div>
-    <div class="stack gap">
-      <div class="between grouphead"><h2 class="grouplabel">Pots</h2><button type="button" class="more plain" onClick=${() => setPot('new')}><${Icon} name="plus" size=${14} stroke=${2.25} />Add a pot</button></div>
-      ${S.pots().length === 0 ? html`<p class="meta para">A pot sets money aside inside one of your accounts for something you are saving towards. The money stays where it is; Blip shows it as not yours to spend.</p>`
-        : html`<section class="card list pots">${S.pots().map((p) => { const a = S.account(p.account) || { name: '?', currency: 'INR' }; return html`<button type="button" class="row potrow" onClick=${() => setPot(p)}>
-          <span class="tile emoji" aria-hidden="true">${p.icon || '🫙'}</span>
-          <span class="grow"><span class="between"><span class="title">${p.name}</span><span class="title">${F.money(p.saved, a.currency, { whole: true })}</span></span>
-            ${p.target > 0 && html`<${Bar} used=${p.saved} total=${p.target} color="var(--accent)" />`}
-            <span class="between"><span class="meta">in ${a.name}</span><span class="meta">${p.target > 0 ? (p.saved >= p.target ? 'Full' : `${F.percent(p.saved / p.target)} of ${F.money(p.target, a.currency, { whole: true })}`) : 'No target'}</span></span></span>
-        </button>`; })}</section>`}
-    </div>
-    <div class="two tiles">
-      <a class="card" href="#people"><span class="meta">Owed to you · ${F.count(owedBy, 'person').replace('persons', 'people')}</span><span class="strong lg">${F.rupees(nw.owedToYou)}</span></a>
-      <a class="card" href="#people"><span class="meta">You owe · ${F.count(owedTo, 'person').replace('persons', 'people')}</span><span class="strong lg warn">${F.rupees(nw.youOwe)}</span></a>
+      <div class="stack gap wide-gap">${groups.slice(0, 1).map(groupBlock)}${potsBlock}</div>
+      <div class="stack gap wide-gap">${groups.slice(1).map(groupBlock)}${tilesBlock}</div>
     </div>
     ${adding && html`<${AccountSheet} onClose=${() => setAdding(false)} />`}
+    ${manage && html`<${AccountSheet} account=${manage} ui=${ui} onClose=${() => setManage(null)} />`}
     ${iconFor && html`<${IconSheet} row=${iconFor} onClose=${() => setIconFor(null)} />`}
     ${pot && html`<${PotSheet} pot=${pot === 'new' ? null : pot} onClose=${() => setPot(null)} />`}
   </div>`;
@@ -607,8 +647,8 @@ function PotSheet({ pot, onClose }) {
       <input id="pot-name" type="text" value=${f.name} placeholder="e.g. Guitar" onInput=${(e) => setF({ ...f, name: e.target.value })} />
       <span class="formlabel">Icon</span>
       <div class="chips wrap">${['🎯', '🎸', '💻', '📱', '✈️', '🎁', '🏠', '🎓', '🛟'].map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => setF({ ...f, icon: e })}>${e}</button>`)}</div>
-      <label for="pot-acc">Kept in</label>
-      <select id="pot-acc" value=${f.account} onChange=${(e) => setF({ ...f, account: e.target.value })}>${holders.map((a) => html`<option value=${a.id}>${a.name}</option>`)}</select>
+      <span class="formlabel">Kept in</span>
+      <${Select} id="pot-acc" label="Account" value=${f.account} onChange=${(account) => setF({ ...f, account })} options=${holders.map((a) => [a.id, `${a.icon || ''} ${a.name}`.trim()])} />
       <div class="pair">
         <div class="stack"><label for="pot-saved">Set aside now</label><input id="pot-saved" type="number" inputmode="decimal" min="0" step="any" value=${f.saved} placeholder="5000" onInput=${(e) => setF({ ...f, saved: e.target.value })} /></div>
         <div class="stack"><label for="pot-target">Target (optional)</label><input id="pot-target" type="number" inputmode="decimal" min="0" step="any" value=${f.target} placeholder="20000" onInput=${(e) => setF({ ...f, target: e.target.value })} /></div>
@@ -622,37 +662,49 @@ function PotSheet({ pot, onClose }) {
   <//>`;
 }
 
-function AccountSheet({ onClose }) {
-  const [f, setF] = useState({ name: '', kind: 'bank', currency: 'INR', opening: '', icon: '🏦' });
+const ACCOUNT_KINDS = [['bank', 'Bank'], ['cash', 'Cash'], ['wallet', 'Wallet'], ['investment', 'Investment']];
+const ACCOUNT_ICONS = ['🏦', '💵', '💳', '📲', '👛', '💼', '📈', '🔒'];
+
+// Add an account, or manage one: rename it, change its icon or type, see its entries, archive it.
+function AccountSheet({ account, onClose, ui }) {
+  const [f, setF] = useState(account ? { name: account.name, kind: account.kind, currency: account.currency, opening: '', icon: account.icon || '' } : { name: '', kind: 'bank', currency: 'INR', opening: '', icon: '🏦' });
   const [error, setError] = useState('');
   const [rate, setRate] = useState('');
-  const needsRate = f.currency === 'USD' && !S.hasRate();
+  const needsRate = !account && f.currency === 'USD' && !S.hasRate();
+  const balance = account ? S.balances()[account.id] || 0 : 0;
+  const set = account ? S.potted(account.id) : 0;
+  const empty = Math.abs(balance) < 0.005 && set === 0;
   const save = (e) => {
     e.preventDefault();
     if (!f.name.trim()) return setError('Give the account a name.');
     if (needsRate) { if (!(Number(rate) > 0)) return setError('Enter today\'s rupees-per-dollar rate.'); S.setRateToday(Number(rate)); }
-    S.addAccount(f); onClose();
+    if (account) { S.updateAccount(account, f); toast('Account updated'); } else S.addAccount(f);
+    onClose();
   };
-  return html`<${Sheet} title="New account" onClose=${onClose}>
+  return html`<${Sheet} title=${account ? 'Account' : 'New account'} onClose=${onClose}>
     <form class="form" onSubmit=${save}>
+      ${account && html`<div class="acchero">
+        <span class="meta">Balance</span><span class="num xxl">${F.money(balance, account.currency)}</span>
+        ${set > 0 && html`<span class="meta">${F.money(set, account.currency, { whole: true })} in pots · ${F.money(balance - set, account.currency, { whole: true })} free</span>`}
+        <button type="button" class="btn" onClick=${() => { onClose(); ui.showAccount(account.id); }}><${Icon} name="list" size=${16} />See its transactions</button>
+      </div>`}
       <label for="acc-name">Name</label>
       <input id="acc-name" type="text" value=${f.name} onInput=${(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Salary account" />
       <span class="formlabel">Icon</span>
-      <div class="chips wrap">${['🏦', '💵', '💳', '📲', '👛', '💼', '📈', '🔒'].map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => setF({ ...f, icon: e })}>${e}</button>`)}</div>
-      <label for="acc-kind">Type</label>
-      <select id="acc-kind" value=${f.kind} onChange=${(e) => setF({ ...f, kind: e.target.value })}>
-        <option value="bank">Bank</option><option value="cash">Cash</option><option value="wallet">Wallet</option><option value="investment">Investment</option>
-      </select>
-      <label for="acc-cur">Currency</label>
-      <select id="acc-cur" value=${f.currency} onChange=${(e) => setF({ ...f, currency: e.target.value })}>
-        <option value="INR">INR ₹</option><option value="USD">USD $</option>
-      </select>
-      ${needsRate && html`<label for="acc-rate">Rupees per dollar today</label>
-        <input id="acc-rate" type="number" inputmode="decimal" step="0.01" min="1" value=${rate} onInput=${(e) => setRate(e.target.value)} placeholder="e.g. 89.40" />`}
-      <label for="acc-open">Balance today</label>
-      <input id="acc-open" type="number" inputmode="decimal" step="any" value=${f.opening} onInput=${(e) => setF({ ...f, opening: e.target.value })} placeholder="0" />
+      <div class="chips wrap">${[...new Set([...(f.icon ? [f.icon] : []), ...ACCOUNT_ICONS])].slice(0, 9).map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => setF({ ...f, icon: e })}>${e}</button>`)}</div>
+      <span class="formlabel">Type</span>
+      <${Seg} small id="acc-kind" options=${ACCOUNT_KINDS} value=${f.kind} onPick=${(kind) => setF({ ...f, kind })} />
+      ${!account && html`<span class="formlabel">Currency</span>
+        <${Seg} small id="acc-cur" options=${[['INR', 'Rupees ₹'], ['USD', 'Dollars $']]} value=${f.currency} onPick=${(currency) => setF({ ...f, currency })} />
+        ${needsRate && html`<label for="acc-rate">Rupees per dollar today</label>
+          <input id="acc-rate" type="number" inputmode="decimal" step="0.01" min="1" value=${rate} onInput=${(e) => setRate(e.target.value)} placeholder="e.g. 89.40" />`}
+        <label for="acc-open">Balance today</label>
+        <input id="acc-open" type="number" inputmode="decimal" step="any" value=${f.opening} onInput=${(e) => setF({ ...f, opening: e.target.value })} placeholder="0" />`}
       ${error && html`<p class="error" role="alert">${error}</p>`}
-      <button type="submit" class="btn primary wide">Add account</button>
+      <button type="submit" class="btn primary wide">${account ? 'Save changes' : 'Add account'}</button>
+      ${account && (empty
+        ? html`<${ConfirmButton} label="Archive this account" confirmLabel="Tap again to archive" onConfirm=${() => { S.archiveAccount(account); toast('Account archived. Its history stays.'); onClose(); }} />`
+        : html`<p class="meta">To archive this account, empty it first${set > 0 ? ' and close its pots' : ''}: move the ${F.money(balance, account.currency, { whole: true })} out with a transfer. An archived account keeps its history and is never deleted.</p>`)}
     </form>
   <//>`;
 }
@@ -705,6 +757,15 @@ export function People({ ui }) {
   </div>`;
 }
 
+// How many columns the screen has room for. Screens with cards of very different heights use this
+// to stack cards into columns themselves, so no column ends short of the others.
+function useCols() {
+  const read = () => (window.matchMedia('(min-width: 1280px)').matches ? 3 : window.matchMedia('(min-width: 900px)').matches ? 2 : 1);
+  const [n, setN] = useState(read());
+  useEffect(() => { const f = () => setN(read()); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  return n;
+}
+
 // ---- Insights -----------------------------------------------------------
 
 export function Insights({ tab }) {
@@ -712,8 +773,7 @@ export function Insights({ tab }) {
   const tabs = [['insights', 'Spending', '#insights'], ['budgets', 'Budgets', '#budgets'], ['networth', 'Net worth', '#networth']];
   return html`<div class="view">
     <${Header} title="Insights" />
-    <${Seg} options=${tabs} value=${tab} />
-    ${tab !== 'networth' && html`<section class="card tight"><${MonthNav} month=${month} onChange=${setMonth} /></section>`}
+    <div class="toolbar"><${Seg} options=${tabs} value=${tab} />${tab !== 'networth' && html`<${MonthNav} month=${month} onChange=${setMonth} />`}</div>
     ${tab === 'insights' && html`<${Spending} month=${month} setMonth=${setMonth} />`}
     ${tab === 'budgets' && html`<${Budgets} month=${month} />`}
     ${tab === 'networth' && html`<${NetWorthTab} />`}
@@ -721,6 +781,7 @@ export function Insights({ tab }) {
 }
 
 function Spending({ month, setMonth }) {
+  const cols = useCols();
   const [open, setOpen] = useState('');
   const [day, setDay] = useState(S.today());
   const stats = S.monthStats(month);
@@ -733,21 +794,31 @@ function Spending({ month, setMonth }) {
   const sel = heat.find((d) => d.day === day) || heat.find((d) => d.day === S.today()) || heat[0];
   const selStats = S.dayStats(sel.day);
   const wk = S.weekdayAverages();
+  const wkTop = wk.indexOf(Math.max(...wk));
+  const [wkPick, setWkAt] = useState(null);
+  const wkAt = wkPick == null ? wkTop : wkPick;
   const parts = S.dayparts(month);
-  const notes = S.topNotes(month, 6);
+  const isNowMonth = month === S.currentMonth();
+  const spanDays = isNowMonth ? new Date().getDate() : S.daysInMonth(month);
+  const prevSame = S.statsThrough(S.shiftMonth(month, -1), spanDays).spent;
+  const notes = S.topNotes(month, 4);
   const noteMax = notes.length ? notes[0].total : 1;
   // The sub-categories (or categories with none) that count as wants by default, largest first.
   const wants = Object.entries(stats.bySub).map(([k, value]) => { const [c, sub] = k.split('/'); const row = (sub && S.subcategory(c, sub)) || S.category(c); return { name: row ? row.name : 'Other', value, cls: S.defaultClass(c, sub) }; })
     .filter((w) => w.cls === 'want' && w.value > 0).sort((a, b) => b.value - a.value).slice(0, 3);
-  return html`<div class="dash">
-    <section class="card chartcard">
-      <${Donut} parts=${cats.map((c) => ({ id: c.id, name: c.name, value: c.value, color: c.color }))} total=${stats.spent} label="Spent" active=${open} />
-      <div class="grow stack">
-        <div class="between"><span class="meta">Six months</span><span class="meta">${avg ? 'avg ' + F.compactRupees(avg) : ''}</span></div>
-        <${Columns} items=${months.map((x) => ({ label: F.monthShort(x.m).slice(0, 1), name: F.monthLabel(x.m), value: x.v }))} on=${5} pick=${(i) => setMonth(months[i].m)} height=${72} />
+  const chartCard = html`<section class="elastic card chartcard">
+      <div class="charttop">
+        <${Donut} parts=${cats.map((c) => ({ id: c.id, name: c.name, value: c.value, color: c.color }))} total=${stats.spent} label="Spent" active=${open} />
+        <div class="chartstats">
+          <div class="stack"><span class="meta">Against ${F.monthShort(S.shiftMonth(month, -1))}, same days</span><span class="strong lg">${prevSame > 0 ? F.rupees(stats.spent - prevSame, { sign: 'always' }) : '–'}</span></div>
+          <div class="stack"><span class="meta">A day, on average</span><span class="strong lg">${F.rupees(stats.spent / spanDays)}</span></div>
+          <div class="stack"><span class="meta">Biggest slice</span><span class="strong lg">${cats.length ? `${cats[0].name} · ${F.percent(cats[0].value / stats.spent)}` : '–'}</span></div>
+        </div>
       </div>
-    </section>
-    <section class="card list">
+      <div class="between"><span class="meta">Six months · tap a bar to open that month</span><span class="meta">${avg ? 'avg ' + F.compactRupees(avg) : ''}</span></div>
+      <${Columns} fill items=${months.map((x) => ({ label: F.monthShort(x.m), name: F.monthLabel(x.m), value: x.v }))} on=${5} pick=${(i) => setMonth(months[i].m)} height=${84} />
+    </section>`;
+  const listCard = html`<section class="elastic card list">
       ${cats.length === 0 && html`<p class="empty">No spending recorded in ${F.monthLabel(month)}.</p>`}
       ${cats.map((c) => {
         const subs = S.subcategories(c.id).map((s) => ({ ...s, value: stats.bySub[c.id + '/' + s.id] || 0 })).filter((s) => s.value > 0).sort((a, b) => b.value - a.value);
@@ -763,8 +834,8 @@ function Spending({ month, setMonth }) {
             ${direct > 0 && html`<div class="subrow"><span class="subicon" aria-hidden="true">·</span><span class="grow">No sub-category</span><span>${F.rupees(direct)}</span></div>`}
           </div>`}`;
       })}
-    </section>
-    ${stats.spent > 0 && html`<section class="card span2">
+    </section>`;
+  const needsCard = stats.spent > 0 && html`<section class="card">
       <${CardHead} title="Needs and wants" href="#categories" link="Set per category" />
       <${StackBar} parts=${[{ name: 'Needs', value: stats.byClass.need, color: 'var(--accent)' }, { name: 'Wants', value: stats.byClass.want, color: 'var(--usd)' }, { name: 'Not set', value: stats.byClass[''], color: 'var(--dim)' }]} />
       <div class="stats3 wide3">
@@ -773,33 +844,35 @@ function Spending({ month, setMonth }) {
         <div class="stack"><span class="meta"><i class="dot" style=${{ background: 'var(--dim)' }}></i>Not set</span><span class="strong lg">${F.rupees(stats.byClass[''])}</span><span class="meta">${F.percent(stats.byClass[''] / stats.spent)}</span></div>
       </div>
       ${wants.length > 0 && html`<p class="readline"><span class="strong">Biggest wants</span><span>${wants.map((w) => `${w.name} ${F.rupees(w.value)}`).join(' · ')}</span></p>`}
-    </section>`}
-    <section class="card">
+    </section>`;
+  const dayCard = html`<section class="card">
       <${CardHead} title="Day by day" />
       <${Heatmap} days=${heat} selected=${sel.day} onSelect=${setDay} />
       <p class="readline"><span class="strong">${F.dayLong(sel.day)}</span><span>${F.rupees(selStats.spent)} · ${F.count(selStats.count, 'expense')}</span></p>
-    </section>
-    <section class="card">
+    </section>`;
+  const weekdayCard = html`<section class="elastic card">
       <${CardHead} title="By weekday"><span class="meta">average, last 12 weeks</span><//>
-      <${Columns} items=${wk.map((v, i) => ({ label: F.WEEKDAYS[i].slice(0, 1), name: F.WEEKDAYS[i], value: v }))} on=${wk.indexOf(Math.max(...wk))} label="Average spending by weekday" />
-      <p class="readline"><span class="strong">${F.WEEKDAYS[wk.indexOf(Math.max(...wk))]}s cost most</span><span>${F.rupees(Math.max(...wk))} on average</span></p>
-    </section>
-    <section class="card">
+      <${Columns} fill items=${wk.map((v, i) => ({ label: F.WEEKDAYS[i], name: F.WEEKDAYS[i], value: v }))} on=${wkAt} pick=${setWkAt} height=${96} />
+      <p class="readline"><span class="strong">${F.WEEKDAYS[wkAt]}s${wkAt === wkTop ? ' cost most' : ''}</span><span>${F.rupees(wk[wkAt])} on average${wkAt !== wkTop && wk[wkTop] > 0 ? ` · ${F.percent(wk[wkAt] / wk[wkTop])} of ${F.WEEKDAYS[wkTop]}s` : ''}</span></p>
+    </section>`;
+  const timeCard = html`<section class="card">
       <${CardHead} title="By time of day" />
       <div class="rows">
         ${parts.map((p) => html`<div class="meter"><span class="between"><span><span class="title">${p.label}</span> <span class="meta">${p.hint}</span></span><span class="title">${F.rupees(p.total)}</span></span>
           <${Bar} used=${p.total} total=${Math.max(...parts.map((x) => x.total), 1)} color="var(--usd)" /><span class="meta">${F.count(p.count, 'expense')}</span></div>`)}
       </div>
-    </section>
-    <section class="card">
+    </section>`;
+  const notesCard = html`<section class="card">
       <${CardHead} title="What it went on"><span class="meta">by note</span><//>
       <div class="rows">
         ${notes.length === 0 && html`<p class="meta">Nothing yet this month.</p>`}
         ${notes.map((x) => html`<div class="meter"><span class="between"><span class="title">${x.label}</span><span class="title">${F.rupees(x.total)}</span></span>
           <${Bar} used=${x.total} total=${noteMax} color=${x.color || 'var(--text)'} /><span class="meta">${F.count(x.count, 'time')}</span></div>`)}
       </div>
-    </section>
-  </div>`;
+    </section>`;
+  const C = { chart: chartCard, list: listCard, needs: needsCard, day: dayCard, weekday: weekdayCard, time: timeCard, notes: notesCard };
+  const plan = cols === 3 ? [['chart', 'notes'], ['list', 'needs'], ['day', 'weekday', 'time']] : cols === 2 ? [['chart', 'needs', 'day', 'time'], ['list', 'weekday', 'notes']] : [['chart', 'list', 'needs', 'day', 'weekday', 'time', 'notes']];
+  return html`<div class="mcols">${plan.map((col) => html`<div class="mcol">${col.map((k) => C[k])}</div>`)}</div>`;
 }
 
 function Budgets({ month }) {
@@ -826,7 +899,7 @@ function Budgets({ month }) {
       <${Bar} used=${spent} total=${budget} pace=${isNow ? dom / total : null} warn=${near} />
     </button>`;
   };
-  return html`<div class="dash">
+  return html`<div class="dash budgets">
     <section class="card">
       <div class="between end">
         <div class="stack"><span class="meta">${left >= 0 ? 'Left to spend' : 'Over budget by'}</span><${Num} cls="num xxl" value=${Math.abs(left)} fmt=${F.rupees} /></div>
@@ -834,15 +907,20 @@ function Budgets({ month }) {
       </div>
       <${Bar} used=${stats.spent} total=${overall} pace=${p && p.share} warn=${left < 0} />
       <div class="between"><span class="meta">${F.rupees(stats.spent)} of ${F.rupees(overall)}</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>
+      <div class="statgrid fill">
+        <div class="stack"><span class="meta">Spent so far</span><span class="strong lg">${F.rupees(stats.spent)}</span><span class="tiny dim">${F.count(stats.count, 'expense')}</span></div>
+        <div class="stack"><span class="meta">${isNow ? 'An even pace by today' : 'Budget'}</span><span class="strong lg">${F.rupees(isNow ? overall * dom / total : overall)}</span><span class="tiny dim">${isNow ? `day ${dom} of ${total}` : F.monthLabel(month)}</span></div>
+        <div class="stack"><span class="meta">${isNow ? 'At this rate, month end' : 'Ended at'}</span><span class=${'strong lg ' + (projected > overall && overall > 0 ? 'warn' : 'pos')}>${F.rupees(projected)}</span><span class="tiny dim">${overall > 0 ? (projected > overall ? F.rupees(projected - overall) + ' over' : F.rupees(overall - projected) + ' under') : 'no budget set'}</span></div>
+        <div class="stack"><span class="meta">Needs · wants</span><span class="strong lg">${stats.spent > 0 ? `${F.percent(stats.byClass.need / stats.spent)} · ${F.percent(stats.byClass.want / stats.spent)}` : '–'}</span><span class="tiny dim">of what was spent</span></div>
+      </div>
       <button type="button" class="btn wide" onClick=${() => setEditing({ id: '*', name: 'Whole month', amount: overall })}>Change monthly budget</button>
     </section>
     <section class="card">
       <${CardHead} title="Spending against an even pace" />
       <${PaceChart} days=${S.monthDays(month)} budget=${overall} />
       <div class="legend"><span><i class="dash solid"></i>Spent so far</span><span><i class="dash dotted"></i>Even pace to budget</span></div>
-      ${isNow && overall > 0 && html`<div class="strip quiet"><span>At this rate, by month end</span><b class=${projected > overall ? 'warn' : 'pos'}>${F.rupees(projected)}</b></div>`}
     </section>
-    <section class="card list span2">
+    <section class="card list span2 budgetlist">
       ${withBudget.map((x) => row(x.c.name, x.c.icon, x.spent, x.budget, () => setEditing({ id: x.c.id, name: x.c.name, amount: x.budget })))}
       ${row('Everything else', '', restSpent, restBudget, null)}
       ${without.length > 0 && html`<div class="chips wrap pad">
@@ -897,6 +975,8 @@ function NetWorthTab() {
     .filter((m) => Math.abs(m.moved) > 0.005).sort((p, q) => Math.abs(S.toInr(q.moved, q.a.currency)) - Math.abs(S.toInr(p.moved, p.a.currency))).slice(0, 6);
   const months = S.netWorthSeries(12);
   const steps = months.slice(1).map((m, i) => ({ label: F.monthShort(m.month).slice(0, 1), name: F.monthLabel(m.month), value: Math.abs(m.total - months[i].total), dim: m.total < months[i].total }));
+  const [stepPick, setStepAt] = useState(null);
+  const stepAt = stepPick == null || stepPick >= steps.length ? steps.length - 1 : stepPick;
 
   return html`<div class="dash">
     <section class="card span2">
@@ -907,14 +987,16 @@ function NetWorthTab() {
         <span class=${'small ' + (change >= 0 ? 'pos' : 'warn')}>${signed(change)}${rel(change, v0)}
           <span class="meta"> ${idx == null ? `${rangeName.toLowerCase()} · ${F.shortDate(first.day)} to ${F.shortDate(cur.day)}` : `since ${F.shortDate(first.day)}`}</span></span>
       </div>
-      <${ScrubChart} points=${pts.map((p) => ({ day: p.day, v: p[series] }))} index=${idx} onScrub=${setIdx} />
+      <${ScrubChart} key=${series + range} points=${pts.map((p) => ({ day: p.day, v: p[series] }))} index=${idx} onScrub=${setIdx} />
       <${Seg} small options=${RANGES.map(([k]) => [k, k])} value=${range} onPick=${(k) => { setRange(k); setIdx(null); }} />
       <p class="tiny dim">Drag across the chart to read any day. Dollars are valued at each day's exchange rate; today uses ₹${S.rateNow()}.</p>
     </section>
 
     <section class="card">
       <${CardHead} title=${rangeName} />
-      <div class="statgrid">
+      <div class="statgrid fill" key=${series + range}>
+        <div class="stack"><span class="meta">Change</span><span class=${'strong lg ' + (change >= 0 ? 'pos' : 'warn')}>${signed(change)}</span><span class="tiny dim">${rel(change, v0).trim() || 'from a standing start'}</span></div>
+        <div class="stack"><span class="meta">A month, on average</span><span class="strong lg">${signed(change / Math.max(1, vals.length / 30.4))}</span><span class="tiny dim">at this period's rate</span></div>
         <div class="stack"><span class="meta">Started at</span><span class="strong">${F.rupees(v0)}</span><span class="tiny dim">${F.shortDate(first.day)}</span></div>
         <div class="stack"><span class="meta">Average</span><span class="strong">${F.rupees(vals.reduce((sum, x) => sum + x, 0) / vals.length)}</span><span class="tiny dim">over ${F.count(vals.length, 'day')}</span></div>
         <div class="stack"><span class="meta">Highest</span><span class="strong pos">${F.rupees(hi)}</span><span class="tiny dim">${F.shortDate(dayOf(hi))}</span></div>
@@ -924,7 +1006,7 @@ function NetWorthTab() {
 
     <section class="card">
       <${CardHead} title=${idx == null ? 'Where it sits' : 'Where it sat on ' + F.shortDate(cur.day)} />
-      <div class="rows">
+      <div class="rows spread">
         ${groups.map((g) => html`<div class="row static slim"><span class="grow"><span class="title">${g.name}</span>
             <span class="catbar"><i style=${{ width: Math.min(100, (Math.abs(g.now) / assets) * 100) + '%', background: g.good < 0 ? 'var(--warn)' : g.key === 'usd' ? 'var(--usd)' : 'var(--accent)' }}></i></span></span>
           <span class="amt"><span class=${'title' + (g.good < 0 ? ' warn' : '')}>${F.rupees(g.good < 0 ? -g.now : g.now)}</span>
@@ -934,7 +1016,7 @@ function NetWorthTab() {
 
     ${movers.length > 0 && html`<section class="card">
       <${CardHead} title="What moved"><span class="meta">${F.shortDate(first.day)} to ${F.shortDate(cur.day)}</span><//>
-      <div class="rows">
+      <div class="rows spread">
         ${movers.map((m) => html`<div class="row static slim">
           ${S.isPerson(m.a) ? html`<span class=${'avatar sm' + (m.a.kind === 'payable' ? ' owe' : '')} aria-hidden="true">${m.a.name.slice(0, 1).toUpperCase()}</span>` : html`<${Glyph} row=${m.a} fallback="wallet" size=${32} />`}
           <span class="grow"><span class="title">${m.a.name}</span><span class="meta">now ${F.money(m.now, m.a.currency)}</span></span>
@@ -945,7 +1027,8 @@ function NetWorthTab() {
 
     ${steps.length > 0 && html`<section class="card">
       <${CardHead} title="Added each month"><span class="meta">faded = fell</span><//>
-      <${Columns} items=${steps} on=${steps.length - 1} label="Change in net worth each month" />
+      <${Columns} fill items=${steps} on=${stepAt} pick=${setStepAt} height=${96} />
+      <p class="readline"><span class="strong">${steps[stepAt].name}</span><span class=${steps[stepAt].dim ? 'warn' : 'pos'}>${steps[stepAt].dim ? '−' : '+'}${F.rupees(steps[stepAt].value)}</span></p>
     </section>`}
   </div>`;
 }
