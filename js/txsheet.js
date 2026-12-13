@@ -5,6 +5,7 @@ import * as S from './store.js';
 import * as F from './format.js';
 import { Icon, Glyph, Seg, Sheet, ConfirmButton } from './components.js';
 import { toast, markFresh, buzz } from './motion.js';
+import { afterSave } from './voice.js';
 
 const DIRS = [['lend', 'I lent'], ['repaid', 'They repaid'], ['borrow', 'I borrowed'], ['repay', 'I repaid']];
 const CLASS_NAME = { need: 'Need', want: 'Want' };
@@ -102,7 +103,7 @@ export function TxSheet({ initial, onClose }) {
     }
     markFresh(row.id);
     buzz();
-    toast(`${d.id ? 'Updated' : 'Saved'} · ${sign}${F.money(amount, cur)}`);
+    toast(`${d.id ? 'Updated' : 'Saved'} · ${sign}${F.money(amount, cur)}`, d.id ? '' : afterSave(row));
     onClose();
   };
 

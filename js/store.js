@@ -28,6 +28,7 @@ function load() {
         if (!Array.isArray(s.goals)) s.goals = [];
         if (!Array.isArray(s.notes)) s.notes = [];
         if (!Array.isArray(s.pots)) s.pots = [];
+        if (!s.prefs) s.prefs = {};
         if (!s.seen) s.seen = {};
         // Sample data is not the owner's: when a newer sample set ships, replace it.
         if (s.mode === 'sample' && s.sample !== SAMPLE_VERSION) return null;
@@ -49,7 +50,7 @@ function changed() {
   listeners.forEach((fn) => fn());
 }
 
-const sample = () => ({ ...seed(new Date()), mode: 'sample', seen: {}, sync: blankSync() });
+const sample = () => ({ ...seed(new Date()), mode: 'sample', seen: {}, prefs: (state && state.prefs) || {}, sync: blankSync() });
 
 export function init() {
   state = load();
@@ -269,6 +270,10 @@ export function ask(text) {
   return row;
 }
 
+// Choices about the app itself, kept on this device only (such as Blip's voice).
+export const pref = (key) => (state.prefs || {})[key];
+export function setPref(key, value) { state.prefs = { ...(state.prefs || {}), [key]: value }; changed(); }
+
 // Which notices the owner has acknowledged. Kept on this device only.
 export const isAcked = (id) => !!state.seen[id];
 export function ack(id) { state.seen[id] = today(); changed(); }
@@ -283,7 +288,7 @@ export function setHint(hint) { state.sync.hint = hint.trim(); save(); }
 
 // Leave sample mode: empty tables bound to one Sheet, ready for the first pull.
 export function enterRealMode(sheetId) {
-  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], notes: [], ledger: [], seen: {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
+  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], notes: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
   changed();
 }
 

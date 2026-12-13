@@ -37,17 +37,17 @@ let toasts = [];
 const watchers = new Set();
 const emit = () => watchers.forEach((f) => f());
 
-export function toast(text) {
+export function toast(text, more = '') {
   const id = Date.now() + Math.random();
-  toasts = [...toasts.slice(-1), { id, text }];
+  toasts = [...toasts.slice(-1), { id, text, more }];
   emit();
-  setTimeout(() => { toasts = toasts.filter((t) => t.id !== id); emit(); }, 2600);
+  setTimeout(() => { toasts = toasts.filter((t) => t.id !== id); emit(); }, more ? 3800 : 2600);
 }
 
 export function Toasts() {
   const [, bump] = useState(0);
   useEffect(() => { const f = () => bump((n) => n + 1); watchers.add(f); return () => watchers.delete(f); }, []);
-  return html`<div class="toasts" role="status" aria-live="polite">${toasts.map((t) => html`<div key=${t.id} class="toast"><i class="blip"></i>${t.text}</div>`)}</div>`;
+  return html`<div class="toasts" role="status" aria-live="polite">${toasts.map((t) => html`<div key=${t.id} class=${'toast' + (t.more ? ' two' : '')}><i class="blip"></i><span>${t.text}${t.more && html`<small>${t.more}</small>`}</span></div>`)}</div>`;
 }
 
 // ---- the row that was just saved glows once --------------------------------

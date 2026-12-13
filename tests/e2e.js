@@ -238,6 +238,22 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check((await p.getAttribute('.field[role="switch"]', 'aria-checked')) === 'true', 'a refund opens for editing as a refund');
   await p.click('.sheet [aria-label="Close"]');
 
+  // Blip's voice: a line on Home, a remark on saving, and a switch to turn the character off.
+  await p.goto(base + '#home'); await p.waitForSelector('.moodline');
+  const lively = (await p.textContent('.moodline')).trim();
+  check(lively.length > 8, 'Home opens with a line from Blip about how things stand');
+  await p.click('.fab');
+  for (const k of ['7', '0']) await key(k);
+  await p.click('.field:has-text("Category")'); await p.click('.picker .chip:has-text("Toiletries")');
+  await save();
+  check(/of the month|of the day|number \d+/.test(await p.locator('.toast').last().textContent()), 'saving an expense can earn a remark built from the ledger');
+  await p.goto(base + '#prefs'); await p.waitForSelector('#voice');
+  await p.click('#voice button:has-text("Just the facts")');
+  await p.goto(base + '#home'); await p.waitForSelector('.moodline');
+  const plain = (await p.textContent('.moodline')).trim();
+  check(plain !== lively && /\d|Nothing|No /.test(plain), 'the voice can be switched to plain facts');
+  await p.goto(base + '#prefs'); await p.click('#voice button:has-text("With character")');
+
   // Pots: money set aside inside an account shows as not free, without moving.
   await p.goto(base + '#wallet'); await p.waitForSelector('.pots');
   const nwPots = await p.evaluate(async () => Math.round((await import('./js/store.js')).netWorth().total));

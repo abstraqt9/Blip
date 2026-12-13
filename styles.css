@@ -408,6 +408,18 @@ button.col.on:hover .colbar i { background: var(--text); }
 .pacechart { flex: 1; }
 .pacechart svg { flex: 1 1 150px; min-height: 150px; }
 
+/* ---- Blip's voice ---- */
+.moodline, .voicesample { display: flex; align-items: center; gap: 10px; font-size: 15px; line-height: 1.4; color: var(--text); text-wrap: pretty; }
+.moodline { margin-top: -4px; }
+.moodline .mark, .voicesample .mark { flex: none; }
+.voicesample { padding: 12px 14px; border-radius: 14px; background: var(--raised); font-size: 14px; }
+.mark.watch { --mark: var(--warn); }
+.mark.sleepy { --mark: var(--usd); }
+.toast.two { border-radius: 18px; align-items: flex-start; text-align: left; }
+.toast.two .blip { margin-top: 6px; }
+.toast span { display: flex; flex-direction: column; gap: 2px; }
+.toast small { font-size: 12px; font-weight: 500; opacity: 0.75; }
+
 /* ---- forms ---- */
 .form { display: flex; flex-direction: column; gap: 8px; }
 .form > *, .sheet > * { flex-shrink: 0; }
@@ -558,6 +570,10 @@ input::placeholder { color: var(--dim); opacity: 1; }
   .mcol > :nth-child(3) { animation-delay: 160ms; }
   .mcol:nth-child(2) > * { animation-delay: 60ms; }
   .mcol:nth-child(3) > * { animation-delay: 120ms; }
+  .moodline { animation: rise 0.6s var(--ease) backwards; }
+  .mark.glad .ring1, .mark.glad .ring2 { animation-duration: 2s; }
+  .mark.watch .ring1, .mark.watch .ring2 { animation-duration: 1.4s; }
+  .mark.sleepy .ring1, .mark.sleepy .ring2 { animation-duration: 5.5s; }
   .seg > .thumb { transition: transform 0.32s var(--ease), width 0.32s var(--ease); }
   .monthname { animation: fade 0.3s both; }
   .selectlist { animation: dropIn 0.2s var(--ease) both; transform-origin: top center; }

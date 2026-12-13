@@ -8,6 +8,7 @@ import { Num, reduced, toast } from './motion.js';
 import { newDraft } from './txsheet.js';
 import * as Sync from './sync.js';
 import * as I from './insights.js';
+import * as V from './voice.js';
 
 const Header = ({ title, sub, back, children }) => html`<header class="viewhead">
   ${back && html`<a class="iconbtn" href=${back} aria-label="Back"><${Icon} name="left" stroke=${2} /></a>`}
@@ -122,7 +123,7 @@ function NoticeCard({ ui }) {
   if (!n) {
     return html`<section class="card big span2 notice quiet">
       <div class="cardhead"><h2 class="brandline"><${Mark} size=${18} />Blip noticed</h2></div>
-      <h3>Nothing new stands out</h3>
+      <h3>${V.playful() ? 'Nothing to flag. Enjoy the silence.' : 'Nothing new stands out'}</h3>
       <p class="body">Spending is close to your usual pattern and nothing is pressing on a budget or a goal. Blip looks again every time the numbers change.</p>
       ${cleared > 0 && html`<div class="actions"><button type="button" class="btn" onClick=${() => S.unackAll()}>Show cleared notes again</button></div>`}
       ${foot}
@@ -264,6 +265,7 @@ function GoalSheet({ goal, onClose }) {
 
 export function Home({ ui }) {
   const cols = useCols();
+  const feel = V.mood();
   const today = S.today();
   const [weekDay, setWeekDay] = useState(today);
   const [heatDay, setHeatDay] = useState(today);
@@ -348,6 +350,7 @@ export function Home({ ui }) {
       <a class="iconbtn" href="#categories" aria-label="Categories and tags"><${Icon} name="tree" /></a>
       <a class="iconbtn" href="#prefs" aria-label="Preferences"><${Icon} name="sliders" /></a>
     <//>
+    <p class=${'moodline ' + feel.tone} key=${feel.line}><${Mark} size=${22} tone=${feel.tone} /><span>${feel.line}</span></p>
     <div class="pillrow"><${SyncPill} /></div>
 
     <div class="dash">
@@ -1164,6 +1167,12 @@ export function Prefs() {
       ${!real && html`<${ConfirmButton} label="Reset the sample data" confirmLabel="Tap again to erase and reset" onConfirm=${() => S.resetToSample()} cls="btn danger wide" />`}
     </section>
 
+    <section class="card">
+      <${CardHead} title="Blip's voice" />
+      <${Seg} small id="voice" options=${[['playful', 'With character'], ['plain', 'Just the facts']]} value=${V.playful() ? 'playful' : 'plain'} onPick=${(v) => S.setPref('voice', v)} />
+      <p class="meta">${V.playful() ? 'Blip comments on what it sees: a line on Home, a remark when you save. Every line is built from your numbers.' : 'Blip states the figures and nothing else.'}</p>
+      <p class="voicesample"><${Mark} size=${18} tone=${V.mood().tone} />${V.mood().line}</p>
+    </section>
     <section class="about"><${Mark} size=${36} /><div class="stack"><span class="strong">Blip</span><span class="meta">Every expense is a blip. <a class="inlinelink" href="./privacy.html">Privacy</a></span></div></section>
   </div>`;
 }

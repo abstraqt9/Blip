@@ -54,11 +54,11 @@ export function Glyph({ row, fallback = 'dot', size = 36 }) {
 }
 
 // The brand mark: a dot sending out a ring, like a blip on a radar.
-export function Mark({ size = 28 }) {
-  return html`<svg class="mark" aria-hidden="true" width=${size} height=${size} viewBox="0 0 64 64" fill="none">
-    <circle class="ring2" cx="32" cy="32" r="25" stroke="var(--accent)" stroke-width="3" opacity="0.25" />
-    <circle class="ring1" cx="32" cy="32" r="16" stroke="var(--accent)" stroke-width="4" opacity="0.6" />
-    <circle cx="32" cy="32" r="7.5" fill="var(--accent)" />
+export function Mark({ size = 28, tone = '' }) {
+  return html`<svg class=${'mark ' + tone} aria-hidden="true" width=${size} height=${size} viewBox="0 0 64 64" fill="none">
+    <circle class="ring2" cx="32" cy="32" r="25" stroke="var(--mark, var(--accent))" stroke-width="3" opacity="0.25" />
+    <circle class="ring1" cx="32" cy="32" r="16" stroke="var(--mark, var(--accent))" stroke-width="4" opacity="0.6" />
+    <circle cx="32" cy="32" r="7.5" fill="var(--mark, var(--accent))" />
   </svg>`;
 }
 

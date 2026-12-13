@@ -44,6 +44,27 @@ their MoneyThings workflow. Expect large changes.
 - **Motion:** content rises into place, numbers count up, charts draw in,
   presses give feedback. All of it sits inside a `prefers-reduced-motion`
   query in `styles.css` and in `motion.js`, and must stay that way.
+- **No empty space inside cards.** The owner flagged every card that ended
+  short of its neighbour. Where cards in a row differ in height, either a
+  chart grows to fill (`Columns` / `PairColumns` with `fill`), a list spreads
+  its rows (`.rows.spread`, `.elastic`), or the screen stacks its cards into
+  columns itself (`useCols` plus `.mcols` in `views.js`: Home's lower half
+  and Insights > Spending). Check new cards at 1180px and 1280px wide.
+- **No native controls.** Drop-downs are `Select`, short choices are `Seg`,
+  the date and time are picked in `WhenPicker` (`txsheet.js`). The owner
+  rejected the browser's own select and date pickers as off-style.
+- **Sheets are drawn at the top of the page** (`Layer` in `components.js`),
+  not inside the card that opened them. An element that has been animated
+  with a transform boxes in anything "fixed" inside it, which once left the
+  dimmed background covering only part of the screen. For the same reason
+  entrance animations use `backwards`, never `both`.
+- **The transaction sheet shows three fields** (category, account, note);
+  when, place, need or want and refund sit under "More details".
+- **Blip has a voice** (`js/voice.js`): one line on Home about how things
+  stand and a remark after saving, each computed from the ledger, never
+  canned praise. The owner asked for character; a switch in Preferences
+  turns it to plain facts. Keep lines short, dry and true; no exclamation
+  marks, no scolding.
 - **Notices are arithmetic, done in the app.** The top card on Home ("Blip
   noticed") is worked out from the ledger on the device: instant, offline,
   the same every time, and each notice shows its numbers. A trend must have
@@ -112,7 +133,8 @@ their MoneyThings workflow. Expect large changes.
   drag across on the net worth screen), sheet chrome.
 - `js/insights.js` — what Blip notices: the ranked notices behind the top card
   on Home, how each goal is scored, and the first reading of a goal sentence.
-- `js/txsheet.js` — add/edit transaction sheet and pickers.
+- `js/voice.js` — Blip's voice: the mood line on Home and remarks on saving.
+- `js/txsheet.js` — add/edit transaction sheet, pickers, date and time picker.
 - `js/views.js` — the screens. `js/app.js` — routing and navigation.
 - `vendor/htm-preact.js` — Preact + htm, vendored so the app works offline.
 - `sw.js` — offline cache. Bump `CACHE` and keep `FILES` current whenever a
