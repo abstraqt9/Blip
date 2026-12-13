@@ -109,6 +109,10 @@ their MoneyThings workflow. Expect large changes.
 - **Connection:** the owner does not want hourly Google sign-in. The planned
   replacement is a script attached to the Sheet plus a private link or
   password. Not started; the owner wants feature work first.
+- **Navigation icons are Blip's own** (`NavIcon` in `components.js`), not a
+  stock set: each carries a solid dot, the blip, over a softly filled shape.
+  The owner rejected the earlier generic line icons. Small utility glyphs
+  (chevrons, close, tick, plus, search) stay as plain strokes in `Icon`.
 - **Icons:** accounts, categories and sub-categories carry an `icon` column
   holding one emoji, editable in the app. The owner likes the 3D icons from
   thiings.co (used by MoneyThings). Its terms allow free downloads for

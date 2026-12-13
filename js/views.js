@@ -3,7 +3,7 @@
 import { html, useState, useEffect } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, Glyph, Mark, TxRow, txView, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
+import { Icon, NavIcon, Glyph, Mark, TxRow, txView, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
 import { Num, reduced, toast } from './motion.js';
 import { newDraft } from './txsheet.js';
 import * as Sync from './sync.js';
@@ -347,8 +347,8 @@ export function Home({ ui }) {
   const plan = cols === 3 ? [['where', 'lent'], ['heat', 'cash'], ['goals', 'recent']] : cols === 2 ? [['where', 'heat', 'lent'], ['goals', 'cash', 'recent']] : [['where', 'heat', 'goals', 'lent', 'cash', 'recent']];
   return html`<div class="view">
     <${Header} title=${F.greeting()} sub=${F.todayLabel()}>
-      <a class="iconbtn" href="#categories" aria-label="Categories and tags"><${Icon} name="tree" /></a>
-      <a class="iconbtn" href="#prefs" aria-label="Preferences"><${Icon} name="sliders" /></a>
+      <a class="iconbtn" href="#categories" aria-label="Categories and tags"><${NavIcon} name="categories" size=${22} /></a>
+      <a class="iconbtn" href="#prefs" aria-label="Preferences"><${NavIcon} name="prefs" size=${22} /></a>
     <//>
     <p class=${'moodline ' + feel.tone} key=${feel.line}><${Mark} size=${22} tone=${feel.tone} /><span>${feel.line}</span></p>
     <div class="pillrow"><${SyncPill} /></div>
@@ -462,7 +462,7 @@ export function Activity({ ui, filters, setFilters }) {
   const jump = (i) => { const el = document.getElementById('day-' + strip[i].day); if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
   return html`<div class="view">
     <${Header} title="Activity">
-      <button type="button" class=${'iconbtn' + (active.length ? ' has' : '')} aria-label=${active.length ? `Filters, ${active.length} on` : 'Filters'} onClick=${() => setFiltering(true)}><${Icon} name="sliders" />${active.length > 0 && html`<i class="badge">${active.length}</i>`}</button>
+      <button type="button" class=${'iconbtn' + (active.length ? ' has' : '')} aria-label=${active.length ? `Filters, ${active.length} on` : 'Filters'} onClick=${() => setFiltering(true)}><${NavIcon} name="prefs" size=${22} />${active.length > 0 && html`<i class="badge">${active.length}</i>`}</button>
       <button type="button" class="iconbtn" aria-label="Search" aria-pressed=${searching} onClick=${() => { setSearching(!searching); if (searching) setFilters({ q: '' }); }}><${Icon} name="search" /></button>
     <//>
     ${searching && html`<div><label class="sr" for="tx-search">Search transactions</label>

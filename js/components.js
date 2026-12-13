@@ -45,6 +45,33 @@ export function Icon({ name, size = 20, stroke = 1.75 }) {
     stroke-width=${stroke} stroke-linecap="round" stroke-linejoin="round"><path d=${PATHS[name] || PATHS.dot} /></svg>`;
 }
 
+// Navigation icons, drawn for Blip. They share one idea with the brand mark: every icon carries
+// a blip (a solid dot) as its focal point, over a softly filled shape. Parts: .nf is the soft fill,
+// .nd the dot, .nr a ring that pings once when the icon becomes the current one.
+const NAV = {
+  // a house whose door is the blip
+  home: (h) => h`<path class="nf" d="M4 10.4 12 3.8l8 6.6v7.3a2.8 2.8 0 0 1-2.8 2.8H6.8A2.8 2.8 0 0 1 4 17.7z" /><path d="M4 10.4 12 3.8l8 6.6v7.3a2.8 2.8 0 0 1-2.8 2.8H6.8A2.8 2.8 0 0 1 4 17.7z" /><circle class="nr" cx="12" cy="14.6" r="2" /><circle class="nd" cx="12" cy="14.6" r="2" />`,
+  // a trace across a screen, ending in the latest blip
+  activity: (h) => h`<rect class="nf" x="3" y="4.5" width="18" height="15" rx="4.2" /><rect x="3" y="4.5" width="18" height="15" rx="4.2" /><path d="M5.9 12.9h2l1.9-4.3 2.9 7 1.7-4.2" /><circle class="nr" cx="17" cy="11.2" r="1.9" /><circle class="nd" cx="17" cy="11.2" r="1.9" />`,
+  // three bars, with the blip marking the peak
+  insights: (h) => h`<rect class="nf" x="2.9" y="14" width="5.2" height="6.6" rx="2" /><rect class="nf" x="9.4" y="9.2" width="5.2" height="11.4" rx="2" /><rect class="nf" x="15.9" y="12" width="5.2" height="8.6" rx="2" />
+    <rect x="2.9" y="14" width="5.2" height="6.6" rx="2" /><rect x="9.4" y="9.2" width="5.2" height="11.4" rx="2" /><rect x="15.9" y="12" width="5.2" height="8.6" rx="2" /><circle class="nr" cx="12" cy="4.4" r="2.1" /><circle class="nd" cx="12" cy="4.4" r="2.1" />`,
+  // a wallet whose clasp is the blip
+  wallet: (h) => h`<path class="nf" d="M3 8.2A3.2 3.2 0 0 1 6.2 5h10.3a2 2 0 0 1 2 2v1.4H19a2 2 0 0 1 2 2v7.1a2 2 0 0 1-2 2H6.2A3.2 3.2 0 0 1 3 16.3z" /><path d="M3 8.2A3.2 3.2 0 0 1 6.2 5h10.3a2 2 0 0 1 2 2v1.4H19a2 2 0 0 1 2 2v7.1a2 2 0 0 1-2 2H6.2A3.2 3.2 0 0 1 3 16.3zM3.2 8.4h15" /><circle class="nr" cx="16.6" cy="13.9" r="1.8" /><circle class="nd" cx="16.6" cy="13.9" r="1.8" />`,
+  // a person, and the money that sits between you
+  people: (h) => h`<circle class="nf" cx="9" cy="8" r="3.4" /><circle cx="9" cy="8" r="3.4" /><path d="M2.8 19.8a6.2 6.2 0 0 1 12.4 0" /><path d="M18.4 6.4a4.4 4.4 0 0 1 0 6.6" /><circle class="nr" cx="18.2" cy="17.4" r="1.9" /><circle class="nd" cx="18.2" cy="17.4" r="1.9" />`,
+  // tiles, one of them the blip
+  categories: (h) => h`<rect class="nf" x="3.5" y="3.5" width="7.4" height="7.4" rx="2.4" /><rect class="nf" x="13.1" y="3.5" width="7.4" height="7.4" rx="2.4" /><rect class="nf" x="3.5" y="13.1" width="7.4" height="7.4" rx="2.4" />
+    <rect x="3.5" y="3.5" width="7.4" height="7.4" rx="2.4" /><rect x="13.1" y="3.5" width="7.4" height="7.4" rx="2.4" /><rect x="3.5" y="13.1" width="7.4" height="7.4" rx="2.4" /><circle class="nr" cx="16.8" cy="16.8" r="2.7" /><circle class="nd" cx="16.8" cy="16.8" r="2.7" />`,
+  // two sliders whose knobs are blips
+  prefs: (h) => h`<path d="M3.5 8h3M12.6 8h7.9M3.5 16h7.9M17.5 16h3" /><circle class="nf" cx="9.6" cy="8" r="2.9" /><circle cx="9.6" cy="8" r="2.9" /><circle class="nr" cx="14.4" cy="16" r="2.6" /><circle class="nd" cx="14.4" cy="16" r="2.6" />`,
+};
+
+export function NavIcon({ name, size = 24 }) {
+  return html`<svg class="navicon" aria-hidden="true" width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${(NAV[name] || NAV.home)(html)}</svg>`;
+}
+
 // The picture for an account or category: its emoji, or a plain glyph if it has none.
 export function Glyph({ row, fallback = 'dot', size = 36 }) {
   const cls = 'tile' + (size < 36 ? ' sm' : size > 36 ? ' lg' : '');

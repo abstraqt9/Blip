@@ -2,7 +2,7 @@
 
 import { html, render, useState, useEffect } from '../vendor/htm-preact.js';
 import * as S from './store.js';
-import { Icon, Mark } from './components.js';
+import { Icon, Mark, NavIcon } from './components.js';
 import { Toasts } from './motion.js';
 import { TxSheet, newDraft, draftFrom } from './txsheet.js';
 import { Home, Activity, Wallet, People, Insights, Categories, Prefs, SyncPill } from './views.js';
@@ -11,8 +11,8 @@ import * as Sync from './sync.js';
 const ROUTES = ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs'];
 const routeNow = () => { const h = location.hash.slice(1); return ROUTES.includes(h) ? h : 'home'; };
 
-const TABS = [['home', 'Home', 'home'], ['activity', 'Activity', 'list'], ['insights', 'Insights', 'chart'], ['wallet', 'Wallet', 'wallet']];
-const SIDE = [...TABS, ['people', 'Lent and borrowed', 'people'], ['categories', 'Categories', 'tree'], ['prefs', 'Preferences', 'sliders']];
+const TABS = [['home', 'Home', 'home'], ['activity', 'Activity', 'activity'], ['insights', 'Insights', 'insights'], ['wallet', 'Wallet', 'wallet']];
+const SIDE = [...TABS, ['people', 'Lent and borrowed', 'people'], ['categories', 'Categories', 'categories'], ['prefs', 'Preferences', 'prefs']];
 const section = (route) => (route === 'budgets' || route === 'networth' ? 'insights' : route === 'people' ? 'wallet' : route);
 
 function App() {
@@ -46,7 +46,7 @@ function App() {
       <a class="brand" href="#home"><${Mark} size=${30} /><span>Blip</span></a>
       <button type="button" class="btn primary wide" onClick=${() => ui.openTx()}><${Icon} name="plus" size=${18} stroke=${2.25} /> New transaction</button>
       ${SIDE.map(([id, label, icon]) => html`<a href=${'#' + id} class=${(id === 'people' || id === 'categories' || id === 'prefs' ? route === id : here === id && route !== 'people') ? 'on' : ''}
-        aria-current=${route === id ? 'page' : null}><${Icon} name=${icon} size=${18} />${label}</a>`)}
+        aria-current=${route === id ? 'page' : null}><${NavIcon} name=${icon} size=${22} />${label}</a>`)}
       <div class="sidefoot"><${SyncPill} /></div>
     </nav>
 
@@ -61,9 +61,9 @@ function App() {
     </main>
 
     <nav class="tabs" aria-label="Main">
-      ${TABS.slice(0, 2).map(([id, label, icon]) => html`<a href=${'#' + id} class=${here === id ? 'on' : ''} aria-current=${route === id ? 'page' : null}><${Icon} name=${icon} size=${22} />${label}</a>`)}
+      ${TABS.slice(0, 2).map(([id, label, icon]) => html`<a href=${'#' + id} class=${here === id ? 'on' : ''} aria-current=${route === id ? 'page' : null}><${NavIcon} name=${icon} size=${24} />${label}</a>`)}
       <button type="button" class="fab" aria-label="New transaction" onClick=${() => ui.openTx()}><${Icon} name="plus" size=${24} stroke=${2.25} /></button>
-      ${TABS.slice(2).map(([id, label, icon]) => html`<a href=${'#' + id} class=${here === id ? 'on' : ''} aria-current=${route === id ? 'page' : null}><${Icon} name=${icon} size=${22} />${label}</a>`)}
+      ${TABS.slice(2).map(([id, label, icon]) => html`<a href=${'#' + id} class=${here === id ? 'on' : ''} aria-current=${route === id ? 'page' : null}><${NavIcon} name=${icon} size=${24} />${label}</a>`)}
     </nav>
 
     ${sheet && html`<${TxSheet} key=${sheet.id || 'new'} initial=${sheet} onClose=${() => setSheet(null)} />`}

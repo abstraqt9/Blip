@@ -91,6 +91,14 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding:
 .tabs a { position: relative; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); transition: color 0.2s; }
 .tabs a svg { transition: transform 0.3s var(--ease); }
 .tabs a.on { color: var(--accent); }
+.navicon { overflow: visible; flex: none; }
+.navicon .nf { fill: currentColor; stroke: none; opacity: 0.1; transition: opacity 0.25s; }
+.navicon .nd { fill: currentColor; stroke: none; }
+.navicon .nr { fill: none; stroke: currentColor; stroke-width: 1.2; opacity: 0; }
+.tabs a.on .navicon .nf, .side a.on .navicon .nf { opacity: 0.26; }
+.tabs a.on .navicon .nd, .side a.on .navicon .nd { fill: var(--accent); }
+.side a.on .navicon { color: var(--text); }
+.tabs a { font-weight: 500; letter-spacing: 0.01em; }
 .tabs a.on svg { transform: translateY(-2px) scale(1.08); }
 .fab { position: relative; justify-self: center; width: 52px; height: 52px; border-radius: 26px; border: 0; background: var(--accent-fill); color: var(--accent-fill-ink); display: flex; align-items: center; justify-content: center; transition: transform 0.15s var(--ease); }
 .fab:active { transform: scale(0.92); }
@@ -580,6 +588,9 @@ input::placeholder { color: var(--dim); opacity: 1; }
   .mark.glad .ring1, .mark.glad .ring2 { animation-duration: 2s; }
   .mark.watch .ring1, .mark.watch .ring2 { animation-duration: 1.4s; }
   .mark.sleepy .ring1, .mark.sleepy .ring2 { animation-duration: 5.5s; }
+  .navicon .nd, .navicon .nr { transform-box: fill-box; transform-origin: center; }
+  .tabs a.on .navicon .nd, .side a.on .navicon .nd { animation: popIn 0.45s var(--ease) backwards; }
+  .tabs a.on .navicon .nr, .side a.on .navicon .nr { animation: ping 0.9s ease-out 1; }
   .seg > .thumb { transition: transform 0.32s var(--ease), width 0.32s var(--ease); }
   .monthname { animation: fade 0.3s both; }
   .selectlist { animation: dropIn 0.2s var(--ease) both; transform-origin: top center; }
