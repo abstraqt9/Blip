@@ -11,9 +11,10 @@ export const TABLES = {
   budgets: { cols: ['category', 'amount'], numeric: ['amount'], bool: [] },
   rates: { cols: ['date', 'usd_inr'], numeric: ['usd_inr'], bool: [] },
   goals: { cols: ['id', 'text', 'kind', 'category', 'subcategory', 'word', 'period', 'limit', 'days', 'created', 'archived'], numeric: ['limit'], bool: ['archived'] },
+  notes: { cols: ['id', 'created', 'from', 'tone', 'tag', 'title', 'body', 'facts', 'q', 'expires', 'seen'], numeric: [], bool: [] },
 };
 export const DATA_TABS = Object.keys(TABLES);
-export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals'];
+export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals', 'notes'];
 const lastCol = (tab) => String.fromCharCode(64 + TABLES[tab].cols.length);
 export const dataRange = (tab) => `${tab}!A2:${lastCol(tab)}`;
 
@@ -29,6 +30,7 @@ export const KEY = {
   budgets: (r) => r.category,
   rates: (r) => r.date,
   goals: (r) => r.id,
+  notes: (r) => r.id,
 };
 
 export function toCells(tab, row) {
@@ -105,6 +107,14 @@ export function problem(tab, r, accountIds) {
     }
     return '';
   }
+  if (tab === 'notes') {
+    if (!r.id) return 'no id';
+    if (!r.title) return 'no title';
+    if (r.from !== 'claude' && r.from !== 'app') return `from "${r.from}" is not claude or app`;
+    if (!['warn', 'good', 'note'].includes(r.tone)) r.tone = 'note';
+    r.created = r.created.slice(0, 10); r.expires = r.expires.slice(0, 10); r.seen = r.seen.slice(0, 10);
+    return '';
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return 'date is not YYYY-MM-DD';
   if (!(Number.isFinite(r.usd_inr) && r.usd_inr > 0)) return 'usd_inr is not a number above zero';
   return '';
@@ -163,12 +173,24 @@ export const SCHEMA_DOC = [
   ['goals', 'days', 'weekdays or blank', 'cap per day only: count only Monday to Friday. A daily cap is met when most days (seven in ten) are under it.'],
   ['goals', 'created', 'YYYY-MM-DD', 'When the goal was set.'],
   ['goals', 'archived', 'TRUE | FALSE', 'TRUE retires the goal.'],
+  ['notes', '(rule)', 'messages between Claude and the owner', 'Claude writes what it found in the data (from = claude); the app shows it in the top card on Home. The owner asks for a fresh look or asks a question from the app (from = app). Each side marks the other side\'s rows as seen and changes nothing else in them.'],
+  ['notes', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
+  ['notes', 'created', 'YYYY-MM-DD', 'When the row was written.'],
+  ['notes', 'from', 'claude | app', 'claude: an observation for the owner. app: a request from the owner (title holds the question, or "Look again").'],
+  ['notes', 'tone', 'warn | good | note', 'warn: needs attention. good: good news. note: worth knowing.'],
+  ['notes', 'tag', 'text', 'One or two words for the kind of note, such as Pattern, Subscriptions, Data quality.'],
+  ['notes', 'title', 'text', 'The finding in one short sentence, with its main number.'],
+  ['notes', 'body', 'text', 'Two or three sentences: the evidence, the comparison it rests on, and anything that could explain it away.'],
+  ['notes', 'facts', 'text', 'Up to three figures behind the finding, written as "Label: value | Label: value". Every figure must come from a calculation on the ledger, never an estimate.'],
+  ['notes', 'q', 'text or blank', 'A search word that brings up the expenses concerned in Activity.'],
+  ['notes', 'expires', 'YYYY-MM-DD or blank', 'Hide the note after this day. Blank keeps it until the owner clears it.'],
+  ['notes', 'seen', 'YYYY-MM-DD or blank', 'For from = claude: the day the owner pressed "Got it" (written by the app). For from = app: the day Claude dealt with the request (written by Claude).'],
 ];
 
-const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, schema: 6 };
+const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, notes: 6, schema: 7 };
 const cell = (text, bold) => ({ userEnteredValue: { stringValue: text }, ...(bold ? { userEnteredFormat: { textFormat: { bold: true } } } : {}) });
 
-// Body for spreadsheets.create: six tabs, bold frozen header rows, the schema tab filled in.
+// Body for spreadsheets.create: one tab per table plus the schema tab, bold frozen header rows, the schema tab filled in.
 export function newSpreadsheet(title) {
   const sheet = (name, rows) => ({
     properties: { sheetId: TAB_IDS[name], title: name, gridProperties: { frozenRowCount: 1 } },

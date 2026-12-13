@@ -42,7 +42,7 @@ export function starterCategories() {
 }
 
 // Raise this when the sample data changes, so devices still on sample data pick up the new set.
-export const SAMPLE_VERSION = 3;
+export const SAMPLE_VERSION = 4;
 
 export function seed(today) {
   const r = rng(20261212);
@@ -229,7 +229,7 @@ export function seed(today) {
     if (row.subcategory === 'movies') row.place = 'City cinema';
   });
   const recentSpends = ledger.filter((row) => row.type === 'expense' && row.subcategory === 'eating-out').sort((a, b) => (a.ts < b.ts ? 1 : -1));
-  if (recentSpends[1]) Object.assign(recentSpends[1], { source: 'claude', flag: 'guessed the category from "' + recentSpends[1].note + '"' });
+  if (recentSpends[1]) Object.assign(recentSpends[1], { source: 'claude', flag: 'guessed the category from “' + recentSpends[1].note + '”' });
   if (recentSpends[3]) Object.assign(recentSpends[3], { source: 'claude', flag: 'no account named: assumed ' + accounts.find((a) => a.id === recentSpends[3].account).name });
 
   const goal = (id, text, kind, extra) => ({ id, text, kind, category: '', subcategory: '', word: '', period: '', limit: '', days: '', created: iso(daysBack(45), 0, 0).slice(0, 10), archived: false, ...extra });
@@ -241,5 +241,18 @@ export function seed(today) {
   ];
 
   ledger.sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  return { schema: 1, sample: SAMPLE_VERSION, accounts, categories, budgets, rates, goals, ledger };
+
+  // One note of the kind Claude writes after looking through the ledger: its figures are worked out here.
+  const since = iso(daysBack(89), 0, 0);
+  const spends = ledger.filter((row) => row.type === 'expense' && row.currency === 'INR' && row.ts >= since);
+  const small = spends.filter((row) => row.amount < 100), sumOf = (list) => list.reduce((t, row) => t + row.amount, 0);
+  const pct = (x) => Math.round(x * 100) + '%';
+  const notes = spends.length ? [{
+    id: 'n-small', created: iso(daysBack(1), 0, 0).slice(0, 10), from: 'claude', tone: 'note', tag: 'Proportion',
+    title: `Small buys are ${pct(small.length / spends.length)} of your entries but ${pct(sumOf(small) / sumOf(spends))} of the money`,
+    body: 'Over the last 90 days, purchases under ₹100 are a large share of what you log and a small share of what you spend. Cutting them will be felt daily and barely move the total; the few large purchases decide the month.',
+    facts: `Under ₹100: ${small.length} of ${spends.length} | Their total: ₹${Math.round(sumOf(small)).toLocaleString('en-IN')} | All spending: ₹${Math.round(sumOf(spends)).toLocaleString('en-IN')}`,
+    q: '', expires: '', seen: '',
+  }] : [];
+  return { schema: 1, sample: SAMPLE_VERSION, accounts, categories, budgets, rates, goals, notes, ledger };
 }

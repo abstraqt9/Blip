@@ -121,7 +121,7 @@ const text = (p) => p.textContent('main');
   google.reset();
   const a = await device(browser, base);
   await connect(a);
-  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,schema', 'connecting creates a Sheet with the seven tabs');
+  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,notes,schema', 'connecting creates a Sheet with the eight tabs');
   check(google.tab('schema').length > 30, 'the schema tab is filled in');
   check(ledgerRows().length === 0, 'no sample transaction reaches the Sheet');
   check(google.tab('accounts').length === 1, 'no sample account reaches the Sheet');
@@ -171,6 +171,19 @@ const text = (p) => p.textContent('main');
   await a.goto(base + '#prefs'); await upToDate(a);
   const goalRows = google.tab('goals').slice(1);
   check(goalRows.length === 2 && goalRows[1][2] === 'cap' && goalRows[1][7] === 150 && goalRows[1][8] === 'weekdays' && goalRows[0][0] === 'g0alchat', 'a goal added in the app is written to the goals tab as a rule, beside the other writer\'s');
+
+  // 3c. Notes: Claude's finding shows in the top card; "Got it" is written back; a request from the app reaches the Sheet.
+  google.tab('notes').push(['n0teclde', '2026-12-12', 'claude', 'note', 'Pattern', 'Three subscriptions do the same job', 'Two of them were not opened this month.', 'Monthly: ₹2,400 | Overlap: 3', '', '', '']);
+  await syncNow(a);
+  await a.goto(base + '#home'); await a.waitForSelector('.notice');
+  for (let i = 0; i < 6 && !/Three subscriptions/.test(await a.textContent('.notice h3')); i++) await a.click('.notice [aria-label="Next note"]');
+  check(/From Claude · Pattern/.test(await a.textContent('.notice')) && /₹2,400/.test(await a.textContent('.notice .facts')), 'a note written by Claude shows in the top card with its figures');
+  await a.click('.notice button:has-text("Got it")');
+  await a.click('.notice button:has-text("Ask Claude")'); await a.fill('#ask-text', 'Why was October expensive?'); await a.click('.sheet button[type="submit"]');
+  check(/Asked Claude on/.test(await a.textContent('.askline')), 'a question for Claude shows as waiting');
+  await a.goto(base + '#prefs'); await upToDate(a);
+  const noteRows = google.tab('notes').slice(1);
+  check(noteRows.length === 2 && /^\d{4}-\d{2}-\d{2}$/.test(noteRows[0][10]) && noteRows[1][2] === 'app' && noteRows[1][5] === 'Why was October expensive?' && noteRows[1][10] === '', 'clearing a note and asking a question are both written to the notes tab');
 
   // 4. A second device finds the same Sheet and gets the same data.
   const b = await device(browser, base);

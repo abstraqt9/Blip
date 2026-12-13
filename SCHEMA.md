@@ -145,3 +145,36 @@ How the app scores a goal (in `js/insights.js`):
 Turning a fuzzy sentence into a rule is the judgement step. The app makes a
 first reading as the owner types; Claude in chat can write a better rule
 straight into this tab.
+
+## `notes`
+
+Messages between Claude and the owner. Claude writes what it found by reading
+the whole ledger (`from` = `claude`); the app shows those in the top card on
+Home, marked "From Claude". The owner asks for a fresh look, or asks a
+question, from the app (`from` = `app`). Each side marks the other side's rows
+as seen and changes nothing else in them.
+
+| Column | Meaning |
+|---|---|
+| `id` | Unique id, 8 random lower-case letters and digits. |
+| `created` | `YYYY-MM-DD` the row was written. |
+| `from` | `claude`: an observation for the owner. `app`: a request from the owner. |
+| `tone` | `warn`, `good` or `note`. |
+| `tag` | One or two words for the kind of note (Pattern, Subscriptions, Data quality). |
+| `title` | The finding in one short sentence with its main number. For a request: the question, or "Look again". |
+| `body` | Two or three sentences: the evidence, what it is compared with, and what could explain it away. |
+| `facts` | Up to three figures as `Label: value \| Label: value`. |
+| `q` | Optional search word that brings up the expenses concerned. |
+| `expires` | Optional `YYYY-MM-DD` after which the note is hidden. |
+| `seen` | `from` = `claude`: the day the owner pressed "Got it" (written by the app). `from` = `app`: the day Claude dealt with the request (written by Claude). |
+
+Rules for Claude when writing a note:
+
+- Every figure comes from a calculation over the ledger rows, never from
+  reading them by eye or estimating.
+- Say what the figure is compared with, and name the dull explanation if there
+  is one (fewer entries may mean less logging, not less spending).
+- Leave out rows whose time is `00:00` when the claim is about time of day.
+- Writing nothing is a valid result. Do not fill the card to look useful.
+- Do not repeat what the app already works out (budget pace, a sub-category
+  above usual, goals): add what fixed checks cannot see.

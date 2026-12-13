@@ -53,6 +53,14 @@ their MoneyThings workflow. Expect large changes.
   strict: a card that cries wolf gets ignored. Claude's part is judgement
   (turning a fuzzy goal into a rule, observations code cannot make), written
   into the Sheet from chat; an in-app button cannot call Claude.
+- **Two kinds of notice share the card.** The app's own are instant
+  arithmetic. Claude's come through the `notes` tab ("From Claude"): a pass
+  over the whole ledger for what fixed checks cannot see (what matters in
+  proportion, things that substitute for each other, data-quality doubts).
+  The owner's view, borne out by a trial on their real data, is that this
+  second kind is the more valuable; the first kind are its instruments. The
+  owner asks for a look from the card, which writes a row Claude reads on its
+  next run. None of this flows until the Sheet is connected.
 - **Goals** are a sentence plus a checkable rule (`goals` tab in `SCHEMA.md`).
   "Got it" on a notice is remembered on the device only (`seen` in the store).
 - **Habits** (something clustering late at night or on one weekday) are found

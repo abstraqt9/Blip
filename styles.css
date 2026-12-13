@@ -361,6 +361,9 @@ button.col.on:hover .colbar i { background: var(--text); }
 .flagbox .btn { flex: none; min-height: 40px; background: var(--card); }
 .meta.pad { padding: 4px 4px 8px; }
 
+.askline { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.askline .more { min-height: 28px; }
+
 /* ---- forms ---- */
 .form { display: flex; flex-direction: column; gap: 8px; }
 .form label, .formlabel { font-size: 13px; color: var(--muted); margin-top: 6px; }

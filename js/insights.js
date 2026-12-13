@@ -201,9 +201,9 @@ export function notices() {
   for (const g of S.goals()) {
     const st = goalStatus(g);
     if (st.state === 'behind') out.push({ id: `goal:${g.id}:${month}:behind:${bucket(st.amount, 500)}`, tone: 'warn', tag: 'Goal', icon: '', href: '#home', weight: 3.2e6 + st.amount,
-      title: st.earn ? `Behind on "${g.text}"` : `Slipping on "${g.text}"`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
+      title: st.earn ? `Behind on “${g.text}”` : `Slipping on “${g.text}”`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
     else if (st.state === 'ahead' && dom >= 7) out.push({ id: `goal:${g.id}:${month}:ahead`, tone: 'good', tag: 'Goal', icon: '', href: '#home', weight: 500,
-      title: st.earn ? `Reached: "${g.text}"` : `On track with "${g.text}"`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
+      title: st.earn ? `Reached: “${g.text}”` : `On track with “${g.text}”`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
   }
 
   // A single large expense in the last week.
@@ -231,8 +231,15 @@ export function notices() {
     const newest = toCheck[0];
     out.push({ id: `check:${toCheck.length}:${newest.id}`, tone: 'note', tag: 'To check', icon: '', review: true, weight: 6e6,
       title: `${toCheck.length} ${toCheck.length === 1 ? 'entry' : 'entries'} logged from chat ${toCheck.length === 1 ? 'needs' : 'need'} a look`,
-      body: `Something was assumed when ${toCheck.length === 1 ? 'it was' : 'they were'} added, for example "${newest.flag}". Confirm or fix ${toCheck.length === 1 ? 'it' : 'them'} so the numbers can be trusted.`,
+      body: `Something was assumed when ${toCheck.length === 1 ? 'it was' : 'they were'} added, for example “${newest.flag}”. Confirm or fix ${toCheck.length === 1 ? 'it' : 'them'} so the numbers can be trusted.`,
       facts: [['Waiting', String(toCheck.length)], ['Worth', F.rupees(toCheck.reduce((t, x) => t + S.toInr(x.amount, x.currency, S.dayKey(x.ts)), 0))], ['Oldest', F.shortDate(toCheck[toCheck.length - 1].ts)]] });
+  }
+
+  // What Claude wrote after looking through the ledger (the notes tab).
+  for (const n of S.claudeNotes()) {
+    out.push({ id: 'note:' + n.id, note: n.id, tone: n.tone, tag: n.tag || 'Note', icon: '', q: n.q, weight: 5.5e6, by: 'claude',
+      title: n.title, body: n.body,
+      facts: (n.facts || '').split('|').map((f) => f.split(':')).filter((f) => f.length >= 2).slice(0, 3).map((f) => [f[0].trim(), f.slice(1).join(':').trim()]) });
   }
 
   out.push(...habits());
@@ -283,13 +290,13 @@ function habits() {
   const found = [];
   for (const g of cands) {
     const tl = g.rows.filter(timed), night = tl.filter(isNight);
-    if (tl.length >= 10 && night.length >= 6 && night.length / tl.length >= 0.5 && baseNight < 0.4) {
+    if (tl.length >= 10 && night.length >= 6 && night.length / tl.length >= Math.max(0.3, 1.5 * baseNight)) {
       const p = tail(tl.length, night.length, baseNight);
       if (p < bar) found.push({ kind: 'night', g, p, share: night.length / tl.length, base: baseNight, n: night.length, of: tl.length, money: rupees(night) });
     }
     for (let d = 0; d < 7; d++) {
       const on = g.rows.filter((t) => S.weekdayOf(S.dayKey(t.ts)) === d);
-      if (on.length < 6 || on.length / g.rows.length < 0.4) continue;
+      if (on.length < 6 || on.length / g.rows.length < Math.max(0.3, 1.5 * baseDay[d])) continue;
       const p = tail(g.rows.length, on.length, baseDay[d]);
       if (p < bar) found.push({ kind: 'day', d, g, p, share: on.length / g.rows.length, base: baseDay[d], n: on.length, of: g.rows.length, money: rupees(on) });
     }
@@ -302,7 +309,7 @@ function habits() {
     const { g } = best, name = g.name;
     out.push(kind === 'night' ? {
       id: `habit:night:${g.key}:${quarter}`, tone: 'note', tag: 'Habit', icon: g.icon, q: g.q, weight: 2.5e6 + best.money,
-      title: `Most of your ${name.toLowerCase()} spending happens late at night`,
+      title: best.share >= 0.5 ? `Most of your ${name.toLowerCase()} spending happens late at night` : `${name} is bought late at night far more than most things`,
       body: `${best.n} of your last ${best.of} were between 10 pm and 5 am, ${F.rupees(best.money)} in all over 90 days. Across everything you buy, only ${F.percent(best.base)} falls in those hours.`,
       facts: [['Late at night', F.percent(best.share)], ['All spending', F.percent(best.base)], ['Spent then', F.rupees(best.money)]],
     } : {
@@ -359,5 +366,5 @@ export function scopeLabel(g) {
   if (g.kind === 'earn') return 'Income';
   const c = g.category && S.category(g.category), sub = g.subcategory && S.subcategory(g.category, g.subcategory);
   const base = sub ? sub.name : c ? c.name : 'All spending';
-  return g.word ? `${base}, notes with "${g.word}"` : base;
+  return g.word ? `${base}, notes with “${g.word}”` : base;
 }

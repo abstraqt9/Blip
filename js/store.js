@@ -14,7 +14,7 @@ let state = null;
 let version = 0;
 const memo = new Map();
 
-const blankSync = () => ({ sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0 }, skipped: [] });
+const blankSync = () => ({ sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, notes: 0 }, skipped: [] });
 
 function load() {
   try {
@@ -26,6 +26,7 @@ function load() {
         s.sync = { ...blankSync(), ...(s.sync || {}) };
         s.sync.dirty = { ...blankSync().dirty, ...(s.sync.dirty || {}) };
         if (!Array.isArray(s.goals)) s.goals = [];
+        if (!Array.isArray(s.notes)) s.notes = [];
         if (!s.seen) s.seen = {};
         // Sample data is not the owner's: when a newer sample set ships, replace it.
         if (s.mode === 'sample' && s.sample !== SAMPLE_VERSION) return null;
@@ -218,6 +219,24 @@ export function addGoal(g) {
 }
 export function archiveGoal(goal) { goal.archived = true; dirty('goals'); changed(); }
 
+// ---- notes: what Claude found, and what the owner asked ------------------
+
+// Claude's observations that are still to be read: not cleared, not expired. Newest first.
+export const claudeNotes = () => state.notes.filter((n) => n.from === 'claude' && !n.seen && (!n.expires || n.expires >= today())).sort((a, b) => (a.created < b.created ? 1 : -1));
+export const lastClaudeNote = () => state.notes.filter((n) => n.from === 'claude').map((n) => n.created).sort().pop() || '';
+export function ackNote(id) {
+  const n = state.notes.find((x) => x.id === id);
+  if (!n || n.seen) return;
+  n.seen = today(); dirty('notes'); changed();
+}
+// The owner's requests Claude has not dealt with yet.
+export const openAsks = () => state.notes.filter((n) => n.from === 'app' && !n.seen);
+export function ask(text) {
+  const row = { id: newId(), created: today(), from: 'app', tone: 'note', tag: 'Request', title: (text || '').trim() || 'Look again', body: '', facts: '', q: '', expires: '', seen: '' };
+  state.notes.push(row); dirty('notes'); changed();
+  return row;
+}
+
 // Which notices the owner has acknowledged. Kept on this device only.
 export const isAcked = (id) => !!state.seen[id];
 export function ack(id) { state.seen[id] = today(); changed(); }
@@ -232,7 +251,7 @@ export function setHint(hint) { state.sync.hint = hint.trim(); save(); }
 
 // Leave sample mode: empty tables bound to one Sheet, ready for the first pull.
 export function enterRealMode(sheetId) {
-  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], ledger: [], seen: {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
+  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], notes: [], ledger: [], seen: {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
   changed();
 }
 

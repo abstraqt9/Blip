@@ -170,6 +170,11 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(allTitles.some((t) => /late at night/.test(t)), 'a habit tied to the time of day is noticed');
   const titles = await openTitles();
 
+  check(allTitles.some((t) => /Small buys are \d+% of your entries/.test(t)), 'a note from Claude sits among the notices');
+  await p.click('.notice button:has-text("Ask Claude")');
+  check(/What should Claude look into/.test(await p.textContent('.sheet')), 'the card offers a way to ask Claude for a deeper look');
+  await p.click('.sheet [aria-label="Close"]');
+
   // Entries logged from chat with an assumption wait in a review list.
   check(/logged from chat/.test(titles[0]), 'entries flagged by another writer lead the notices');
   while (!(await p.locator('.notice [aria-label="Previous note"]').isDisabled())) await p.click('.notice [aria-label="Previous note"]');

@@ -4,7 +4,7 @@ import { html, useState } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
 import { Icon, Glyph, Mark, TxRow, txView, Seg, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
-import { Num, reduced } from './motion.js';
+import { Num, reduced, toast } from './motion.js';
 import { newDraft } from './txsheet.js';
 import * as Sync from './sync.js';
 import * as I from './insights.js';
@@ -84,9 +84,38 @@ function highlights(month) {
 const TONE = { warn: 'Heads up', good: 'Good news', note: 'Worth a look' };
 
 // The top card: one notice at a time, most important first. "Got it" clears it for good.
+// Asking Claude for a fresh look. The request is a row in the Sheet; Claude reads it on its next run.
+function AskLine({ onAsk }) {
+  const asks = S.openAsks(), last = S.lastClaudeNote();
+  return html`<div class="askline">
+    ${asks.length ? html`<span>Asked Claude on ${F.shortDate(asks[asks.length - 1].created)} · waiting for its next look</span>`
+      : html`<button type="button" class="more plain" onClick=${onAsk}><${Icon} name="search" size=${14} stroke=${2} />Ask Claude to look deeper</button>`}
+    ${last && html`<span>Claude last wrote ${F.shortDate(last)}</span>`}
+  </div>`;
+}
+
+function AskSheet({ onClose }) {
+  const [text, setText] = useState('');
+  const send = (e) => {
+    e.preventDefault();
+    if (S.mode() !== 'real') { toast('Connect a Sheet first: requests reach Claude through it'); return onClose(); }
+    S.ask(text); toast('Asked. The answer appears here after Claude next looks'); onClose();
+  };
+  return html`<${Sheet} title="Ask Claude" onClose=${onClose}>
+    <form class="form" onSubmit=${send}>
+      <label for="ask-text">What should Claude look into? (optional)</label>
+      <input id="ask-text" type="text" value=${text} placeholder="e.g. Why was October so expensive?" onInput=${(e) => setText(e.target.value)} />
+      <p class="meta">The card above works out the arithmetic on this device, instantly. Claude reads the whole ledger and looks for what those fixed checks cannot see. Its answer is not instant: the request waits in your Sheet until Claude next looks.</p>
+      <button type="submit" class="btn primary wide">${text.trim() ? 'Send question' : 'Ask for a fresh look'}</button>
+    </form>
+  <//>`;
+}
+
 function NoticeCard({ ui }) {
   const list = I.openNotices();
   const [at, setAt] = useState(0);
+  const [asking, setAsking] = useState(false);
+  const foot = html`<${AskLine} onAsk=${() => setAsking(true)} />${asking && html`<${AskSheet} onClose=${() => setAsking(false)} />`}`;
   const i = Math.max(0, Math.min(at, list.length - 1));
   const n = list[i];
   const cleared = S.ackedCount();
@@ -96,6 +125,7 @@ function NoticeCard({ ui }) {
       <h3>Nothing new stands out</h3>
       <p class="body">Spending is close to your usual pattern and nothing is pressing on a budget or a goal. Blip looks again every time the numbers change.</p>
       ${cleared > 0 && html`<div class="actions"><button type="button" class="btn" onClick=${() => S.unackAll()}>Show cleared notes again</button></div>`}
+      ${foot}
     </section>`;
   }
   return html`<section class=${'card big span2 notice t-' + n.tone} aria-live="polite">
@@ -108,17 +138,18 @@ function NoticeCard({ ui }) {
       </div>`}
     </div>
     <div class="noticebody" key=${n.id}>
-      <span class="tone">${n.icon && html`<span aria-hidden="true">${n.icon}</span>`}${TONE[n.tone]} · ${n.tag}</span>
+      <span class="tone">${n.icon && html`<span aria-hidden="true">${n.icon}</span>`}${n.by === 'claude' ? 'From Claude' : TONE[n.tone]} · ${n.tag}</span>
       <h3>${n.title}</h3>
       <p class="body">${n.body}</p>
       ${n.facts.length > 0 && html`<div class="facts">${n.facts.map(([k, v]) => html`<div class="stack"><span class="meta">${k}</span><span class="strong">${v}</span></div>`)}</div>`}
     </div>
     <div class="actions">
-      <button type="button" class="btn primary" onClick=${() => { S.ack(n.id); setAt(Math.min(i, list.length - 2)); }}><${Icon} name="check" size=${16} stroke=${2.25} />Got it</button>
+      <button type="button" class="btn primary" onClick=${() => { if (n.note) S.ackNote(n.note); else S.ack(n.id); setAt(Math.min(i, list.length - 2)); }}><${Icon} name="check" size=${16} stroke=${2.25} />Got it</button>
       ${n.review ? html`<button type="button" class="btn" onClick=${() => ui.review()}>Check them</button>`
         : n.q ? html`<button type="button" class="btn" onClick=${() => ui.search(n.q)}>See the expenses</button>`
         : n.href && n.href !== '#home' ? html`<a class="btn" href=${n.href}>Open budgets</a>` : null}
     </div>
+    ${foot}
   </section>`;
 }
 
