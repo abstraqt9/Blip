@@ -95,6 +95,9 @@ export function txView(t) {
   const accName = acc ? acc.name : t.account;
   const foreign = t.currency === 'USD';
   const approx = foreign ? '≈ ' + F.rupees(S.toInr(t.amount, 'USD', S.dayKey(t.ts))) : '';
+  if (t.type === 'set') {
+    return { title: t.note || 'Balance set', meta: `${accName} · balance from here on`, amount: F.money(t.amount, t.currency), sub: '', positive: false, emoji: '🎯', color: 'var(--muted)', icon: 'dot' };
+  }
   if (t.type === 'expense' || t.type === 'income' || t.type === 'refund') {
     const c = S.category(t.category);
     const sub = t.subcategory && S.subcategory(t.category, t.subcategory);

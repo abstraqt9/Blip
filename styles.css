@@ -196,7 +196,6 @@ a.more:hover { color: var(--text); }
 
 /* ---- rows ---- */
 .row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; width: 100%; border: 0; background: none; padding: 9px 0; text-align: left; border-bottom: 1px solid var(--line); }
-.row::after, .rowmain::after, .budgetrow::after { content: ''; position: absolute; inset: 3px -8px; border-radius: 12px; background: var(--hover); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 .card.list > .row:last-child, .card.list > :last-child, .rows > :last-child, .daylist section > .row:last-child { border-bottom: 0; }
 .row.static { cursor: default; }
 .row.slim { min-height: 50px; }
@@ -284,7 +283,8 @@ a.more:hover { color: var(--text); }
 .iconbtn { position: relative; }
 .filterchip { display: inline-flex; align-items: center; gap: 6px; }
 .acchero { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; border-radius: 18px; background: var(--card); box-shadow: var(--card-shadow); }
-.acchero .btn { margin-top: 6px; min-height: 40px; }
+.acchero .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.acchero .btn { margin: 0; min-height: 40px; }
 .stack.wide-gap { gap: 16px; }
 .morebtn svg { transition: transform 0.25s var(--ease); flex: none; }
 .morebtn[aria-expanded="true"] svg { transform: rotate(180deg); }
@@ -515,7 +515,6 @@ input::placeholder { color: var(--dim); opacity: 1; }
 
 /* ---- pointer devices ---- */
 @media (hover: hover) {
-  .row:not(.static):hover::after, .rowmain:hover::after, .budgetrow:hover::after { opacity: 1; }
   .tl:hover { color: var(--text); }
   .btn:hover { filter: brightness(1.1); }
   .iconbtn:hover, .chip:not(.on):hover, .iconcell:hover, .key:hover, .selectopt:not(.on):hover { background: var(--raised); }
@@ -628,4 +627,11 @@ input::placeholder { color: var(--dim); opacity: 1; }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
   .sheet { animation-name: sheetIn; }
+}
+/* Rows answer the pointer by leaning towards it, with no box behind them. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .row:not(.static) > .grow, .rowmain > .grow, .row:not(.static) > .tile, .rowmain > .tile, .budgetrow .title { transition: transform 0.25s var(--ease); }
+  .row:not(.static):hover > .grow, .rowmain:hover > .grow { transform: translateX(4px); }
+  .budgetrow:hover .title { transform: translateX(4px); display: inline-block; }
+  .row:not(.static):hover > .tile, .rowmain:hover > .tile { transform: scale(1.06); }
 }

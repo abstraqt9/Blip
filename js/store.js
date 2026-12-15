@@ -416,19 +416,27 @@ export function commitPush(result) {
 
 // ---- derived numbers --------------------------------------------------
 
+// What one row does to the balances.
+function apply(bal, t) {
+  if (t.type === 'expense') bal[t.account] -= t.amount;
+  else if (t.type === 'income' || t.type === 'refund') bal[t.account] += t.amount;
+  else if (t.type === 'set') bal[t.account] = t.amount;      // the real balance was known: start again from it
+  else if (t.type === 'transfer') {
+    bal[t.account] -= t.amount;
+    bal[t.to_account] += (t.to_amount === '' ? t.amount : Number(t.to_amount));
+  }
+}
+// Oldest first. Within one minute, a balance that was set comes after the entries it already accounts for.
+const inOrder = () => cached('asc', () => [...transactions()].sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : (a.type === 'set') - (b.type === 'set'))));
+
 // Balance of every account in its own currency, counting rows up to `until`.
 export function balances(until) {
   return cached('bal:' + (until || ''), () => {
     const bal = {};
     for (const a of state.accounts) bal[a.id] = a.opening || 0;
-    for (const t of transactions()) {
-      if (until && t.ts > until) continue;
-      if (t.type === 'expense') bal[t.account] -= t.amount;
-      else if (t.type === 'income' || t.type === 'refund') bal[t.account] += t.amount;
-      else if (t.type === 'transfer') {
-        bal[t.account] -= t.amount;
-        bal[t.to_account] += (t.to_amount === '' ? t.amount : Number(t.to_amount));
-      }
+    for (const t of inOrder()) {
+      if (until && t.ts > until) break;
+      apply(bal, t);
     }
     return bal;
   });
@@ -672,7 +680,7 @@ export function largestExpense(month) {
 // to today, split by where it sits. Dollars are valued at each day's rate.
 export function netWorthDaily() {
   return cached('nwdaily', () => {
-    const txs = [...transactions()].reverse();
+    const txs = inOrder();
     const last = today();
     const first = txs.length ? addDays(dayKey(txs[0].ts), -1) : last;
     const bal = {};
@@ -681,10 +689,7 @@ export function netWorthDaily() {
     let i = 0;
     for (let day = first; day <= last; day = addDays(day, 1)) {
       for (; i < txs.length && dayKey(txs[i].ts) <= day; i++) {
-        const t = txs[i];
-        if (t.type === 'expense') bal[t.account] -= t.amount;
-        else if (t.type === 'income') bal[t.account] += t.amount;
-        else { bal[t.account] -= t.amount; bal[t.to_account] += (t.to_amount === '' ? t.amount : Number(t.to_amount)); }
+        apply(bal, txs[i]);
       }
       const rate = rateOn(day);
       const p = { day, cash: 0, usd: 0, inv: 0, owed: 0, owe: 0 };

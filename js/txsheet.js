@@ -193,6 +193,37 @@ export function TxSheet({ initial, onClose }) {
   <//>`;
 }
 
+// Say what an account's balance really is at some moment. Entries after it build on that figure.
+export function BalanceSheet({ account, row, onClose }) {
+  const acc = S.account(account);
+  const [value, setValue] = useState(row ? String(row.amount) : String(Math.round((S.balances()[account] || 0) * 100) / 100));
+  const [ts, setTs] = useState(row ? row.ts : S.isoLocal(new Date()));
+  const [note, setNote] = useState(row ? row.note || '' : '');
+  const [picking, setPicking] = useState(false);
+  const [error, setError] = useState('');
+  if (picking) return html`<${Sheet} title="As of when" onClose=${() => setPicking(false)}><${WhenPicker} value=${ts} onDone=${(v) => { setTs(v); setPicking(false); }} /><//>`;
+  const save = (e) => {
+    e.preventDefault();
+    if (value.trim() === '' || !Number.isFinite(Number(value))) return setError('Enter the balance as a number.');
+    const saved = S.saveTransaction({ id: row ? row.id : '', ts, type: 'set', amount: Number(value), currency: acc.currency, account, note: note.trim() });
+    markFresh(saved.id); toast(`${acc.name} set to ${F.money(Number(value), acc.currency)}`); onClose();
+  };
+  return html`<${Sheet} title=${'Balance · ' + acc.name} onClose=${onClose}>
+    <form class="form" onSubmit=${save}>
+      <label for="bal-value">The real balance (${acc.currency === 'USD' ? '$' : '₹'})</label>
+      <input id="bal-value" type="number" inputmode="decimal" step="any" value=${value} onInput=${(e) => { setError(''); setValue(e.target.value); }} />
+      <span class="formlabel">As of</span>
+      <button type="button" id="bal-when" class="selectbtn" onClick=${() => setPicking(true)}><span>${whenLabel(ts)}</span><${Icon} name="right" size=${16} stroke=${2} /></button>
+      <label for="bal-note">Note (optional)</label>
+      <input id="bal-note" type="text" value=${note} placeholder="e.g. From the bank statement" onInput=${(e) => setNote(e.target.value)} />
+      <p class="meta">From that moment the balance is this figure. Entries dated later add to it or take from it; balances before it stay as they were. It is not counted as income or spending.</p>
+      ${error && html`<p class="error" role="alert">${error}</p>`}
+      <button type="submit" class="btn primary wide">${row ? 'Save' : 'Set the balance'}</button>
+      ${row && html`<${ConfirmButton} label="Remove this correction" confirmLabel="Tap again to remove" onConfirm=${() => { S.deleteTransaction(row.id); toast('Removed'); onClose(); }} />`}
+    </form>
+  <//>`;
+}
+
 // "Today, 5:46 am", "Yesterday", "Sat 12 Dec, 9:10 pm". Exactly midnight means the time is not known.
 export function whenLabel(ts) {
   const day = S.dayKey(ts), today = S.today();

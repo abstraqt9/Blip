@@ -4,7 +4,7 @@ import { html, render, useState, useEffect } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import { Icon, Mark, NavIcon } from './components.js';
 import { Toasts } from './motion.js';
-import { TxSheet, newDraft, draftFrom } from './txsheet.js';
+import { TxSheet, BalanceSheet, newDraft, draftFrom } from './txsheet.js';
 import { Home, Activity, Wallet, People, Insights, Categories, Prefs, SyncPill } from './views.js';
 import * as Sync from './sync.js';
 
@@ -19,6 +19,7 @@ function App() {
   const [route, setRoute] = useState(routeNow());
   const [, bump] = useState(0);
   const [sheet, setSheet] = useState(null);
+  const [balance, setBalance] = useState(null);   // { account, row } while a balance is being set
   const [filters, setF] = useState({ type: 'all', account: '', category: '', cls: '', tag: '', q: '', month: S.currentMonth() });
 
   useEffect(() => {
@@ -34,7 +35,8 @@ function App() {
   const setFilters = (patch) => setF((f) => ({ ...f, ...patch }));
   const ui = {
     openTx: (draft) => setSheet(draft || newDraft()),
-    editTx: (t) => setSheet(draftFrom(t)),
+    editTx: (t) => (t.type === 'set' ? setBalance({ account: t.account, row: t }) : setSheet(draftFrom(t))),
+    setBalance: (account) => setBalance({ account, row: null }),
     showAccount: (id) => { setFilters({ account: id, type: 'all', q: '', category: '', cls: '', tag: '' }); location.hash = 'activity'; },
     review: () => { setFilters({ account: '', type: 'review', q: '', category: '', cls: '', tag: '' }); location.hash = 'activity'; },
     search: (q) => { setFilters({ account: '', type: 'all', q, category: '', cls: '', tag: '', month: S.currentMonth() }); location.hash = 'activity'; },
@@ -67,6 +69,7 @@ function App() {
     </nav>
 
     ${sheet && html`<${TxSheet} key=${sheet.id || 'new'} initial=${sheet} onClose=${() => setSheet(null)} />`}
+    ${balance && html`<${BalanceSheet} account=${balance.account} row=${balance.row} onClose=${() => setBalance(null)} />`}
     <${Toasts} />
   </div>`;
 }

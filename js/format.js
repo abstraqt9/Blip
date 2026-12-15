@@ -7,6 +7,7 @@ const usd2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumF
 export const symbol = (currency) => (currency === 'USD' ? '$' : '₹');
 
 export function money(amount, currency = 'INR', opts = {}) {
+  if (Math.abs(amount) < 0.005) amount = 0;   // never show a minus sign on nothing
   const neg = amount < 0;
   const abs = Math.abs(amount);
   const body = currency === 'USD' ? usd2.format(abs) : (Number.isInteger(Math.round(abs * 100) / 100) || opts.whole ? inr0.format(abs) : inr2.format(abs));

@@ -17,9 +17,12 @@ What it does with MoneyThings' ideas:
   MoneyThings does not record which expense it reverses.
 - Scenes (trips) become tags. The Needs and Wants tags become the need/want class.
 - Category trees repeated per scene are merged by name into one tree.
-- Each account's opening balance is set so that its balance today equals MoneyThings'.
+- MoneyThings keeps a list of moments when a balance was set by hand ("at this time the
+  balance is X"). The first becomes the opening balance; each later one becomes a row of type
+  set. A balance is then the last figure set plus the entries dated after it, as in MoneyThings.
 - Future-dated scheduled entries are left out.
 """
+import hashlib
 import json
 import re
 import sqlite3
@@ -73,8 +76,8 @@ def main(db_path, out_path):
 
     # ---- accounts ---------------------------------------------------------
     groups = {r["Z_PK"]: r for r in q("select Z_PK, ZACCOUNTNAME, ZASSETTYPE, ZNOLONGERUSED from ZMTACCOUNT")}
-    subs = q("select Z_PK, ZACCOUNT, ZSUBACCOUNTID, ZSUBACCOUNTNAME, ZCURRENCYCODE, ZCURRENCYAMOUNT, ZPARENTSUBACCOUNTID, ZREMARK, ZTRANSACTIONID, ZUNRECOVERABLE, ZNOLONGERUSED from ZMTSUBACCOUNT")
-    accounts, acc_of, mt_balance, unused = [], {}, {}, []
+    subs = q("select Z_PK, ZACCOUNT, ZSUBACCOUNTID, ZSUBACCOUNTNAME, ZCURRENCYCODE, ZCURRENCYAMOUNT, ZPARENTSUBACCOUNTID, ZREMARK, ZTRANSACTIONID, ZUNRECOVERABLE, ZNOLONGERUSED, ZACTIVATIONTIME from ZMTSUBACCOUNT")
+    accounts, acc_of, unused, sub_of = [], {}, [], {}
     lend_groups = {pk for pk, g in groups.items() if (g["ZASSETTYPE"] or "").startswith(("Recoverable", "Repayable"))}
     for s in subs:
         if s["ZACCOUNT"] in lend_groups or not s["ZSUBACCOUNTNAME"]:
@@ -88,7 +91,7 @@ def main(db_path, out_path):
             aid += "-2"
         accounts.append({"id": aid, "name": name, "kind": kind, "currency": s["ZCURRENCYCODE"] or "INR", "opening": 0, "archived": False, "icon": KIND_ICON[kind]})
         acc_of[s["ZSUBACCOUNTID"]] = aid
-        mt_balance[aid] = s["ZCURRENCYAMOUNT"] or 0
+        sub_of[aid] = s
         if s["ZNOLONGERUSED"] or g["ZNOLONGERUSED"]:
             unused.append(aid)
     acc = {a["id"]: a for a in accounts}
@@ -304,18 +307,50 @@ def main(db_path, out_path):
             if tagclass != default:
                 r["class"] = tagclass
 
-    # ---- opening balances: make today's balance equal MoneyThings' ----------
-    moved = Counter()
-    for r in ledger:
-        if r["type"] == "expense":
-            moved[r["account"]] -= r["amount"]
-        elif r["type"] in ("income", "refund"):
-            moved[r["account"]] += r["amount"]
-        else:
-            moved[r["account"]] -= r["amount"]
-            moved[r["to_account"]] += r["to_amount"] if r["to_amount"] != "" else r["amount"]
+    # ---- balances: the moments a balance was set by hand -------------------
+    # MoneyThings: balance = the figure last set + entries dated after the moment it was set.
+    START = -900000000          # "since the beginning" is stored as the year 1970
+    sets = defaultdict(dict)    # account -> { moment: figure }
+    pk_to_acc = {s["Z_PK"]: aid for aid, s in sub_of.items()}
+    for l in q("select ZSUBACCOUNT, ZACTIVATIONTIME, ZCURRENCYAMOUNT from ZMTSUBACCOUNTMODIFYAMOUNTLOG"):
+        if l["ZSUBACCOUNT"] in pk_to_acc:
+            sets[pk_to_acc[l["ZSUBACCOUNT"]]][l["ZACTIVATIONTIME"] if l["ZACTIVATIONTIME"] is not None else START] = l["ZCURRENCYAMOUNT"] or 0
+    for aid, sub in sub_of.items():   # the figure in force now, and when it was set
+        sets[aid][sub["ZACTIVATIONTIME"] if sub["ZACTIVATIONTIME"] is not None else START] = sub["ZCURRENCYAMOUNT"] or 0
+    mt_now = {}
     for a in accounts:
-        a["opening"] = round(mt_balance[a["id"]] - moved[a["id"]], 2)
+        moments = sorted(sets[a["id"]].items())
+        a["opening"] = round(next((v for t, v in moments if t <= START), 0), 2)
+        for t, v in moments:
+            if t <= START:
+                continue
+            when = local(t)
+            ledger.append({"id": new_id("5e7" + hashlib.md5(f"{a['id']}|{round(t)}".encode()).hexdigest()[:12]), "ts": when.strftime("%Y-%m-%dT%H:%M"), "type": "set", "amount": round(v, 2), "currency": a["currency"],
+                           "account": a["id"], "to_account": "", "to_amount": "", "category": "", "subcategory": "", "note": "Balance set in MoneyThings", "tags": "", "source": "import",
+                           "updated_at": when.strftime("%Y-%m-%dT%H:%M:%S"), "deleted": False, "place": "", "flag": "", "class": "", "_tagclass": "", "_at": t})
+        last_t, last_v = moments[-1] if moments else (START, 0)
+        sub_id = sub_of[a["id"]]["ZSUBACCOUNTID"]
+        mt_now[a["id"]] = last_v + sum((t["ZACCOUNTCURRENCYAMOUNT"] or 0) for t in tx_rows if t["ZSUBACCOUNTID"] == sub_id and not t["ZPENDING"] and local(t["ZFLOWTIME"]) <= now and t["ZFLOWTIME"] > last_t)
+
+    # What Blip will show: rows in time order; within one minute a set comes after the other entries.
+    for r in ledger:
+        r.pop("_tagclass", None)
+        r.pop("_at", None)
+    blip_now = {a["id"]: a["opening"] for a in accounts}
+    blip_now.update({p: 0 for p in people})
+    for r in sorted(ledger, key=lambda r: (r["ts"], r["type"] == "set")):
+        if r["type"] == "expense":
+            blip_now[r["account"]] -= r["amount"]
+        elif r["type"] in ("income", "refund"):
+            blip_now[r["account"]] += r["amount"]
+        elif r["type"] == "set":
+            blip_now[r["account"]] = r["amount"]
+        else:
+            blip_now[r["account"]] -= r["amount"]
+            blip_now[r["to_account"]] += r["to_amount"] if r["to_amount"] != "" else r["amount"]
+    for a in accounts:
+        if a["id"] in unused and abs(blip_now[a["id"]]) < 0.005:
+            a["archived"] = True
 
     # ---- exchange rates ---------------------------------------------------
     rates = {}
@@ -342,15 +377,16 @@ def main(db_path, out_path):
         say(f"Left out: {n} {why}.")
     say(f"Accounts: {len(accounts)}; people: {len(people)}; categories: {sum(1 for c in out_cats if not c['parent'])} with {sum(1 for c in out_cats if c['parent'])} sub-categories.")
     say("")
-    say("Balances today (Blip works these out as opening + entries; they must equal MoneyThings'):")
+    say("Balances today: what Blip will show, beside MoneyThings' own rule (last figure set + entries dated after it):")
     worth = 0
     for a in accounts:
-        bal = a["opening"] + moved[a["id"]]
+        bal = blip_now[a["id"]]
         worth += bal * (rate_now if a["currency"] == "USD" else 1)
-        say(f"  {a['name']:<16} {a['currency']} {bal:>12,.2f}   opening {a['opening']:>12,.2f}{'   (marked unused in MoneyThings)' if a['id'] in unused else ''}")
+        off = "" if abs(bal - mt_now[a["id"]]) < 0.005 else f"   DIFFERS from MoneyThings' rule: {mt_now[a['id']]:,.2f}"
+        say(f"  {a['name']:<16} {a['currency']} {bal:>12,.2f}   set by hand {len(sets[a['id']]) - 1} times{'   (unused in MoneyThings' + ('; archived' if a['archived'] else '') + ')' if a['id'] in unused else ''}{off}")
     for p in people.values():
-        say(f"  {p['name']:<16} owes {moved[p['id']]:>10,.2f}  (should be 0 if settled)")
-        worth += moved[p["id"]]
+        say(f"  {p['name']:<16} owes {blip_now[p['id']]:>10,.2f}  (should be 0 if settled)")
+        worth += blip_now[p["id"]]
     say(f"  Net worth at {rate_now} per dollar: {worth:,.0f}")
     say("")
     say("Spending by month (expenses minus refunds, rupees at each entry's own rate where known):")

@@ -19,7 +19,7 @@ export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'go
 const lastCol = (tab) => String.fromCharCode(64 + TABLES[tab].cols.length);
 export const dataRange = (tab) => `${tab}!A2:${lastCol(tab)}`;
 
-const TYPES = ['expense', 'income', 'transfer', 'refund'];
+const TYPES = ['expense', 'income', 'transfer', 'refund', 'set'];
 const CURRENCIES = ['INR', 'USD'];
 const KINDS = ['bank', 'cash', 'wallet', 'investment', 'receivable', 'payable'];
 
@@ -66,8 +66,8 @@ export function problem(tab, r, accountIds) {
     r.ts = r.ts.replace(' ', 'T').slice(0, 16);
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.ts)) r.ts += 'T00:00';   // a bare date: the time of day is not known
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.ts)) return 'ts is not YYYY-MM-DDTHH:MM';
-    if (!TYPES.includes(r.type)) return `type "${r.type}" is not expense, income, transfer or refund`;
-    if (!(Number.isFinite(r.amount) && r.amount > 0)) return 'amount is not a number above zero';
+    if (!TYPES.includes(r.type)) return `type "${r.type}" is not expense, income, transfer, refund or set`;
+    if (r.type === 'set' ? !Number.isFinite(r.amount) : !(Number.isFinite(r.amount) && r.amount > 0)) return r.type === 'set' ? 'amount is not a number' : 'amount is not a number above zero';
     if (!CURRENCIES.includes(r.currency)) return `currency "${r.currency}" is not INR or USD`;
     if (!accountIds.has(r.account)) return `account "${r.account}" is not in the accounts tab`;
     if (r.type === 'transfer') {
@@ -141,8 +141,9 @@ export const SCHEMA_DOC = [
   ['ledger', '(rule)', 'append-only', 'Never edit or delete a row. To change a transaction, append a new row with the same id and a later updated_at. To remove it, append one with deleted TRUE. For each id, the row with the latest updated_at is the truth.'],
   ['ledger', 'id', 'text', 'Unique per transaction, chosen by whoever writes the row: 8 random lower-case letters and digits.'],
   ['ledger', 'ts', 'YYYY-MM-DDTHH:MM', 'When it happened, local time. If the time of day is not known, write 00:00: the app treats exactly midnight as "time unknown" when it looks for time-of-day habits.'],
-  ['ledger', 'type', 'expense | income | transfer | refund', 'Expense lowers the account. Income raises it. Transfer moves money from account to to_account and leaves net worth unchanged. Refund is money coming back for an earlier expense: it raises the account and lowers spending in its category, and is never counted as income.'],
-  ['ledger', 'amount', 'number above 0', 'Always positive, in the currency column. Direction comes from type.'],
+  ['ledger', 'type', 'expense | income | transfer | refund | set', 'Expense lowers the account. Income raises it. Transfer moves money from account to to_account and leaves net worth unchanged. Refund is money coming back for an earlier expense: it raises the account and lowers spending in its category, and is never counted as income.'],
+  ['ledger', 'amount', 'number above 0', 'Always positive, in the currency column. Direction comes from type. The one exception is type set, where amount is the balance itself and may be zero or negative.'],
+  ['ledger', '(rule)', 'setting a balance', 'A row of type set says: at this moment the balance of account is amount. Entries dated after it add to or subtract from that figure; balances before it are untouched. Use it when the real balance is known (a bank statement, the market value of an investment) instead of inventing an income or expense to make the numbers agree. It is never spending or income.'],
   ['ledger', 'currency', 'INR | USD', 'Currency of the account column.'],
   ['ledger', 'account', 'account id', 'Expense: paid from. Income and refund: received into. Transfer: sent from. Must exist in the accounts tab.'],
   ['ledger', 'to_account', 'account id or blank', 'Transfer only: received into.'],

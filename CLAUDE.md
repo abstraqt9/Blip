@@ -96,6 +96,12 @@ their MoneyThings workflow. Expect large changes.
   sub-categories unless they set their own, and overridable on one expense.
   The owner asked for it "as tags for now": budgets by class are deliberately
   not built until their budget is rethought with them.
+- **A balance can be set on a date** (ledger type `set`): from that moment the
+  account holds that figure and later entries build on it; earlier balances
+  are untouched. This is how the owner corrects drift and how an investment's
+  market value is recorded. MoneyThings works the same way, and its history
+  of such corrections is imported as `set` rows. Do not "fix" a balance by
+  editing `opening` or inventing an entry.
 - **Refunds** are their own ledger type: money in, spending in the category
   down, never income.
 - **Place** is an optional column on a transaction, filled only when the owner
@@ -198,9 +204,8 @@ Agreed with the owner, in rough order (features first, connection later):
    need and want.
 2. An in-app list of what happened (the owner calls it a notification
    centre), which belongs with recurring entries that add themselves.
-3. A value set on a date for an account (applies from that date forward).
-4. Bundles (a name and a set of days).
-5. The logging routine for chat (the connection and the MoneyThings import
+3. Bundles (a name and a set of days).
+4. The logging routine for chat (the connection and the MoneyThings import
    are built; the owner has yet to run them for real).
 
 ## Working with the owner

@@ -253,6 +253,21 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(plain !== lively && /\d|Nothing|No /.test(plain), 'the voice can be switched to plain facts');
   await p.goto(base + '#prefs'); await p.click('#voice button:has-text("With character")');
 
+  // Setting a balance: from that moment the account holds that figure; later entries build on it.
+  await p.goto(base + '#wallet'); await p.waitForSelector('.pots');
+  const bal0 = await p.evaluate(async () => { const S = await import('./js/store.js'); return { nw: S.netWorth().total, fund: S.balances()['emergency-fund'], spent: S.monthStats(S.currentMonth()).spent, income: S.monthStats(S.currentMonth()).income }; });
+  await p.click('.rowmain:has-text("Emergency fund")');
+  await p.click('.sheet button:has-text("Correct the balance")');
+  await p.fill('#bal-value', String(bal0.fund + 1234.5));
+  await p.click('.sheet button[type="submit"]');
+  const bal1 = await p.evaluate(async () => { const S = await import('./js/store.js'); const last = new Date(); last.setDate(0); const y = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}T23:59`; return { nw: S.netWorth().total, fund: S.balances()['emergency-fund'], then: S.balances(y)['emergency-fund'], spent: S.monthStats(S.currentMonth()).spent, income: S.monthStats(S.currentMonth()).income }; });
+  check(Math.abs(bal1.fund - bal0.fund - 1234.5) < 0.01 && Math.abs(bal1.nw - bal0.nw - 1234.5) < 0.01, 'setting a balance makes the account hold that figure from then on');
+  check(bal1.spent === bal0.spent && bal1.income === bal0.income && Math.abs(bal1.then - (bal0.fund - 2000)) < 0.01, 'it is neither spending nor income, and earlier balances are untouched');
+  await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
+  await p.click('.row.tx:has-text("Balance set")');
+  await p.click('.sheet button:has-text("Remove this correction")'); await p.click('.sheet button:has-text("Tap again")');
+  check(Math.abs((await p.evaluate(async () => (await import('./js/store.js')).balances()['emergency-fund'])) - bal0.fund) < 0.01, 'a balance correction can be opened from Activity and removed');
+
   // Pots: money set aside inside an account shows as not free, without moving.
   await p.goto(base + '#wallet'); await p.waitForSelector('.pots');
   const nwPots = await p.evaluate(async () => Math.round((await import('./js/store.js')).netWorth().total));

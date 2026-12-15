@@ -567,16 +567,18 @@ export function Wallet({ ui }) {
   ].filter(([, list]) => list.length);
   const owedBy = S.people().filter((p) => p.kind === 'receivable' && Math.abs(bal[p.id]) > 0.004).length;
   const owedTo = S.people().filter((p) => p.kind === 'payable' && Math.abs(bal[p.id]) > 0.004).length;
-  const inv = real.filter((a) => a.kind === 'investment').reduce((s, a) => s + S.toInr(bal[a.id], a.currency), 0);
+  const worth = (list) => list.reduce((s, a) => s + S.toInr(bal[a.id] || 0, a.currency), 0);
+  const inv = worth(real.filter((a) => a.kind === 'investment'));
   const mix = [
-    { name: 'Cash and bank', value: nw.inr - inv, color: 'var(--accent)' },
-    { name: 'Dollars', value: nw.usdInInr, color: 'var(--usd)' },
+    { name: 'Cash and bank', value: worth(real.filter((a) => a.kind !== 'investment' && a.currency === 'INR')), color: 'var(--accent)' },
+    { name: 'Dollars', value: worth(real.filter((a) => a.kind !== 'investment' && a.currency === 'USD')), color: 'var(--usd)' },
     { name: 'Investments', value: inv, color: '#B79CFF' },
     { name: 'Owed to you', value: nw.owedToYou, color: '#4FD1C5' },
   ].filter((m) => m.value > 0);
   const groupBlock = ([label, list]) => {
-        const usd = list[0].currency === 'USD';
-        const sum = list.reduce((s, a) => s + bal[a.id], 0);
+        const usd = list.every((a) => a.currency === 'USD');
+        const mixed = !usd && list.some((a) => a.currency === 'USD');
+        const sum = mixed ? worth(list) : list.reduce((s, a) => s + bal[a.id], 0);   // a group that mixes currencies is totalled in rupees
         return html`<div class="stack gap">
           <div class="between grouphead"><h2 class="grouplabel">${label}</h2><span class="strong">${F.money(sum, usd ? 'USD' : 'INR')}${usd && html` <span class="meta dim">≈ ${F.rupees(S.toInr(sum, 'USD'))}</span>`}</span></div>
           <section class="card list">
@@ -693,7 +695,8 @@ function AccountSheet({ account, onClose, ui }) {
       ${account && html`<div class="acchero">
         <span class="meta">Balance</span><span class="num xxl">${F.money(balance, account.currency)}</span>
         ${set > 0 && html`<span class="meta">${F.money(set, account.currency, { whole: true })} in pots · ${F.money(balance - set, account.currency, { whole: true })} free</span>`}
-        <button type="button" class="btn" onClick=${() => { onClose(); ui.showAccount(account.id); }}><${Icon} name="list" size=${16} />See its transactions</button>
+        <div class="actions"><button type="button" class="btn" onClick=${() => { onClose(); ui.showAccount(account.id); }}><${Icon} name="list" size=${16} />See its transactions</button>
+          <button type="button" class="btn" onClick=${() => { onClose(); ui.setBalance(account.id); }}>Correct the balance</button></div>
       </div>`}
       <label for="acc-name">Name</label>
       <input id="acc-name" type="text" value=${f.name} onInput=${(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Salary account" />

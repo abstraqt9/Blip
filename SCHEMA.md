@@ -22,7 +22,7 @@ are equal, the lower one in the tab).
 |---|---|---|
 | `id` | text | Unique per transaction, chosen by whoever writes the row (8 random letters/digits). |
 | `ts` | `YYYY-MM-DDTHH:MM` | When it happened, local time. If the time of day is not known, write `00:00`: exactly midnight means "time unknown" and is left out when the app looks for time-of-day habits. |
-| `type` | `expense` \| `income` \| `transfer` \| `refund` | See "How each type moves money". |
+| `type` | `expense` \| `income` \| `transfer` \| `refund` \| `set` | See "How each type moves money". |
 | `amount` | number > 0 | Always positive, in `currency`. Direction comes from `type`. |
 | `currency` | `INR` \| `USD` | Currency of `account`. |
 | `account` | account id | Expense: paid from. Income and refund: received into. Transfer: sent from. |
@@ -47,6 +47,14 @@ are equal, the lower one in the tab).
 | `income` | + amount | — | rises |
 | `transfer` | − amount | + `to_amount` (or amount) | unchanged, apart from the exchange rate |
 | `refund` | + amount | — | rises |
+| `set` | becomes amount | — | changes by the difference |
+
+A `set` row says: at this moment the balance of `account` is `amount` (which
+may be zero or negative). Entries dated after it add to or subtract from that
+figure; balances before it are untouched. Within the same minute, a `set` is
+applied after the other entries. Use it when the real balance is known (a bank
+statement, the market value of an investment) instead of inventing income or
+spending to make the numbers agree. It is never counted as either.
 
 A refund is money coming back for an earlier expense. It lowers spending in
 its `category` for the month it arrives in and is never counted as income, so
