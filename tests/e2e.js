@@ -243,7 +243,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(lively.length > 8, 'Home opens with a line from Blip about how things stand');
   await p.click('.fab');
   for (const k of ['7', '0']) await key(k);
-  await p.click('.field:has-text("Category")'); await p.click('.picker .chip:has-text("Toiletries")');
+  await p.click('.field:has-text("Category")'); await p.click('.picker .chip:has-text("Flights")');
   await save();
   check(/of the month|of the day|number \d+/.test(await p.locator('.toast').last().textContent()), 'saving an expense can earn a remark built from the ledger');
   await p.goto(base + '#prefs'); await p.waitForSelector('#voice');

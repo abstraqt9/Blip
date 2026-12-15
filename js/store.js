@@ -14,7 +14,7 @@ let state = null;
 let version = 0;
 const memo = new Map();
 
-const blankSync = () => ({ sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, notes: 0 }, skipped: [] });
+const blankSync = () => ({ link: null, sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, notes: 0 }, skipped: [] });
 
 function load() {
   try {
@@ -294,8 +294,46 @@ export const syncMeta = () => state.sync;
 export const pendingCount = () => state.ledger.filter((r) => r._p).length + REFERENCE_TABS.filter((t) => state.sync.dirty[t] > 0).length;
 export function setHint(hint) { state.sync.hint = hint.trim(); save(); }
 
-// Leave sample mode: empty tables bound to one Sheet, ready for the first pull.
-export function enterRealMode(sheetId) {
+// The connection to the owner's Sheet: { url, key, setup, title, sheet }, or null when this device
+// keeps its data to itself. Kept with the data, on this device only.
+export const link = () => state.sync.link || null;
+export function setLink(v) { state.sync.link = v; save(); }
+
+// Bring in a file made by tools/moneythings_to_blip.py (or any file laid out like Blip's tables).
+// Rows are checked like rows read from the Sheet, added to what is here, and queued for upload.
+export function importFile(file) {
+  if (!file || file.blip_import !== 1 || !Array.isArray(file.ledger)) throw new Error('That is not a Blip import file.');
+  if (state.mode !== 'real') state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], notes: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: blankSync() };
+  const result = { added: 0, already: 0, skipped: [] };
+  for (const tab of REFERENCE_TABS) {
+    const byKey = new Map(state[tab].map((r) => [KEY[tab](r), r]));
+    let n = 0;
+    (file[tab] || []).forEach((raw, i) => {
+      const row = fromCells(tab, toCells(tab, raw));
+      const why = problem(tab, row);
+      if (why) return result.skipped.push({ tab, row: i + 1, reason: why });
+      byKey.set(KEY[tab](row), row); n++;
+    });
+    if (!n) continue;
+    state[tab] = [...byKey.values()];
+    if (tab === 'rates') state.rates.sort((a, b) => (a.date < b.date ? -1 : 1));
+    state.sync.dirty[tab] = (state.sync.dirty[tab] || 0) + 1;
+  }
+  const ids = new Set(state.accounts.map((a) => a.id));
+  const have = new Set(state.ledger.map(KEY.ledger));
+  file.ledger.forEach((raw, i) => {
+    const row = fromCells('ledger', toCells('ledger', raw));
+    const why = problem('ledger', row, ids);
+    if (why) return result.skipped.push({ tab: 'ledger', row: i + 1, reason: why });
+    if (have.has(KEY.ledger(row))) { result.already++; return; }
+    row._p = true; have.add(KEY.ledger(row)); state.ledger.push(row); result.added++;
+  });
+  changed();
+  return result;
+}
+
+// Leave sample mode: empty tables, ready for the first pull or an import.
+export function enterRealMode(sheetId = '') {
   state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], notes: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
   changed();
 }

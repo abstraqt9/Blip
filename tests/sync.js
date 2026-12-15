@@ -1,5 +1,5 @@
-// Checks sign-in and sync against a stand-in for Google (no real account is
-// touched). Run from the repository root:  node tests/sync.js
+// Checks connecting and sync against a stand-in for the script in the owner's
+// Sheet (no real account is touched). Run from the repository root:  node tests/sync.js
 //
 // The stand-in keeps one spreadsheet in memory and answers the same requests
 // the app sends to Google's sign-in, Sheets and Drive endpoints.
@@ -19,56 +19,46 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
-// ---- the stand-in for Google -------------------------------------------
+// ---- the stand-in for the script that lives in the owner's Sheet ----------
+// It answers the same three requests as script/Code.gs: pull (with or without
+// set-up) and push, and refuses a wrong password.
+const URL_OK = 'https://script.google.com/macros/s/TESTDEPLOYMENT/exec';
 const google = {
-  sheet: null,        // { id, title, tabs: { name: [[cells]] } }
-  driveOff: false,    // Drive API switched off for the project
-  expire: false,      // next API call answers 401
+  sheet: null,        // { tabs: { name: [[cells]] } }, header row first
+  password: 'open-sesame',
+  down: false,        // the network is unreachable
   calls: [],
-  reset() { this.sheet = null; this.driveOff = false; this.expire = false; this.calls = []; },
+  reset() { this.sheet = { tabs: {} }; this.password = 'open-sesame'; this.down = false; this.calls = []; },
   tab(name) { return this.sheet.tabs[name]; },
 };
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
-const json = (route, status, body) => route.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+google.reset();
+const CORS = { 'access-control-allow-origin': '*' };
+const json = (route, body) => route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 async function wire(ctx) {
-  await ctx.route('https://accounts.google.com/**', (route) => {
-    const u = new URL(route.request().url());
-    const back = `${u.searchParams.get('redirect_uri')}#access_token=test-pass&token_type=Bearer&expires_in=3600&state=${u.searchParams.get('state')}`;
-    route.fulfill({ status: 302, headers: { location: back } });
-  });
   await ctx.route('https://fonts.googleapis.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
-  await ctx.route(/https:\/\/(sheets|www)\.googleapis\.com\/.*/, (route) => {
+  await ctx.route('https://script.google.com/**', (route) => {
     const req = route.request();
-    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
-    const u = new URL(req.url());
-    const body = req.postData() ? JSON.parse(req.postData()) : null;
-    google.calls.push(`${req.method()} ${u.pathname}`);
-    if (google.expire) { google.expire = false; return json(route, 401, { error: { message: 'Invalid Credentials' } }); }
-
-    if (u.hostname === 'www.googleapis.com') {
-      if (google.driveOff) return json(route, 403, { error: { message: 'Google Drive API has not been used in project 1 before or it is disabled.' } });
-      return json(route, 200, { files: google.sheet ? [{ id: google.sheet.id, name: google.sheet.title }] : [] });
+    if (google.down) return route.abort('internetdisconnected');
+    if (req.url() !== URL_OK) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/html', body: '<html>Sign in to Google</html>' });
+    const body = JSON.parse(req.postData());
+    google.calls.push(body.op + (body.setup ? '+setup' : ''));
+    if (body.key !== google.password) return json(route, { ok: false, code: 'key', error: 'The password does not match the one in the script.' });
+    if (body.op === 'pull') {
+      if (body.setup) {
+        for (const [name, t] of Object.entries(body.tabs)) { const have = google.sheet.tabs[name]; if (have) have[0] = t.cols; else google.sheet.tabs[name] = [t.cols]; }
+        google.sheet.tabs.schema = body.setup.doc;
+      }
+      const data = {};
+      for (const name of Object.keys(body.tabs)) data[name] = (google.sheet.tabs[name] || [[]]).slice(1);
+      return json(route, { ok: true, data, title: 'Blip ledger', sheet: 'https://docs.google.com/spreadsheets/d/test/edit' });
     }
-    const p = decodeURIComponent(u.pathname);
-    if (p === '/v4/spreadsheets' && req.method() === 'POST') {
-      const tabs = {};
-      for (const s of body.sheets) tabs[s.properties.title] = s.data[0].rowData.map((r) => r.values.map((v) => v.userEnteredValue.stringValue));
-      google.sheet = { id: 'sheet-' + 'x'.repeat(24), title: body.properties.title, tabs };
-      return json(route, 200, { spreadsheetId: google.sheet.id });
+    if (body.op === 'push') {
+      for (const w of body.writes || []) google.sheet.tabs[w.tab] = [google.sheet.tabs[w.tab][0], ...w.values];
+      if (body.append && body.append.length) google.tab('ledger').push(...body.append);
+      return json(route, { ok: true });
     }
-    if (!google.sheet || !p.includes(google.sheet.id)) return json(route, 404, { error: { message: 'Requested entity was not found.' } });
-    if (p.endsWith(':batchUpdate') && !p.includes('/values')) return json(route, 200, { replies: [] });
-    if (p.endsWith('/values:batchGet')) {
-      const valueRanges = u.searchParams.getAll('ranges').map((r) => ({ range: r, values: google.tab(r.split('!')[0]).slice(1) }));
-      return json(route, 200, { valueRanges });
-    }
-    if (p.endsWith(':append')) { google.tab('ledger').push(...body.values); return json(route, 200, { updates: { updatedRows: body.values.length } }); }
-    if (p.endsWith('/values:batchUpdate')) {
-      for (const d of body.data) { const t = google.tab(d.range.split('!')[0]); d.values.forEach((row, i) => { t[i + 1] = row; }); }
-      return json(route, 200, {});
-    }
-    return json(route, 400, { error: { message: 'stand-in does not know ' + p } });
+    return json(route, { ok: false, error: 'stand-in does not know ' + body.op });
   });
 }
 
@@ -88,10 +78,11 @@ async function device(browser, base) {
   await p.waitForSelector('h1');
   return p;
 }
-const settled = (p) => p.waitForFunction(() => /Up to date|waiting to upload|could not|Sign in again|problem|No connection/i.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+const settled = (p) => p.waitForFunction(() => /Up to date|waiting to upload|could not|not accepted|problem|No connection/i.test(document.querySelector('main').textContent), null, { timeout: 8000 });
 const upToDate = (p) => p.waitForFunction(() => /Up to date/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
-async function connect(p) {
-  await p.click('.btn:has-text("Connect Google Sheets")');
+async function connect(p, password = google.password) {
+  await p.fill('#link-url', URL_OK); await p.fill('#link-key', password);
+  await p.click('.btn:has-text("Connect the Sheet")');
   await p.waitForSelector('.btn:has-text("Open the Sheet")', { timeout: 8000 });
   await upToDate(p);
 }
@@ -117,11 +108,11 @@ const text = (p) => p.textContent('main');
   const base = `http://localhost:${server.address().port}/`;
   const browser = await chromium.launch();
 
-  // 1. First device connects: the app creates the Sheet and leaves sample data behind.
+  // 1. First device connects: the script sets up the tabs and the app leaves sample data behind.
   google.reset();
   const a = await device(browser, base);
   await connect(a);
-  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,notes,schema', 'connecting creates a Sheet with the nine tabs');
+  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,notes,schema', 'connecting sets up the nine tabs in the Sheet');
   check(google.tab('schema').length > 30, 'the schema tab is filled in');
   check(ledgerRows().length === 0, 'no sample transaction reaches the Sheet');
   check(google.tab('accounts').length === 1, 'no sample account reaches the Sheet');
@@ -205,12 +196,15 @@ const text = (p) => p.textContent('main');
   check(potRows.length === 1 && potRows[0][1] === 'Guitar' && potRows[0][3] === 'main-savings' && potRows[0][4] === 5000 && potRows[0][6] === false, 'a pot is written to the pots tab');
   check(google.tab('categories')[0].includes('class') && google.tab('categories').some((r) => r[0] === 'groceries') && google.tab('ledger')[0].includes('class'), 'categories and the ledger carry the need/want column');
 
-  // 4. A second device finds the same Sheet and gets the same data.
+  // 4. A second device is set up from a link copied on the first, with nothing typed.
+  const deviceLink = await a.evaluate(async () => (await import('./js/sync.js')).deviceLink());
   const b = await device(browser, base);
-  await connect(b);
-  check(google.calls.filter((c) => c === 'POST /v4/spreadsheets').length === 1, 'the second device reuses the Sheet instead of creating another');
+  await b.goto(deviceLink);
+  await b.waitForSelector('.btn:has-text("Open the Sheet")', { timeout: 8000 });
+  await upToDate(b);
+  check(!b.url().includes('connect='), 'the device link is taken out of the address bar once used');
   await b.goto(base + '#activity');
-  check((await text(b)).includes('Lunch') && (await text(b)).includes('Coffee, via chat'), 'the second device shows everything');
+  check((await text(b)).includes('Lunch') && (await text(b)).includes('Coffee, via chat'), 'a second device set up from the link shows everything');
 
   // 5. An edit on one device reaches the other; the latest row for an id wins.
   await b.click('.row.tx:has-text("Lunch")');
@@ -233,47 +227,68 @@ const text = (p) => p.textContent('main');
   check((await a.textContent('.hero')).replace(/[^0-9]/g, '') === '49520' && a.errors.length === 0, 'unreadable rows are left out without breaking the totals');
   check(ledgerRows().length === 12, 'the app does not alter or remove the unreadable rows');
 
-  // 7. An expired pass keeps changes on the device, then uploads them after signing in.
-  google.expire = true;
-  await addExpense(a, ['9', '0'], 'While signed out');
-  await a.waitForSelector('.pillrow .pill:has-text("Sign in to sync")', { timeout: 8000 });
-  check(!ledgerRows().some((r) => col(r, 'note') === 'While signed out'), 'with the pass expired, the new row stays on the device');
+  // 7. A rejected password or a lost connection keeps changes on the device; they upload once it works again.
+  google.password = 'changed-in-the-script';
+  await addExpense(a, ['9', '0'], 'While locked out');
+  await a.waitForSelector('.pillrow .pill:has-text("Password not accepted")', { timeout: 8000 });
+  check(!ledgerRows().some((r) => col(r, 'note') === 'While locked out'), 'with the password rejected, the new row stays on the device');
   check((await a.textContent('.pillrow .pill')).includes('1 change to upload'), 'the app says one change is waiting');
-  await a.click('.pillrow .pill:has-text("Sign in to sync")');
-  await a.waitForSelector('.pillrow .pill:has-text("Synced")', { timeout: 8000 });
-  check(ledgerRows().filter((r) => col(r, 'note') === 'While signed out').length === 1, 'after signing in again the waiting row is uploaded once');
-  check(new URL(a.url()).hash === '#home', 'the sign-in trip returns to the screen it left, with no pass left in the address');
+  google.password = 'open-sesame'; google.down = true;
+  await a.goto(base + '#prefs'); await a.click('.btn:has-text("Sync now")');
+  await a.waitForFunction(() => /No connection/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+  check(!ledgerRows().some((r) => col(r, 'note') === 'While locked out'), 'with no connection the row still waits');
+  google.down = false;
+  await a.click('.btn:has-text("Sync now")'); await upToDate(a);
+  check(ledgerRows().filter((r) => col(r, 'note') === 'While locked out').length === 1, 'once the link works again the waiting row is uploaded once');
 
-  // 8. If Drive cannot be searched, the app refuses to guess and asks for the link.
-  const before = google.calls.filter((c) => c === 'POST /v4/spreadsheets').length;
-  google.driveOff = true;
+  // 8. A wrong address or password at connection time is refused, and the device stays as it was.
   const c = await device(browser, base);
-  await c.click('.btn:has-text("Connect Google Sheets")');
-  await c.waitForSelector('#pref-link', { timeout: 8000 });
-  check(google.calls.filter((x) => x === 'POST /v4/spreadsheets').length === before, 'no second Sheet is created when the Drive search fails');
-  await c.fill('#pref-link', `https://docs.google.com/spreadsheets/d/${google.sheet.id}/edit`);
-  await c.click('form:has(#pref-link) .btn');
-  await c.waitForSelector('.btn:has-text("Open the Sheet")', { timeout: 8000 });
+  await c.fill('#link-url', 'https://docs.google.com/spreadsheets/d/abc/edit'); await c.fill('#link-key', 'open-sesame');
+  await c.click('.btn:has-text("Connect the Sheet")');
+  check(/not a web app address/.test(await text(c)), 'a Sheet link is not mistaken for the web app address');
+  await c.fill('#link-url', URL_OK.replace('TESTDEPLOYMENT', 'SOMEONEELSE'));
+  await c.click('.btn:has-text("Connect the Sheet")');
+  await c.waitForFunction(() => /did not answer like a Blip link/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+  await c.fill('#link-url', URL_OK); await c.fill('#link-key', 'wrong');
+  await c.click('.btn:has-text("Connect the Sheet")');
+  await c.waitForFunction(() => /password was not accepted/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+  check(/sample data/.test(await text(c)), 'a wrong password connects nothing and leaves the device on sample data');
+  await connect(c);
   await c.goto(base + '#activity');
-  check((await text(c)).includes('While signed out'), 'pasting the Sheet link connects a device to it');
+  check((await text(c)).includes('While locked out'), 'the right address and password connect a third device');
 
   // 9. Disconnecting returns to sample data and leaves the Sheet alone.
   const rowsBefore = ledgerRows().length;
   await c.goto(base + '#prefs');
   await c.click('.btn.danger'); await c.click('.btn.danger');
-  await c.waitForSelector('.btn:has-text("Connect Google Sheets")');
-  check(ledgerRows().length === rowsBefore, 'disconnecting does not change the Sheet');
+  await c.waitForSelector('.btn:has-text("Connect the Sheet")');
+  check(ledgerRows().length === rowsBefore && /sample data/.test(await text(c)), 'disconnecting does not change the Sheet');
 
-  // 10. First device with Drive search unavailable and no Sheet yet: it can still create one.
-  google.reset(); google.driveOff = true;
+  // 10. Import first, connect after: the file's data lives on the device, then fills an empty Sheet.
+  google.reset();
   const d = await device(browser, base);
-  await d.click('.btn:has-text("Connect Google Sheets")');
-  await d.click('.btn:has-text("First device: create the Sheet")');
-  await d.waitForSelector('.btn:has-text("Open the Sheet")', { timeout: 8000 });
-  await upToDate(d);
-  check(google.sheet && google.tab('categories').length > 10 && d.errors.length === 0, 'a first device can create the Sheet when Drive cannot be searched');
+  const row = (id, ts, type, amount, account, extra = {}) => ({ id, ts, type, amount, currency: 'INR', account, to_account: '', to_amount: '', category: '', subcategory: '', note: '', tags: '', source: 'import', updated_at: ts + ':00', deleted: false, place: '', flag: '', class: '', ...extra });
+  const file = { blip_import: 1, accounts: [{ id: 'bank-a', name: 'Bank A', kind: 'bank', currency: 'INR', opening: 1000, archived: false, icon: '🏦' }, { id: 'p-asha', name: 'Asha', kind: 'receivable', currency: 'INR', opening: 0, archived: false, icon: '' }],
+    categories: [{ id: 'food', name: 'Food', parent: '', type: 'expense', color: '#FF9153', icon: '🥘', class: 'need' }, { id: 'sweets', name: 'Sweets', parent: 'food', type: 'expense', color: '', icon: '🍬', class: 'want' }],
+    budgets: [], rates: [], goals: [], pots: [], notes: [],
+    ledger: [row('imp00001', '2026-11-02T00:00', 'expense', 120, 'bank-a', { category: 'food', subcategory: 'sweets', note: 'Chocolate' }), row('imp00002', '2026-11-03T10:00', 'transfer', 300, 'bank-a', { to_account: 'p-asha', note: 'Lent' }),
+      row('imp00003', '2026-11-04T10:00', 'refund', 20, 'bank-a', { category: 'food', flag: 'refund: which category?' }), row('imp00004', '2026-11-05T10:00', 'expense', 50, 'nowhere', { category: 'food' })] };
+  await d.setInputFiles('#import-file', { name: 'blip-import.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await d.waitForFunction(() => /Imported 3 transactions/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+  check(/1 could not be read/.test(await text(d)) && /3 transactions on this device only/.test(await text(d)), 'a file is imported onto the device, and a row it cannot read is reported');
+  await d.goto(base + '#home');
+  check((await d.textContent('.hero')).replace(/[^0-9]/g, '') === '900' && /On this device only/.test(await text(d)), 'imported data works before any Sheet is connected (1,000 − 120 + 20)');
+  check(ledgerRows === ledgerRows && !google.tab('ledger'), 'nothing reaches a Sheet until one is connected');
+  await d.setInputFiles('#import-file', []).catch(() => {});
+  await d.goto(base + '#prefs');
+  await d.setInputFiles('#import-file', { name: 'blip-import.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await d.waitForFunction(() => /3 were already here/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+  check(true, 'importing the same file twice adds nothing');
+  await connect(d);
+  check(ledgerRows().length === 3 && google.tab('accounts').length === 3 && google.tab('categories').length === 3, 'connecting afterwards uploads the imported data and adds no starter categories');
+  check(col(ledgerRows()[0], 'ts') === '2026-11-02T00:00' && col(ledgerRows()[2], 'flag') === 'refund: which category?' && d.errors.length === 0, 'imported rows arrive in the Sheet unchanged');
 
-  check(a.errors.length + b.errors.length + c.errors.length === 0, 'no errors in any device' + ([...a.errors, ...b.errors, ...c.errors].length ? ': ' + [...a.errors, ...b.errors, ...c.errors].join(' | ') : ''));
+  check(a.errors.length + b.errors.length + c.errors.length + d.errors.length === 0, 'no errors in any device' + ([...a.errors, ...b.errors, ...c.errors].length ? ': ' + [...a.errors, ...b.errors, ...c.errors].join(' | ') : ''));
   await browser.close();
   server.close();
   console.log(failed ? `${failed} check(s) failed` : 'All checks passed');

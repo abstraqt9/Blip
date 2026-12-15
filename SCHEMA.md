@@ -4,6 +4,9 @@ The contract between the app and anything else that writes the data (Claude in
 chat, you by hand). One Google Sheet, one tab per table below, header row = the
 column names exactly as written. The app's local store mirrors these tables.
 
+The app reaches the Sheet through a script bound to it (`script/Code.gs`),
+not through Google sign-in. Claude reaches it through the Sheets connector.
+
 A last tab, `schema`, repeats this column reference inside the Sheet so that
 anyone writing to it (Claude in a chat, with no access to this repository) can
 read the format first. The app ignores that tab.

@@ -38,11 +38,12 @@ function Delta({ now, before, goodWhenUp }) {
 // One line on where the data stands; tapping it syncs, or signs in if the pass ran out.
 export function SyncPill() {
   if (S.mode() !== 'real') return html`<a class="pill" href="#prefs"><i class="dot" style=${{ background: 'var(--warn)' }}></i>Sample data · not saved to a Sheet</a>`;
+  if (!Sync.linked()) return html`<a class="pill act" href="#prefs"><i class="dot" style=${{ background: 'var(--warn)' }}></i>On this device only · connect your Sheet</a>`;
   const st = Sync.status();
   const n = S.pendingCount();
   const waiting = n ? `${F.count(n, 'change')} to upload` : '';
   if (st.phase === 'syncing') return html`<span class="pill"><i class="dot live" style=${{ background: 'var(--usd)' }}></i>Syncing…</span>`;
-  if (st.phase === 'auth' || !Sync.signedIn()) return html`<button type="button" class="pill act" onClick=${() => Sync.signIn('sync')}><i class="dot" style=${{ background: 'var(--warn)' }}></i>Sign in to sync${waiting && ' · ' + waiting}</button>`;
+  if (st.phase === 'key') return html`<a class="pill act" href="#prefs"><i class="dot" style=${{ background: 'var(--warn)' }}></i>Password not accepted${waiting && ' · ' + waiting}</a>`;
   if (st.phase === 'offline') return html`<button type="button" class="pill" onClick=${() => Sync.sync()}><i class="dot" style=${{ background: 'var(--dim)' }}></i>Offline${waiting && ' · ' + waiting}</button>`;
   if (st.phase === 'error') return html`<a class="pill" href="#prefs"><i class="dot" style=${{ background: 'var(--warn)' }}></i>Sync problem · see Preferences</a>`;
   const last = S.syncMeta().lastSyncAt;
@@ -1105,53 +1106,84 @@ export function Categories() {
 
 // ---- Preferences --------------------------------------------------------
 
+const SETUP_STEPS = [
+  'Open your Sheet in Google Sheets on a computer. In the menu choose Extensions, then Apps Script.',
+  'Delete whatever is in the editor and paste the Blip script (the button below copies it).',
+  'On the PASSWORD line near the top, replace change-me with a password of your own. Press the save icon.',
+  'Press Deploy, then New deployment. For the type choose Web app. Set "Execute as" to Me and "Who has access" to Anyone. Press Deploy and allow it when Google asks.',
+  'Copy the web app address it shows (it ends in /exec). Paste it here with your password.',
+];
+
+// Where the owner's data lives: sample, this device only, or mirrored to their Sheet.
+function DataCard() {
+  const [url, setUrl] = useState('');
+  const [key, setKey] = useState('');
+  const [help, setHelp] = useState(false);
+  const [said, setSaid] = useState('');
+  const real = S.mode() === 'real', link = S.link(), meta = S.syncMeta(), st = Sync.status(), n = S.pendingCount();
+  const count = S.transactions().length;
+  const copyText = async (text, done) => { try { await navigator.clipboard.writeText(text); setSaid(done); } catch (e) { setSaid('Copying was blocked by the browser.'); } };
+  const copyScript = async () => { try { const res = await fetch('./script/Code.gs'); await copyText(await res.text(), 'Script copied. Paste it into the Apps Script editor.'); } catch (e) { setSaid('Could not fetch the script. It is in the project under script/Code.gs.'); } };
+  const pickFile = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const r = S.importFile(JSON.parse(await f.text()));
+      setSaid(`Imported ${F.count(r.added, 'transaction')}${r.already ? `, ${r.already} were already here` : ''}${r.skipped.length ? `, ${r.skipped.length} could not be read (first: ${r.skipped[0].tab} row ${r.skipped[0].row}, ${r.skipped[0].reason})` : ''}.`);
+      toast(`Imported ${F.count(r.added, 'transaction')}`);
+    } catch (err) { setSaid(err instanceof SyntaxError ? 'That file is not readable as an import file.' : err.message); }
+  };
+  const importer = html`<label class="btn wide filebtn"><input class="sr" id="import-file" type="file" accept=".json,application/json" onChange=${pickFile} />Import a file</label>`;
+  const form = html`<form class="form" onSubmit=${(e) => { e.preventDefault(); Sync.connect(url, key); }}>
+      <label for="link-url">Web app address</label>
+      <input id="link-url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value=${url} onInput=${(e) => setUrl(e.target.value)} />
+      <label for="link-key">Password</label>
+      <input id="link-key" type="password" autocomplete="off" placeholder="The one you set in the script" value=${key} onInput=${(e) => setKey(e.target.value)} />
+      <button type="submit" class="btn primary wide" disabled=${st.phase === 'syncing'}>${st.phase === 'syncing' ? 'Connecting…' : 'Connect the Sheet'}</button>
+      <button type="button" class="btn wide" aria-expanded=${help} onClick=${() => setHelp(!help)}>${help ? 'Hide the steps' : 'How to set this up (once, about five minutes)'}</button>
+      ${help && html`<ol class="steps">${SETUP_STEPS.map((t) => html`<li>${t}</li>`)}</ol>
+        <button type="button" class="btn wide" onClick=${copyScript}>Copy the script</button>
+        <p class="meta">There is no sign-in and nothing expires. The address and the password together are the key to your Sheet's Blip tabs, so keep them to yourself.</p>`}
+    </form>`;
+  return html`<section class="card datacard">
+    <h2>Your data</h2>
+    ${!real && html`<p class="meta para">You are looking at sample data. Bring in your own by importing a file, connecting your Google Sheet, or both. Either one replaces the sample data on this device.</p>${form}${importer}`}
+    ${real && !link && html`<p class="meta para">${F.count(count, 'transaction')} on this device only. Nothing is backed up and Claude cannot see it until you connect your Sheet.</p>${form}${importer}`}
+    ${real && link && html`
+      <p class="meta para">${st.phase === 'syncing' ? (st.message || 'Syncing…')
+        : n ? `${n} ${n === 1 ? 'change is' : 'changes are'} waiting to upload.`
+        : meta.lastSyncAt ? `Up to date. Last synced ${F.dayLabel(S.dayKey(meta.lastSyncAt))} at ${F.timeLabel(meta.lastSyncAt)}.` : 'Connected. Not synced yet.'}${link.title ? ` Sheet: ${link.title}.` : ''}</p>
+      <button type="button" class="btn wide" disabled=${st.phase === 'syncing'} onClick=${() => Sync.sync()}>Sync now</button>
+      ${link.sheet && html`<a class="btn wide" href=${link.sheet} target="_blank" rel="noopener">Open the Sheet</a>`}
+      <button type="button" class="btn wide" onClick=${() => copyText(Sync.deviceLink(), 'Link copied. Open it on the other device. It carries your password, so do not share it.')}>Copy a link for another device</button>
+      ${importer}`}
+    ${st.message && st.phase !== 'syncing' && html`<p class=${st.phase === 'error' || st.phase === 'key' ? 'error' : 'meta'} role="status">${st.message}</p>`}
+    ${said && html`<p class="meta" role="status">${said}</p>`}
+    ${real && meta.skipped.length > 0 && html`<div class="stack">
+      <p class="error">${meta.skipped.length} ${meta.skipped.length === 1 ? 'row' : 'rows'} in the Sheet could not be read and ${meta.skipped.length === 1 ? 'is' : 'are'} left out here:</p>
+      ${meta.skipped.slice(0, 8).map((k) => html`<p class="meta">${k.tab}, row ${k.row}: ${k.reason}</p>`)}
+      ${meta.skipped.length > 8 && html`<p class="meta">and ${meta.skipped.length - 8} more.</p>`}
+    </div>`}
+    ${real && html`<${ConfirmButton} cls="btn danger wide"
+      label=${link ? 'Disconnect and go back to sample data' : 'Erase this device and go back to sample data'}
+      confirmLabel=${!link ? `Tap again: ${F.count(count, 'transaction')} on this device will be erased` : n ? `Tap again: ${n} unsynced ${n === 1 ? 'change' : 'changes'} will be lost` : 'Tap again to disconnect'}
+      onConfirm=${() => Sync.disconnect()} />`}
+  </section>`;
+}
+
 export function Prefs() {
   const [rate, setRate] = useState(S.hasRate() ? String(S.rateNow()) : '');
   const [copied, setCopied] = useState('');
-  const [hint, setHintText] = useState(S.syncMeta().hint);
-  const [link, setLink] = useState('');
   const real = S.mode() === 'real';
-  const meta = S.syncMeta();
-  const st = Sync.status();
-  const n = S.pendingCount();
   const copy = async () => {
     try { await navigator.clipboard.writeText(S.ledgerCsv()); setCopied('Copied. Paste it into a spreadsheet.'); }
     catch (e) { setCopied('Copying was blocked by the browser.'); }
   };
-  const connect = () => { S.setHint(hint); Sync.signIn('connect'); };
   return html`<div class="view narrow">
     <${Header} title="Preferences" back="#home" />
 
-    <section class="card">
-      <h2>Google Sheet</h2>
-      ${!real && html`
-        <p class="meta para">Connect to keep your real data in a spreadsheet in your own Google Drive. The app can only open the one file it creates. Connecting replaces the sample data on this device.</p>
-        <div class="form">
-          <label for="pref-hint">Google account (optional: skips the account chooser)</label>
-          <input id="pref-hint" type="email" autocomplete="email" placeholder="you@gmail.com" value=${hint} onInput=${(e) => setHintText(e.target.value)} />
-        </div>
-        <button type="button" class="btn primary wide" onClick=${connect}>Connect Google Sheets</button>`}
-      ${real && html`
-        <p class="meta para">${st.phase === 'syncing' ? (st.message || 'Syncing…')
-          : n ? `${n} ${n === 1 ? 'change is' : 'changes are'} waiting to upload.`
-          : meta.lastSyncAt ? `Up to date. Last synced ${F.dayLabel(S.dayKey(meta.lastSyncAt))} at ${F.timeLabel(meta.lastSyncAt)}.` : 'Connected. Not synced yet.'}</p>
-        ${Sync.signedIn() && st.phase !== 'auth'
-          ? html`<button type="button" class="btn wide" disabled=${st.phase === 'syncing'} onClick=${() => Sync.sync()}>Sync now</button>`
-          : html`<button type="button" class="btn primary wide" onClick=${() => Sync.signIn('sync')}>Sign in to sync</button>`}
-        <a class="btn wide" href=${`https://docs.google.com/spreadsheets/d/${meta.sheetId}/edit`} target="_blank" rel="noopener">Open the Sheet</a>`}
-      ${st.message && st.phase !== 'syncing' && html`<p class=${st.phase === 'error' ? 'error' : 'meta'} role="status">${st.message}</p>`}
-      ${st.needsLink && html`<form class="inline" onSubmit=${(e) => { e.preventDefault(); Sync.connectWithLink(link); }}>
-        <label class="sr" for="pref-link">Link to the Sheet</label>
-        <input id="pref-link" type="url" placeholder="Paste the Sheet's link" value=${link} onInput=${(e) => setLink(e.target.value)} /><button type="submit" class="btn">Use it</button>
-      </form>
-      <button type="button" class="btn wide" onClick=${() => Sync.connectNew()}>First device: create the Sheet</button>`}
-      ${real && meta.skipped.length > 0 && html`<div class="stack">
-        <p class="error">${meta.skipped.length} ${meta.skipped.length === 1 ? 'row' : 'rows'} in the Sheet could not be read and ${meta.skipped.length === 1 ? 'is' : 'are'} left out here:</p>
-        ${meta.skipped.slice(0, 8).map((k) => html`<p class="meta">${k.tab}, row ${k.row}: ${k.reason}</p>`)}
-        ${meta.skipped.length > 8 && html`<p class="meta">and ${meta.skipped.length - 8} more.</p>`}
-      </div>`}
-      ${real && html`<${ConfirmButton} label="Disconnect and go back to sample data" confirmLabel=${n ? `Tap again: ${n} unsynced ${n === 1 ? 'change' : 'changes'} will be lost` : 'Tap again to disconnect'} onConfirm=${() => Sync.disconnect()} cls="btn danger wide" />`}
-    </section>
+    <${DataCard} />
 
     <section class="card">
       <h2>Exchange rate</h2>

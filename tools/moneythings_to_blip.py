@@ -94,7 +94,7 @@ def main(db_path, out_path):
     acc = {a["id"]: a for a in accounts}
 
     # ---- categories -------------------------------------------------------
-    cats = {r["Z_PK"]: r for r in q("select Z_PK, ZCATEGORYID, ZCATEGORYNAME, ZTYPE, ZSCENE, ZPRIMARYCATEGORY, ZEMOJI from ZMTCATEGORY")}
+    cats = {r["Z_PK"]: r for r in q("select Z_PK, ZCATEGORYID, ZCATEGORYNAME, ZTYPE, ZSCENE, ZPRIMARYCATEGORY, ZEMOJI, ZORDER from ZMTCATEGORY")}
     by_uuid = {r["ZCATEGORYID"]: r for r in cats.values()}
     home = min((r["ZSCENE"] for r in cats.values() if r["ZSCENE"] is not None), default=1)   # the everyday scene
     primary_type = lambda r: (r["ZTYPE"] if r["ZPRIMARYCATEGORY"] is None else cats[r["ZPRIMARYCATEGORY"]]["ZTYPE"]) or ""
@@ -139,11 +139,11 @@ def main(db_path, out_path):
         return type_, top, ensure(type_, s["ZCATEGORYNAME"], s["ZEMOJI"], top)
 
     # Keep the everyday tree's order: parents first, each followed by its sub-categories.
-    for r in sorted((r for r in cats.values() if r["ZSCENE"] == home and r["ZTYPE"] in ("Expenditure", "Income") and r["ZPRIMARYCATEGORY"] is None), key=lambda r: r["Z_PK"]):
+    for r in sorted((r for r in cats.values() if r["ZSCENE"] == home and r["ZTYPE"] in ("Expenditure", "Income") and r["ZPRIMARYCATEGORY"] is None), key=lambda r: (r["ZTYPE"] != "Expenditure", r["ZORDER"] or 0, r["Z_PK"])):
         if norm(r["ZCATEGORYNAME"]) in ("lend", "borrow", "recovery"):
             continue
         resolve(r)
-        for k in sorted((k for k in cats.values() if k["ZPRIMARYCATEGORY"] == r["Z_PK"]), key=lambda k: k["Z_PK"]):
+        for k in sorted((k for k in cats.values() if k["ZPRIMARYCATEGORY"] == r["Z_PK"]), key=lambda k: (k["ZORDER"] or 0, k["Z_PK"])):
             if norm(k["ZCATEGORYNAME"]) != "repayment":
                 resolve(k)
 

@@ -64,6 +64,7 @@ export function problem(tab, r, accountIds) {
   if (tab === 'ledger') {
     if (!r.id) return 'no id';
     r.ts = r.ts.replace(' ', 'T').slice(0, 16);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(r.ts)) r.ts += 'T00:00';   // a bare date: the time of day is not known
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.ts)) return 'ts is not YYYY-MM-DDTHH:MM';
     if (!TYPES.includes(r.type)) return `type "${r.type}" is not expense, income, transfer or refund`;
     if (!(Number.isFinite(r.amount) && r.amount > 0)) return 'amount is not a number above zero';

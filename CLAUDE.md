@@ -7,10 +7,10 @@ the owner's use of the MoneyThings app.
 ## Status
 
 Prototype, live at https://abstraqt9.github.io/Blip/. It opens on sample data
-kept in the browser. Connecting a Google account (Preferences) switches the
-device to real data mirrored to a Sheet in the owner's Drive. Sync is tested
-only against a stand-in for Google (`tests/sync.js`); the owner's first real
-sign-in is the first real test. The UI has had one density-and-motion pass at
+kept in the browser. Importing a file or connecting the owner's Sheet
+(Preferences) switches the device to real data. Sync is tested only against a
+stand-in for the Sheet's script (`tests/sync.js`); the owner's first real
+connection is the first real test of `script/Code.gs`. The UI has had one density-and-motion pass at
 the owner's request (more widgets, a year of sample data, animation, icons).
 They expect to keep reshaping it, and features will change after they describe
 their MoneyThings workflow. Expect large changes.
@@ -106,9 +106,18 @@ their MoneyThings workflow. Expect large changes.
   unsure. The app raises flagged rows on Home and lists them in Activity
   ("To check"). The owner's default accounts are personal and are not
   recorded in this repository.
-- **Connection:** the owner does not want hourly Google sign-in. The planned
-  replacement is a script attached to the Sheet plus a private link or
-  password. Not started; the owner wants feature work first.
+- **Connection:** no Google sign-in (the owner rejected its hourly expiry).
+  A script bound to the owner's Sheet (`script/Code.gs`, pasted and published
+  by them as a web app) reads and writes the Sheet; the app holds its address
+  and a password the owner set, which never expire. Requests are POSTs sent
+  as plain text so the browser sends no preflight, which a Google script
+  cannot answer. A device can also be set up from a copied link that carries
+  both. The earlier OAuth client and `config.js` are gone.
+- **Real data without a Sheet:** importing a file puts the device in real
+  mode with no connection ("on this device only"); connecting later uploads
+  it. `tools/moneythings_to_blip.py` turns a MoneyThings backup into that
+  file. It runs on the owner's computer; the file never enters this
+  repository.
 - **Navigation icons are Blip's own** (`NavIcon` in `components.js`), not a
   stock set: each carries a solid dot, the blip, over a softly filled shape.
   The owner rejected the earlier generic line icons. Small utility glyphs
@@ -126,8 +135,10 @@ their MoneyThings workflow. Expect large changes.
   `applyPull` and `commitPush` hold the merge rules for two writers.
 - `js/schema.js` — the Sheet contract in code: columns, cell conversion, row
   validation, and the body used to create the Sheet.
-- `js/sync.js` — Google sign-in (full-page redirect, one-hour pass) and sync.
-- `js/config.js` — OAuth client id (public by design) and scope.
+- `js/sync.js` — connecting to the Sheet's script and the two-way sync.
+- `script/Code.gs` — the script the owner pastes into their Sheet. A change
+  here reaches them only when they paste it again and deploy a new version.
+- `tools/moneythings_to_blip.py` — MoneyThings backup to a Blip import file.
 - `js/seed.js` — deterministic sample data. Raise `SAMPLE_VERSION` when it
   changes: devices still on sample data then load the new set.
 - `js/format.js` — money (Indian digit grouping) and dates.
@@ -161,22 +172,23 @@ sign-in and sync against an in-memory stand-in for Google: two devices, a row
 written by another writer, unreadable rows, an expired pass. Run both before
 pushing.
 
-A Sheet made before the `goals` tab existed would lack it, and reading a
-missing tab fails. No real Sheet had been created by the app when the tab was
-added; if one ever predates a new tab, add the tab before syncing.
+When tabs or columns change, raise `SETUP` in `sync.js`: the app then asks the
+script to add what is missing (tabs, header cells, text formatting) on its
+next sync. The script refuses a tab whose existing header disagrees.
 
 ## Sync rules (keep these true)
 
 - Sample data never reaches the Sheet. Connecting replaces it on the device.
-- The app asks only for the `drive.file` scope, so it can open only the Sheet
-  it created. It finds that Sheet by name through the Drive API and never
-  creates a second one when the search itself fails.
+- The script touches only the spreadsheet it is bound to. Text columns are
+  formatted as plain text so Sheets does not turn timestamps into dates; if
+  a date arrives anyway, the script spells it back in Blip's form.
+- Data already on a device (an import, entries made before connecting) is
+  uploaded on connecting. Sample data never is.
 - The Sheet is the record. A local ledger row missing from it is kept only if
   it was never uploaded. Reference tables with local edits merge row by row.
 - Rows the app cannot read are skipped and listed in Preferences. The app
   never alters or removes them, and will not rewrite a tab that contains one.
-- Google gives a browser-only app a pass of about an hour. Renewing it is a
-  trip to Google and back; until then changes wait on the device.
+- A rejected password or no network leaves changes waiting on the device.
 
 ## Next
 
@@ -188,8 +200,8 @@ Agreed with the owner, in rough order (features first, connection later):
    centre), which belongs with recurring entries that add themselves.
 3. A value set on a date for an account (applies from that date forward).
 4. Bundles (a name and a set of days).
-5. The connection that replaces Google sign-in, then the logging routine for
-   chat, then the import from MoneyThings.
+5. The logging routine for chat (the connection and the MoneyThings import
+   are built; the owner has yet to run them for real).
 
 ## Working with the owner
 
