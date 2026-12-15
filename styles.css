@@ -231,6 +231,9 @@ a.more:hover { color: var(--text); }
 .subtree .subrow { min-height: 44px; }
 .dayhead { display: flex; justify-content: space-between; align-items: flex-end; height: 36px; padding-bottom: 6px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
 .daylist { display: flex; flex-direction: column; }
+/* Activity's reach (month, year, all time) and the step through it, side by side where there is room. */
+.rangehead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.rangehead .monthnav { margin: 0; }
 .listbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: -8px; }
 .select.compact .selectbtn { width: auto; min-height: 32px; padding: 0 2px 0 8px; border: 0; background: none; gap: 4px; font-size: 13px; color: var(--muted); }
 .select.compact .selectbtn:hover, .select.compact.open .selectbtn { color: var(--text); box-shadow: none; }
@@ -267,6 +270,8 @@ button.strip { width: 100%; border: 0; color: inherit; font: inherit; font-size:
 .actgrid, .actside, .actmain { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .actside .wideonly { display: none; }
 .more-line { padding: 10px 0 12px; }
+/* Over a year the amounts grow past the usual column: let them take the room they need. */
+#act-split .title.fixed { width: auto; min-width: 72px; overflow: visible; white-space: nowrap; flex: none; }
 .avatar { width: 40px; height: 40px; border-radius: 20px; background: var(--accent-tint); color: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 600; flex: none; }
 .avatar.owe { background: var(--warn-tint); color: var(--warn); }
 .avatar.sm { width: 32px; height: 32px; border-radius: 16px; font-size: 13px; }

@@ -182,6 +182,17 @@ export function transactions() {
 }
 
 export const ledgerRowCount = () => state.ledger.length;
+// The months the ledger covers, oldest first, always reaching the current month: ['2026-01', ...].
+export function monthsCovered() {
+  return cached('span', () => {
+    const now = currentMonth();
+    let first = now, last = now;
+    for (const t of transactions()) { const m = monthKey(t.ts); if (m < first) first = m; if (m > last) last = m; }
+    const out = [];
+    for (let m = first; m <= last; m = shiftMonth(m, 1)) out.push(m);
+    return out;
+  });
+}
 
 // Rows another writer was unsure about, newest first. Confirming one keeps it as it is and clears the flag.
 export const flagged = () => transactions().filter((t) => t.flag);

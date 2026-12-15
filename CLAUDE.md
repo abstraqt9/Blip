@@ -39,6 +39,12 @@ their MoneyThings workflow. Expect large changes.
   `--warn`: red on every expense must not be mistaken for a warning, and a
   warning must still stand out in a list full of expenses. Keep the two
   apart in both themes.
+- **Activity covers a month, a year or all time** (a switch in its summary
+  card). The owner agreed that sorting by amount only earns its keep over a
+  long span. Totals, the bars (days of a month, or months of a longer
+  range) and the breakdown beside the list all follow the range. A long
+  list is drawn two hundred entries at a time. Jumps into Activity from
+  other screens go back to the month view.
 - **Activity can be sorted** by date (grouped into days) or by amount (one
   flat list, each row carrying its date; a balance set by hand is left out
   of a ranking by amount). The choice sits above the list.

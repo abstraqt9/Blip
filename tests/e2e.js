@@ -493,6 +493,30 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   const tones = await p.evaluate(() => { const of = (sel) => { const el = document.querySelector(sel); return el ? el.className : 'missing'; }; return { out: of('.row.tx:not(:has(.pos)):not(:has(.move)) .amt .title'), all: [...new Set([...document.querySelectorAll('.daylist .row.tx .amt .title')].map((x) => x.className.replace('title', '').trim()))].sort().join() }; });
   check(/out/.test(tones.out) && /move/.test(tones.all) && /pos/.test(tones.all), 'expenses, income and transfers each have their own colour');
 
+  // Activity over a year and over all time.
+  await p.goto(base + '#activity'); await p.waitForSelector('.listbar');
+  const entriesIn = async () => Number((await p.textContent('.listbar .meta')).split(' ')[0].replace(/,/g, ''));
+  const outIn = async () => num(await p.textContent('.actside .three >> nth=0 >> .stack >> nth=1 >> .strong'));
+  const monthEntries = await entriesIn(), monthOut = await outIn();
+  await p.click('#act-range button:has-text("Year")');
+  const yearEntries = await entriesIn(), yearOut = await outIn();
+  check(yearEntries > monthEntries && yearOut > monthOut && /Spending by month/.test(await p.textContent('.actside')) && /A month/.test(await p.textContent('.actside')), 'Activity can cover the whole year, with totals and a bar for each month');
+  await p.click('#act-range button:has-text("All time")');
+  const allEntries = await entriesIn();
+  check(allEntries >= yearEntries && allEntries > 200 && (await p.locator('.daylist .row.tx').count()) === 200 && (await p.locator('#act-more').count()) === 1, 'all time lists everything, drawn two hundred at a time');
+  await p.click('#act-more');
+  check((await p.locator('.daylist .row.tx').count()) === Math.min(400, allEntries), 'more can be shown on request');
+  await p.click('.chip:has-text("Expenses")');
+  await p.click('#act-sort'); await p.click('.selectopt:has-text("Largest first")');
+  const top = await p.evaluate(async () => { const S = await import('./js/store.js'); let best = 0; for (const t of S.transactions()) if (t.type === 'expense') best = Math.max(best, S.toInr(t.amount, t.currency, S.dayKey(t.ts))); return Math.round(best); });
+  check(Math.round((await amounts())[0]) === top, 'largest first over all time finds the largest expense on record');
+  await p.click('#act-sort'); await p.click('.selectopt:has-text("Newest first")');
+  await p.click('.chip:has-text("All")');
+  await p.click('#act-range button:has-text("Year")');
+  await p.click('.actside .columns .col >> nth=0');
+  check((await p.getAttribute('#act-range', 'data-value')) === 'month' && /January/.test(await p.textContent('.monthname')), 'tapping a month\'s bar opens that month');
+  await p.click('.nowbtn');
+
   // Repeats: entries that add themselves.
   const noted = (note) => p.evaluate(async (n) => (await import('./js/store.js')).transactions().filter((x) => x.note === n).length, note);
   await p.goto(base + '#repeats'); await p.waitForSelector('h1');

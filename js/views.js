@@ -498,11 +498,20 @@ export function Home({ ui }) {
 export function Activity({ ui, filters, setFilters }) {
   const [searching, setSearching] = useState(!!filters.q);
   const month = filters.month;
-  const stats = S.monthStats(month);
+  // How much the screen covers: one month, the calendar year that month is in, or everything.
+  const range = filters.range || 'month', year = month.slice(0, 4), thisMonth = S.currentMonth();
+  const covered = S.monthsCovered();
+  const months = range === 'month' ? [month] : range === 'year' ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`) : covered;
+  const inRange = (t) => range === 'all' || (range === 'year' ? t.ts.slice(0, 4) === year : S.monthKey(t.ts) === month);
+  const stats = months.reduce((sum, m) => { const s = S.monthStats(m); sum.income += s.income; sum.spent += s.spent; sum.count += s.count; sum.outsideCount += s.outsideCount; return sum; }, { income: 0, spent: 0, count: 0, outsideCount: 0 });
+  const rangeName = range === 'month' ? F.monthLabel(month) : range === 'year' ? year : 'all time';
+  // A long range can hold thousands of entries: draw them a couple of hundred at a time.
+  const [limit, setLimit] = useState(200);
+  useEffect(() => { setLimit(200); }, [range, month, filters.type, filters.account, filters.category, filters.cls, filters.tag, filters.q, filters.sort]);
   const q = filters.q.trim().toLowerCase();
   const rows = S.transactions().filter((t) => {
     if (filters.type === 'review') return !!t.flag;
-    if (S.monthKey(t.ts) !== month) return false;
+    if (!inRange(t)) return false;
     if (filters.type === 'outside') return (t.type === 'expense' || t.type === 'refund') && !S.inBudget(t);
     if (filters.account && t.account !== filters.account && t.to_account !== filters.account) return false;
     if (filters.category && t.category !== filters.category) return false;
@@ -524,8 +533,9 @@ export function Activity({ ui, filters, setFilters }) {
   const worth = (t) => S.toInr(t.amount, t.currency, S.dayKey(t.ts));
   const listed = sort === 'old' ? [...rows].reverse()
     : byAmount ? rows.filter((t) => t.type !== 'set').sort((a, b) => (sort === 'big' ? worth(b) - worth(a) : worth(a) - worth(b))) : rows;
+  const shown = listed.slice(0, limit);
   const days = [];
-  for (const t of byAmount ? [] : listed) {
+  for (const t of byAmount ? [] : shown) {
     const k = S.dayKey(t.ts);
     let g = days[days.length - 1];
     if (!g || g.day !== k) { g = { day: k, rows: [], spent: 0 }; days.push(g); }
@@ -562,12 +572,20 @@ export function Activity({ ui, filters, setFilters }) {
   const split = [...groups.values()].filter((g) => g.value > 0).sort((a, b) => b.value - a.value);
   const soon = S.repeatsBetween(S.addDays(S.today(), 1), S.addDays(S.today(), 30)).slice(0, 3);
   const inDays = (day) => { const n = Math.round((new Date(day) - new Date(S.today())) / 864e5); return n === 1 ? 'tomorrow' : `in ${n} days`; };
-  const strip = S.monthDays(month);
-  const elapsed = strip.filter((d) => !d.future).length || 1;
-  const big = S.largestExpense(month);
+  // The bars beside the list: the days of a month, or the months of a longer range.
+  const byDay = range === 'month';
+  const strip = byDay ? S.monthDays(month) : (range === 'year' ? months : covered.slice(-36)).map((m) => ({ month: m, spent: S.monthStats(m).spent, future: m > thisMonth }));
+  const elapsed = byDay ? strip.filter((d) => !d.future).length || 1 : 1;
+  // A long range is averaged per month, over the days it really covers (from the first entry, up to today).
+  const fromDay = `${months[0] < covered[0] ? covered[0] : months[0]}-01`, lastMonth = months[months.length - 1] > thisMonth ? thisMonth : months[months.length - 1];
+  const toDay = lastMonth === thisMonth ? S.today() : `${lastMonth}-${String(S.daysInMonth(lastMonth)).padStart(2, '0')}`;
+  const spanDays = Math.max(1, Math.round((new Date(toDay) - new Date(fromDay)) / 864e5) + 1);
+  const big = months.reduce((best, m) => { const b = S.largestExpense(m); return b && (!best || b.value > best.value) ? b : best; }, null);
   // Jumping to a day needs the list to be in days: sorted by amount, go back to by date first.
   const jump = (i) => { const go = () => { const el = document.getElementById('day-' + strip[i].day); if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
     if (byAmount) { setFilters({ sort: 'new' }); setTimeout(go, 60); } else go(); };
+  const stepYear = (n) => { const m = S.shiftMonth(month, 12 * n); setFilters({ month: m > thisMonth ? thisMonth : m }); };
+  const dayName = (day) => F.dayLabel(day) + (day.slice(0, 4) === thisMonth.slice(0, 4) ? '' : ' ' + day.slice(0, 4));
   return html`<div class="view">
     <${Header} title="Activity">
       <a class="iconbtn" href="#repeats" aria-label=${`Repeats, ${S.repeats().length} set up`} title="Repeats"><${Icon} name="repeat" /></a>
@@ -579,25 +597,36 @@ export function Activity({ ui, filters, setFilters }) {
     <div class="actgrid">
     <aside class="actside">
       <section class="card tight">
-        <${MonthNav} month=${month} onChange=${(m) => setFilters({ month: m })} />
+        <div class="rangehead">
+          <${Seg} small id="act-range" options=${[['month', 'Month'], ['year', 'Year'], ['all', 'All time']]} value=${range} onPick=${(r) => setFilters({ range: r })} />
+          ${range === 'month' && html`<${MonthNav} month=${month} onChange=${(m) => setFilters({ month: m })} />`}
+          ${range === 'year' && html`<div class="monthnav">
+            <button type="button" class="iconbtn ghost sm" aria-label="Previous year" disabled=${year <= covered[0].slice(0, 4)} onClick=${() => stepYear(-1)}><${Icon} name="left" size=${18} stroke=${2} /></button>
+            <span class="monthname" key=${year}>${year}</span>
+            <button type="button" class="iconbtn ghost sm" aria-label="Next year" disabled=${year >= thisMonth.slice(0, 4)} onClick=${() => stepYear(1)}><${Icon} name="right" size=${18} stroke=${2} /></button>
+          </div>`}
+          ${range === 'all' && html`<div class="monthnav"><span class="monthname">${covered.length > 1 ? `${F.monthShort(covered[0])} ${covered[0].slice(0, 4)} to ${F.monthShort(covered[covered.length - 1])} ${covered[covered.length - 1].slice(0, 4)}` : F.monthLabel(covered[0])}</span></div>`}
+        </div>
         <div class="three">
           <div class="stack"><span class="meta">In</span><span class="strong pos">${F.rupees(stats.income, { sign: 'always' })}</span></div>
           <div class="stack"><span class="meta">Out</span><span class="strong out">${F.rupees(-stats.spent)}</span></div>
           <div class="stack"><span class="meta">Saved</span><span class="strong">${F.rupees(stats.income - stats.spent)}</span></div>
         </div>
         <div class="three">
-          <div class="stack"><span class="meta">Expenses</span><span class="strong">${stats.count}</span></div>
-          <div class="stack"><span class="meta">A day</span><span class="strong">${F.rupees(stats.spent / elapsed)}</span></div>
+          <div class="stack"><span class="meta">Expenses</span><span class="strong">${stats.count.toLocaleString('en-IN')}</span></div>
+          <div class="stack"><span class="meta">${byDay ? 'A day' : 'A month'}</span><span class="strong">${F.rupees(byDay ? stats.spent / elapsed : (stats.spent / spanDays) * 30.44)}</span></div>
           <div class="stack"><span class="meta">Largest</span><span class="strong">${big ? F.rupees(big.value) : '–'}</span></div>
         </div>
       </section>
       <section class="card">
-        <${CardHead} title="Spending by day"><span class="meta">Tap a bar to jump to that day</span><//>
-        <${Columns} items=${strip.map((d, i) => ({ label: [0, 7, 14, 21, 28].includes(i) ? String(i + 1) : '', name: F.dayLong(d.day), value: d.spent, dim: d.future }))}
-          on=${strip.findIndex((d) => d.day === S.today())} pick=${jump} height=${56} fill />
+        <${CardHead} title=${byDay ? 'Spending by day' : 'Spending by month'}><span class="meta">${byDay ? 'Tap a bar to jump to that day' : 'Tap a bar to open that month'}</span><//>
+        ${byDay ? html`<${Columns} items=${strip.map((d, i) => ({ label: [0, 7, 14, 21, 28].includes(i) ? String(i + 1) : '', name: F.dayLong(d.day), value: d.spent, dim: d.future }))}
+          on=${strip.findIndex((d) => d.day === S.today())} pick=${jump} height=${56} fill />`
+        : html`<${Columns} items=${strip.map((d) => ({ label: strip.length <= 12 ? F.monthShort(d.month).slice(0, 1) : d.month.slice(5) === '01' ? "'" + d.month.slice(2, 4) : '', name: F.monthLabel(d.month), value: d.spent, dim: d.future }))}
+          on=${strip.findIndex((d) => d.month === thisMonth)} pick=${(i) => setFilters({ range: 'month', month: strip[i].month })} height=${56} fill />`}
       </section>
       ${split.length > 0 && html`<section class="card list wideonly" id="act-split">
-        <${CardHead} title=${sideKind === 'income' ? 'Where it came from' : fcat ? `Inside ${fcat.name}` : 'Where it went'}><span class="meta">${sideKind === 'income' ? entries(sideCount) : F.count(sideCount, 'expense')} shown · ${F.rupees(sideTotal)}</span><//>
+        <${CardHead} title=${sideKind === 'income' ? 'Where it came from' : fcat ? `Inside ${fcat.name}` : 'Where it went'}><span class="meta">${sideCount.toLocaleString('en-IN')} ${sideKind === 'income' ? (sideCount === 1 ? 'entry' : 'entries') : sideCount === 1 ? 'expense' : 'expenses'} shown · ${F.rupees(sideTotal)}</span><//>
         ${split.slice(0, 6).map((g) => html`<${g.id ? 'button' : 'div'} type=${g.id ? 'button' : null} class=${'row slim' + (g.id ? '' : ' static')} onClick=${g.id ? () => setFilters({ category: g.id }) : null}>
           <${Glyph} row=${g.row || {}} size=${32} /><span class="grow"><span class="title">${g.name}</span><span class="catbar"><i style=${{ width: (g.value / split[0].value) * 100 + '%', background: g.color || 'var(--muted)' }}></i></span></span>
           <span class="meta share">${Math.round((g.value / sideTotal) * 100)}%</span><span class="title fixed">${F.rupees(g.value)}</span>
@@ -627,20 +656,21 @@ export function Activity({ ui, filters, setFilters }) {
       <p class="meta">Entries logged from chat where something was assumed. Tap the tick on a row to approve it, or the row itself to fix it.</p>
       <${ConfirmButton} cls="btn primary" label=${`Approve all ${rows.length}`} confirmLabel=${`Tap again: all ${rows.length} look right`} onConfirm=${() => { const n = S.confirmFlags(rows.map((t) => t.id)); toast(`${n} ${n === 1 ? 'entry' : 'entries'} approved`); }} />
     </div>`}
-    ${listed.length === 0 && html`<p class="empty">${filters.type === 'review' ? 'Nothing left to check.' : `Nothing here for ${F.monthLabel(month)} with these filters.`}</p>`}
+    ${listed.length === 0 && html`<p class="empty">${filters.type === 'review' ? 'Nothing left to check.' : `Nothing here for ${rangeName} with these filters.`}</p>`}
     ${listed.length > 0 && html`<div class="listbar">
-      <span class="meta">${entries(listed.length)}</span>
+      <span class="meta">${listed.length.toLocaleString('en-IN')} ${listed.length === 1 ? 'entry' : 'entries'}${range === 'month' ? '' : ' · ' + rangeName}</span>
       <${Select} compact id="act-sort" label="Sort the list" value=${sort} onChange=${(s) => setFilters({ sort: s })} options=${[['new', 'Newest first'], ['old', 'Oldest first'], ['big', 'Largest first'], ['small', 'Smallest first']]} />
     </div>`}
     ${byAmount && html`<div class="daylist flat"><section>
-      ${listed.map((t) => html`<${TxRow} key=${t.id} t=${t} onOpen=${ui.editTx} day />`)}
+      ${shown.map((t) => html`<${TxRow} key=${t.id} t=${t} onOpen=${ui.editTx} day />`)}
     </section></div>`}
     <div class="daylist">
       ${days.map((g) => html`<section id=${'day-' + g.day}>
-        <div class="dayhead"><span>${F.dayLabel(g.day)}</span><span>${g.spent ? F.rupees(-g.spent) : ''}</span></div>
+        <div class="dayhead"><span>${dayName(g.day)}</span><span>${g.spent ? F.rupees(-g.spent) : ''}</span></div>
         ${g.rows.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} time />`)}
       </section>`)}
     </div>
+    ${listed.length > shown.length && html`<button type="button" class="btn wide" id="act-more" onClick=${() => setLimit(limit + 200)}>Show ${Math.min(200, listed.length - shown.length)} more · ${(listed.length - shown.length).toLocaleString('en-IN')} not shown yet</button>`}
     </div>
     </div>
   </div>`;

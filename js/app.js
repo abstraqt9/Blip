@@ -42,7 +42,7 @@ function App() {
   const [, bump] = useState(0);
   const [sheet, setSheet] = useState(null);
   const [balance, setBalance] = useState(null);   // { account, row } while a balance is being set
-  const [filters, setF] = useState({ type: 'all', account: '', category: '', cls: '', tag: '', q: '', month: S.currentMonth(), sort: 'new' });
+  const [filters, setF] = useState({ type: 'all', account: '', category: '', cls: '', tag: '', q: '', month: S.currentMonth(), sort: 'new', range: 'month' });
 
   useEffect(() => {
     const onHash = () => { setRoute(routeNow()); const m = document.querySelector('main'); if (m) m.scrollTop = 0; };
@@ -62,12 +62,12 @@ function App() {
     openTx: (draft) => setSheet(draft || newDraft()),
     editTx: (t) => (t.type === 'set' ? setBalance({ account: t.account, row: t }) : setSheet(draftFrom(t))),
     setBalance: (account) => setBalance({ account, row: null }),
-    showAccount: (id) => { setFilters({ account: id, type: 'all', q: '', category: '', cls: '', tag: '' }); location.hash = 'activity'; },
-    showCategory: (category, q = '') => { setFilters({ account: '', type: 'all', q, category, cls: '', tag: '' }); location.hash = 'activity'; },
+    showAccount: (id) => { setFilters({ account: id, type: 'all', q: '', category: '', cls: '', tag: '', range: 'month' }); location.hash = 'activity'; },
+    showCategory: (category, q = '') => { setFilters({ account: '', type: 'all', q, category, cls: '', tag: '', range: 'month' }); location.hash = 'activity'; },
     showTag: (tag) => { setFilters({ account: '', type: 'all', q: '', category: '', cls: '', tag }); location.hash = 'activity'; },
-    showOutside: (month) => { setFilters({ account: '', type: 'outside', q: '', category: '', cls: '', tag: '', month: month || S.currentMonth() }); location.hash = 'activity'; },
+    showOutside: (month) => { setFilters({ account: '', type: 'outside', q: '', category: '', cls: '', tag: '', month: month || S.currentMonth(), range: 'month' }); location.hash = 'activity'; },
     review: () => { setFilters({ account: '', type: 'review', q: '', category: '', cls: '', tag: '' }); location.hash = 'activity'; },
-    search: (q) => { setFilters({ account: '', type: 'all', q, category: '', cls: '', tag: '', month: S.currentMonth() }); location.hash = 'activity'; },
+    search: (q) => { setFilters({ account: '', type: 'all', q, category: '', cls: '', tag: '', month: S.currentMonth(), range: 'month' }); location.hash = 'activity'; },
   };
   const here = section(route);
 

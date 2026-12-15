@@ -137,7 +137,7 @@ export function txView(t) {
 // `time` shows the time of day before the details; `day` shows the date too (for lists not grouped by day).
 export function TxRow({ t, onOpen, time, day }) {
   const v = txView(t);
-  const when = [day ? F.shortDate(t.ts) : '', time && t.ts.slice(11) !== '00:00' ? F.timeLabel(t.ts) : ''].filter(Boolean).join(', ');
+  const when = [day ? F.shortDate(t.ts) + (t.ts.slice(0, 4) === S.today().slice(0, 4) ? '' : ' ' + t.ts.slice(0, 4)) : '', time && t.ts.slice(11) !== '00:00' ? F.timeLabel(t.ts) : ''].filter(Boolean).join(', ');
   // An entry waiting to be checked can be approved from the row itself, without opening it.
   if (t.flag) {
     return html`<div class=${'row tx static review' + (isFresh(t.id) ? ' fresh' : '')}>
