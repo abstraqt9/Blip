@@ -914,12 +914,14 @@ export function inScope(t, scope) {
 }
 
 // Spending between two days (inclusive): the total, a count, and both again per 'category/sub-category'.
-export function spendBetween(from, to) {
-  return cached(`win:${from}:${to}`, () => {
+// `budgetOnly` keeps to what the monthly budget counts (no one-offs, trips or left-out categories).
+export function spendBetween(from, to, budgetOnly) {
+  return cached(`win:${from}:${to}:${budgetOnly ? 'b' : ''}`, () => {
     const by = new Map();
     let total = 0, count = 0;
     for (const t of transactions()) {
       if (t.type !== 'expense' && t.type !== 'refund') continue;
+      if (budgetOnly && !inBudget(t)) continue;
       const d = dayKey(t.ts);
       if (d < from || d > to) continue;
       const back = t.type === 'refund';

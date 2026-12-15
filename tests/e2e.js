@@ -561,6 +561,15 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(/In budget/.test(await p.textContent('.chip.on')) && (await p.getAttribute('#act-sort', 'data-value')) === 'big' && Number((await p.textContent('.listbar .meta')).split(' ')[0]) === countedAll, 'View all opens exactly those entries in Activity, in the same order');
   await p.click('.chip:has-text("All")'); await p.click('#act-sort'); await p.click('.selectopt:has-text("Newest first")');
 
+  // The reason a budget notice gives never names spending the budget leaves out.
+  const budgetNote = () => p.evaluate(async () => { const I = await import('./js/insights.js'); const n = I.notices().find((x) => x.tag === 'Budget' && /budget/i.test(x.title)); return n ? n.body : ''; });
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.setBudget('*', 1000); S.saveTransaction({ ts: S.today() + 'T07:00', type: 'expense', amount: 90000, currency: 'INR', account: 'main-savings', category: 'education', subcategory: '', note: 'Reason test fee' }); });
+  check(/Education is the biggest reason/.test(await budgetNote()), 'a large expense the budget counts is named as the reason it is over');
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.setInBudget(S.transactions().find((x) => x.note === 'Reason test fee').id, 'out'); });
+  const afterOut = await budgetNote();
+  check(afterOut !== '' && !/Education/.test(afterOut), 'left out of the budget, it is no longer named as the reason');
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.deleteTransaction(S.transactions().find((x) => x.note === 'Reason test fee').id); S.setBudget('*', 30000); });
+
   // Repeats: entries that add themselves.
   const noted = (note) => p.evaluate(async (n) => (await import('./js/store.js')).transactions().filter((x) => x.note === n).length, note);
   await p.goto(base + '#repeats'); await p.waitForSelector('h1');

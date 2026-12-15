@@ -135,7 +135,8 @@ their MoneyThings workflow. Expect large changes.
   says `in`. `budgetRule` in `store.js` decides, in the order entry, then
   bundle, then category. Only budget figures use the counted
   part (`monthStats().budgeted`): left to spend, pace, projection, the pace
-  chart, budget notices, the voice. Everything else (spending totals, goals,
+  chart, budget notices (including the category they name as the reason:
+  that once came from all spending and blamed an excluded one-off), the voice. Everything else (spending totals, goals,
   net worth, trends) counts all of it, and the left-out amount is always
   shown beside the budget so it cannot be used to hide spending. Do not let
   it leak into other totals.

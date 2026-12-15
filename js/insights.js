@@ -23,16 +23,17 @@ const ordinal = (n) => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n 
 
 // This period's spending per sub-category beside the same stretch of each of the three periods before.
 // From the 7th on, a period is the month up to today's date; before that, a run of 30 days.
-function compare() {
+// `budgetOnly` compares only what the monthly budget counts, for anything said about the budget.
+function compare(budgetOnly) {
   const today = S.today();
   const month = S.currentMonth();
   const dom = Number(today.slice(8));
   const early = dom < 7;
-  const cur = early ? S.spendBetween(S.addDays(today, -29), today) : S.spendBetween(monthStart(month), today);
+  const cur = early ? S.spendBetween(S.addDays(today, -29), today, budgetOnly) : S.spendBetween(monthStart(month), today, budgetOnly);
   const wins = [1, 2, 3].map((k) => {
-    if (early) return S.spendBetween(S.addDays(today, -29 - 30 * k), S.addDays(today, -30 * k));
+    if (early) return S.spendBetween(S.addDays(today, -29 - 30 * k), S.addDays(today, -30 * k), budgetOnly);
     const m = S.shiftMonth(month, -k);
-    return S.spendBetween(monthStart(m), monthDay(m, dom));
+    return S.spendBetween(monthStart(m), monthDay(m, dom), budgetOnly);
   });
   const keys = new Set(cur.by.keys());
   wins.forEach((w) => w.by.forEach((v, k) => keys.add(k)));
@@ -147,7 +148,9 @@ export function notices() {
   const margin = (m) => Math.max(300, 0.3 * m.base);
   const ups = moves.filter((m) => m.count >= 3 && m.diff >= margin(m) && m.now > m.high).sort((a, b) => b.diff - a.diff);
   const downs = moves.filter((m) => dom >= 10 && m.months === 3 && m.usualCount >= 3 && -m.diff >= margin(m) && m.now < m.low).sort((a, b) => a.diff - b.diff);
-  const driver = moves.filter((m) => m.diff > 0).sort((a, b) => b.diff - a.diff)[0];
+  // What is pushing the budget: the largest jump among the things the budget counts. An expense left
+  // out of the budget (a one-off, a trip) must not be named as the reason the budget is over.
+  const driver = compare(true).moves.filter((m) => m.diff > 0).sort((a, b) => b.diff - a.diff)[0];
   // A goal on exactly one sub-category already reports on it; do not say the same thing twice.
   const held = new Set(S.goals().filter((g) => g.category && g.subcategory && !g.word).map((g) => `${g.category}/${g.subcategory}`));
   ups.filter((m) => !held.has(m.key)).slice(0, 2).forEach((m) => {
