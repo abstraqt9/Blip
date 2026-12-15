@@ -273,6 +273,9 @@ a.more:hover { color: var(--text); }
 .stackbar span { border-radius: 5px; min-width: 5px; transform-origin: left center; }
 .budgetrow { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px 0; width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
 .budgetrow .bar { height: 6px; }
+.budgetrow.static { cursor: default; }
+.budgetadd { padding: 12px 0 14px; }
+.budgetnote { padding: 14px 0 0; }
 .budgetrow .bar .pace { top: -3px; height: 12px; }
 .chartcard { gap: 16px; padding: 20px; }
 .charttop { display: flex; align-items: center; gap: 20px; }
@@ -583,13 +586,11 @@ input::placeholder { color: var(--dim); opacity: 1; }
   .cols { align-items: start; }
   .dash { grid-auto-flow: dense; }
   .dash > .span2, .dash > .wide { grid-column: span 2; }
-  .mcols { flex-direction: row; align-items: stretch; gap: 16px; }
+  /* Columns of cards, each card as tall as its content: nothing is stretched to square the columns off. */
+  .mcols { flex-direction: row; align-items: flex-start; gap: 16px; }
   .mcol { flex: 1; gap: 16px; }
-  .mcol > .elastic { flex: 1 0 auto; }
-  .elastic > .rows.spread { flex: 1; }
-  .elastic.list > .row { flex: 1 0 auto; }
-  .budgetlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
-  .budgetlist > .chips { grid-column: 1 / -1; }
+  .card.budgetlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 44px; }
+  .budgetlist > .budgetadd, .budgetlist > .budgetnote { grid-column: 1 / -1; }
   .notice { padding: 24px; }
   h1 { font-size: 28px; }
   .scrim { align-items: center; }
@@ -678,7 +679,8 @@ input::placeholder { color: var(--dim); opacity: 1; }
 /* Hovering a row tints the whole row, edge to edge of its card. */
 .card.list { overflow: clip; }
 @media (hover: hover) {
-  .card.list > .row::before, .daylist .row::before, .picker .row::before, .budgetrow::before { content: ''; position: absolute; inset: 0 -16px; background: var(--hover); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  .card.list > .row::before, .daylist .row::before, .picker .row::before, button.budgetrow::before { content: ''; position: absolute; inset: 0 -16px; background: var(--hover); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
   .daylist .row::before, .picker .row::before { inset: 0 -8px; border-radius: 12px; }
-  .card.list > .row:not(.static):hover::before, .card.list > .row:has(> .rowmain):hover::before, .daylist .row:hover::before, .picker .row:hover::before, .budgetrow:hover::before { opacity: 1; }
+  button.budgetrow::before { inset: 2px -10px; border-radius: 12px; }
+  .card.list > .row:not(.static):hover::before, .card.list > .row:has(> .rowmain):hover::before, .daylist .row:hover::before, .picker .row:hover::before, button.budgetrow:hover::before { opacity: 1; }
 }

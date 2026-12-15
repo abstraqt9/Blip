@@ -1,6 +1,6 @@
 // The screens. Each reads derived numbers from the store and renders them.
 
-import { html, useState, useEffect, useRef } from '../vendor/htm-preact.js';
+import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
 import { Icon, NavIcon, Glyph, Mark, TxRow, txView, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
@@ -397,8 +397,7 @@ export function Home({ ui }) {
           ? html`<div class="card list">${recent.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}</div>`
           : html`<p class="empty">${S.realAccounts().length ? 'No transactions yet. Add your first with the + button.' : 'Start by adding an account in Wallet, then record your first transaction.'}</p>`}
       </section>`;
-  const C = { where: whereCard, heat: heatCard, goals: goalsCard, lent: lentCard, cash: cashCard, recent: recentCard };
-  const plan = cols === 3 ? [['where', 'lent'], ['heat', 'cash'], ['goals', 'recent']] : cols === 2 ? [['where', 'heat', 'lent'], ['goals', 'cash', 'recent']] : [['where', 'heat', 'goals', 'lent', 'cash', 'recent']];
+  const stack = [['where', whereCard, 300], ['heat', heatCard, 330], ['goals', goalsCard, 300], ['lent', lentCard, 250], ['cash', cashCard, 260], ['recent', recentCard, 400]];
   return html`<div class="view">
     <${Header} title=${F.greeting()} sub=${F.todayLabel()}>
       <a class="iconbtn" href="#categories" aria-label="Categories and tags"><${NavIcon} name="categories" size=${22} /></a>
@@ -461,7 +460,7 @@ export function Home({ ui }) {
       </section>`}
 
     </div>
-    <div class="mcols">${plan.map((col) => html`<div class="mcol">${col.map((k) => C[k])}</div>`)}</div>
+    <${Stack} cols=${cols} cards=${stack} />
     ${goalSheet && html`<${GoalSheet} goal=${goalSheet === 'new' ? null : goalSheet} onClose=${() => setGoalSheet(null)} />`}
   </div>`;
 }
@@ -832,6 +831,48 @@ export function People({ ui }) {
   </div>`;
 }
 
+// Cards in columns that end near each other. `cards` is a list of [key, card, rough height] in
+// reading order; a card that is missing is skipped. Every way of sharing the cards out is tried
+// (a few thousand at most) and the one with the shortest tallest column wins; among equals, the
+// most even, then the one closest to reading order. The first card always leads the first column.
+// The heights are the ones the cards really have: they are measured after drawing and before the
+// screen paints, and the rough height only serves the first pass.
+// Nothing is stretched to square the columns off: a card is as tall as its content.
+function Stack({ cols, cards }) {
+  const known = useRef({});
+  const box = useRef(null);
+  const [, redraw] = useState(0);
+  const live = cards.filter(([, card]) => card).slice(0, 10);
+  const n = Math.max(1, cols), hs = live.map(([key, , rough]) => (known.current[key] || rough) + 16);
+  let best = null;
+  const at = live.map(() => 0), tops = Array(n).fill(0);
+  const tryFrom = (i) => {
+    if (i === live.length) {
+      const max = Math.max(...tops), spread = max - Math.min(...tops);
+      if (!best || max < best.max - 1 || (max <= best.max + 1 && spread < best.spread - 1)) best = { max, spread, at: at.slice() };
+      return;
+    }
+    for (let c = 0; c < (i === 0 ? 1 : n); c++) { at[i] = c; tops[c] += hs[i]; tryFrom(i + 1); tops[c] -= hs[i]; }
+  };
+  tryFrom(0);
+  const out = Array.from({ length: n }, () => ({ keys: [], cards: [] }));
+  live.forEach(([key, card], i) => { const to = out[best ? best.at[i] : 0]; to.keys.push(key); to.cards.push(card); });
+  useLayoutEffect(() => {
+    if (!box.current) return;
+    let changed = false;
+    [...box.current.children].forEach((col, i) => {
+      if (col.children.length !== out[i].keys.length) return;
+      [...col.children].forEach((el, j) => {
+        const key = out[i].keys[j], h = el.offsetHeight, was = known.current[key];
+        // A card that grows or shrinks a little must not send its neighbours to other columns.
+        if (!was || Math.abs(was - h) > 24) { known.current[key] = h; changed = true; }
+      });
+    });
+    if (changed) redraw((n) => n + 1);
+  });
+  return html`<div class="mcols" ref=${box}>${out.map((c) => html`<div class="mcol">${c.cards}</div>`)}</div>`;
+}
+
 // How many columns the screen has room for. Screens with cards of very different heights use this
 // to stack cards into columns themselves, so no column ends short of the others.
 function useCols() {
@@ -1060,9 +1101,7 @@ function Spending({ month, setMonth }) {
           <${Bar} used=${x.total} total=${noteMax} color=${x.color || 'var(--text)'} /><span class="meta">${F.count(x.count, 'time')}</span></div>`)}
       </div>
     </section>`;
-  const C = { chart: chartCard, list: listCard, needs: needsCard, day: dayCard, weekday: weekdayCard, time: timeCard, notes: notesCard };
-  const plan = cols === 3 ? [['chart', 'notes'], ['list', 'needs'], ['day', 'weekday', 'time']] : cols === 2 ? [['chart', 'needs', 'day', 'time'], ['list', 'weekday', 'notes']] : [['chart', 'list', 'needs', 'day', 'weekday', 'time', 'notes']];
-  return html`<div class="mcols">${plan.map((col) => html`<div class="mcol">${col.map((k) => C[k])}</div>`)}</div>`;
+  return html`<${Stack} cols=${cols} cards=${[['chart', chartCard, 380], ['list', listCard, 450], ['needs', needsCard, 200], ['day', dayCard, 320], ['weekday', weekdayCard, 215], ['time', timeCard, 330], ['notes', notesCard, 330]]} />`;
 }
 
 function Budgets({ month }) {
@@ -1083,11 +1122,11 @@ function Budgets({ month }) {
   const restSpent = without.reduce((s, x) => s + x.spent, 0);
   const row = (label, icon, spent, budget, onEdit) => {
     const near = budget > 0 && spent / budget >= 0.85;
-    return html`<button type="button" class="budgetrow" onClick=${onEdit}>
+    return html`<${onEdit ? 'button' : 'div'} type=${onEdit ? 'button' : null} class=${'budgetrow' + (onEdit ? '' : ' static')} onClick=${onEdit}>
       <span class="between baseline"><span class="title">${icon && html`<span class="inlineicon" aria-hidden="true">${icon}</span>`}${label}${near && html` <span class="warn small">${spent > budget ? F.rupees(spent - budget) + ' over' : F.rupees(budget - spent) + ' left'}</span>`}</span>
         <span><span class="title">${F.rupees(spent)}</span> <span class="meta">of ${F.rupees(budget)}</span></span></span>
       <${Bar} used=${spent} total=${budget} pace=${isNow ? dom / total : null} warn=${near} />
-    </button>`;
+    <//>`;
   };
   return html`<div class="dash budgets">
     <section class="card">
@@ -1112,10 +1151,9 @@ function Budgets({ month }) {
     </section>
     <section class="card list span2 budgetlist">
       ${withBudget.map((x) => row(x.c.name, x.c.icon, x.spent, x.budget, () => setEditing({ id: x.c.id, name: x.c.name, amount: x.budget })))}
-      ${row('Everything else', '', restSpent, restBudget, null)}
-      ${without.length > 0 && html`<div class="chips wrap pad">
-        ${without.map((x) => html`<button type="button" class="chip" onClick=${() => setEditing({ id: x.c.id, name: x.c.name, amount: 0 })}>${x.c.icon ? x.c.icon + ' ' : ''}Set budget for ${x.c.name}</button>`)}
-      </div>`}
+      ${overall > 0 && withBudget.length > 0 && row('Everything else', '', restSpent, restBudget, null)}
+      ${withBudget.length === 0 && html`<p class="meta para budgetnote">No category has a budget of its own yet. A category budget is a slice of the month's budget kept for one kind of spending.</p>`}
+      ${without.length > 0 && html`<div class="budgetadd"><button type="button" class="btn" onClick=${() => setEditing({ pick: true, name: 'a category', amount: 0 })}><${Icon} name="plus" size=${16} stroke=${2.25} />Add a category budget</button></div>`}
     </section>
     ${editing && html`<${BudgetSheet} item=${editing} onClose=${() => setEditing(null)} />`}
   </div>`;
@@ -1123,12 +1161,25 @@ function Budgets({ month }) {
 
 function BudgetSheet({ item, onClose }) {
   const [v, setV] = useState(item.amount ? String(item.amount) : '');
-  const save = (e) => { e.preventDefault(); S.setBudget(item.id, Math.max(0, Number(v) || 0)); onClose(); };
-  return html`<${Sheet} title=${'Budget · ' + item.name} onClose=${onClose}>
+  const [cat, setCat] = useState('');
+  const [error, setError] = useState('');
+  const free = item.pick ? S.categories('expense').filter((c) => !c.archived && !S.budgetFor(c.id)) : [];
+  const usual = cat ? [1, 2, 3].reduce((sum, k) => sum + (S.monthStats(S.shiftMonth(S.currentMonth(), -k)).byCat[cat] || 0), 0) / 3 : 0;
+  const save = (e) => {
+    e.preventDefault();
+    if (item.pick && !cat) return setError('Choose the category this budget is for.');
+    if (item.pick && !(Number(v) > 0)) return setError('Enter the amount for a month.');
+    S.setBudget(item.pick ? cat : item.id, Math.max(0, Number(v) || 0)); onClose();
+  };
+  return html`<${Sheet} title=${item.pick ? 'New category budget' : 'Budget · ' + item.name} onClose=${onClose}>
     <form class="form" onSubmit=${save}>
+      ${item.pick && html`<span class="formlabel">Category</span>
+        <${Select} id="budget-cat" label="Category" value=${cat} onChange=${(c) => { setError(''); setCat(c); }} placeholder="Choose a category" options=${free.map((c) => [c.id, `${c.icon || ''} ${c.name}`.trim()])} />`}
       <label for="budget-amount">Rupees per month</label>
-      <input id="budget-amount" type="number" inputmode="numeric" step="100" min="0" value=${v} onInput=${(e) => setV(e.target.value)} placeholder="0 removes the budget" />
-      <button type="submit" class="btn primary wide">Save budget</button>
+      <input id="budget-amount" type="number" inputmode="numeric" step="100" min="0" value=${v} onInput=${(e) => { setError(''); setV(e.target.value); }} placeholder=${item.pick ? 'e.g. 3000' : '0 removes the budget'} />
+      ${item.pick && cat && html`<p class="meta">${usual > 0 ? `You have spent about ${F.rupees(usual)} a month here over the last three months.` : 'Nothing was spent here in the last three months.'}</p>`}
+      ${error && html`<p class="error" role="alert">${error}</p>`}
+      <button type="submit" class="btn primary wide">${item.pick ? 'Add budget' : 'Save budget'}</button>
     </form>
   <//>`;
 }

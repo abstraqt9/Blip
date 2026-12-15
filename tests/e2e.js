@@ -143,6 +143,15 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.goto(base + '#budgets');
   await p.click('.btn:has-text("Change monthly budget")');
   await p.fill('#budget-amount', '30000'); await p.click('.form .btn.primary');
+  check((await p.locator('button:has-text("Set budget for")').count()) === 0 && (await p.locator('button:has-text("Add a category budget")').count()) === 1, 'one button adds a category budget');
+  const rowsBefore = await p.locator('button.budgetrow').count();
+  await p.click('button:has-text("Add a category budget")');
+  await p.click('.sheet button[type="submit"]');
+  check(/Choose the category/.test(await p.textContent('.sheet .error')), 'a new budget needs a category');
+  await p.click('#budget-cat'); await p.click('.selectopt:has-text("Travel")');
+  check(/a month here over the last three months|Nothing was spent here/.test(await p.textContent('.sheet')), 'the sheet says what you usually spend there');
+  await p.fill('#budget-amount', '2500'); await p.click('.sheet button[type="submit"]');
+  check((await p.locator('button.budgetrow').count()) === rowsBefore + 1 && /Travel/.test(await p.textContent('.budgetlist')), 'the new category budget appears in the list');
   check((await p.textContent('main')).includes('30,000'), 'the monthly budget can be changed');
 
   // Net worth: ranges, and reading a day by dragging across the chart.

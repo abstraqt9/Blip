@@ -44,12 +44,14 @@ their MoneyThings workflow. Expect large changes.
 - **Motion:** content rises into place, numbers count up, charts draw in,
   presses give feedback. All of it sits inside a `prefers-reduced-motion`
   query in `styles.css` and in `motion.js`, and must stay that way.
-- **No empty space inside cards.** The owner flagged every card that ended
-  short of its neighbour. Where cards in a row differ in height, either a
-  chart grows to fill (`Columns` / `PairColumns` with `fill`), a list spreads
-  its rows (`.rows.spread`, `.elastic`), or the screen stacks its cards into
-  columns itself (`useCols` plus `.mcols` in `views.js`: Home's lower half
-  and Insights > Spending). Check new cards at 1180px and 1280px wide.
+- **Cards are as tall as their content, and columns end together.** The
+  owner first flagged every card that ended short of its neighbour, then
+  rejected the fix of stretching cards to fill ("oddly huge" with few
+  categories). The rule now: never stretch a card or a chart to square off
+  a row. Where a screen has several cards of different heights, `Stack` in
+  `views.js` (with `useCols`) measures them and shares them between columns
+  so the columns end near each other (Home's lower half, Insights >
+  Spending). Check new cards at 1100px, 1280px and 1500px wide.
   Rows of small tiles (`Tiles` in `views.js`) follow the owner's rule: stay
   on one row while every tile's text fits uncut; otherwise take another row
   and share the tiles evenly. Each tile is as narrow as its text, and a row's
@@ -219,7 +221,10 @@ next sync. The script refuses a tab whose existing header disagrees.
 Agreed with the owner, in rough order (features first, connection later):
 
 1. Budgets rethought with the owner (the old numbers are stale), possibly by
-   need and want.
+   need and want. Open question put to the owner: a category budget and a
+   goal of kind `cap` for that category over a month are the same object in
+   two places; the proposal is to keep Budgets for the month's plan and move
+   category caps into goals. Not decided.
 2. An in-app list of what happened (the owner calls it a notification
    centre), which belongs with recurring entries that add themselves.
 3. The logging routine for chat (the connection and the MoneyThings import
