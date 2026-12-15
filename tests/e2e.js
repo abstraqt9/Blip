@@ -418,6 +418,59 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   const c2 = await classes();
   check(c2.none > c1.none && c2.want < c1.want, 'changing a category from want changes how its spending is counted');
 
+  // Repeats: entries that add themselves.
+  const noted = (note) => p.evaluate(async (n) => (await import('./js/store.js')).transactions().filter((x) => x.note === n).length, note);
+  await p.goto(base + '#repeats'); await p.waitForSelector('h1');
+  check((await p.locator('.repeatrow').count()) === 4 && /Committed each month/.test(await p.textContent('main')) && /Mess fee/.test(await p.textContent('main')), 'the Repeats screen lists what is set up and what it comes to');
+  await p.goto(base + '#home');
+  await p.click('.fab');
+  for (const k of ['6', '4', '9']) await key(k);
+  await p.fill('#tx-note', 'Stream sub');
+  await p.click('.morebtn'); await p.click('#tx-repeat'); await p.click('#tx-repeat');
+  check((await p.getAttribute('#tx-repeat', 'data-value')) === 'month:1', 'a new entry can be set to repeat every month');
+  await save();
+  check(/Every month from now on/.test((await p.locator('.toast').allTextContents()).join(' ')), 'saving says the entry will repeat and when it is next due');
+  check((await noted('Stream sub')) === 1, 'the entry that starts a repeat is not added a second time');
+  await p.reload(); await p.waitForTimeout(300);
+  check((await noted('Stream sub')) === 1, 'nor after the app starts again');
+  await p.goto(base + '#repeats'); await p.waitForSelector('h1');
+  check((await p.locator('.repeatrow').count()) === 5 && /Stream sub/.test(await p.textContent('main')), 'the new repeat is listed');
+  await p.click('.repeatrow:has-text("Stream sub")');
+  await p.fill('#repeat-amount', '699'); await p.click('.sheet button[type="submit"]');
+  check(/699/.test(await p.textContent('.repeatrow:has-text("Stream sub")')) && (await noted('Stream sub')) === 1, 'a repeat can be changed without touching what it already added');
+  // A repeat that started in the past (as one written into the Sheet would) catches up when the app starts.
+  await p.evaluate(() => {
+    const day = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+    const s = JSON.parse(localStorage.getItem('finance-tracker.v1'));
+    const rule = (id, note, every, start, check) => ({ id, type: 'expense', amount: 1200, account: 'main-savings', to_account: '', category: 'health', subcategory: '', note, tags: '', every, step: 1, start, until: '', check, archived: false });
+    s.recurring.push(rule('t-gym', 'Gym test', 'month', day(35), false), rule('t-power', 'Power test', 'week', day(8), true));
+    localStorage.setItem('finance-tracker.v1', JSON.stringify(s));
+  });
+  const flaggedBefore = await p.evaluate(async () => (await import('./js/store.js')).flagged().length);
+  await p.reload(); await p.waitForTimeout(400);
+  check((await noted('Gym test')) === 2 && (await noted('Power test')) === 2, 'a repeat adds one entry for each day it has fallen due');
+  check((await p.evaluate(async () => (await import('./js/store.js')).flagged().length)) === flaggedBefore + 2, 'entries from a repeat whose amount varies wait under To check');
+  await p.goto(base + '#home'); await p.waitForSelector('.notice');
+  check((await openTitles()).some((x) => /Added Gym test: ₹1,200/.test(x)), 'Home says what a repeat added lately');
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.deleteTransaction(S.transactions().find((x) => x.note === 'Gym test').id); });
+  await p.reload(); await p.waitForTimeout(400);
+  check((await noted('Gym test')) === 1, 'a repeat entry that was deleted is not added again');
+  await p.goto(base + '#activity'); await p.fill('#tx-search', 'Gym test').catch(async () => { await p.click('[aria-label="Search"]'); await p.fill('#tx-search', 'Gym test'); });
+  await p.waitForTimeout(200);
+  if ((await p.locator('.row.tx:has-text("Gym test")').count()) > 0) {
+    await p.click('.row.tx:has-text("Gym test") >> nth=0');
+    check(/Part of the repeat/.test(await p.textContent('.sheet')), 'an entry added by a repeat says so when opened');
+    await p.click('.sheethead button >> nth=0');
+  }
+  await p.fill('#tx-search', ''); await p.click('[aria-label="Search"]');
+  await p.goto(base + '#repeats'); await p.waitForSelector('h1');
+  for (const name of ['Gym test', 'Power test', 'Stream sub']) {
+    await p.click(`.repeatrow:has-text("${name}")`);
+    await p.click('.sheet button:has-text("Stop this repeat")'); await p.click('.sheet button:has-text("Tap again")');
+  }
+  check((await p.locator('.repeatrow').count()) === 4 && (await noted('Power test')) === 2, 'a repeat can be stopped, and what it added stays');
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.transactions().filter((x) => /Power test|Gym test|Stream sub/.test(x.note)).forEach((x) => S.deleteTransaction(x.id)); });
+
   await p.goto(base + '#people'); await p.reload(); await p.waitForSelector('h1');
   check((await p.textContent('main')).includes('Rohan'), 'data survives a reload');
   await p.goto(base + '#home'); await p.waitForSelector('.notice');

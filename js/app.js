@@ -5,15 +5,15 @@ import * as S from './store.js';
 import { Icon, Mark, NavIcon } from './components.js';
 import { Toasts } from './motion.js';
 import { TxSheet, BalanceSheet, newDraft, draftFrom } from './txsheet.js';
-import { Home, Activity, Wallet, People, Insights, Categories, Prefs, SyncPill } from './views.js';
+import { Home, Activity, Repeats, Wallet, People, Insights, Categories, Prefs, SyncPill } from './views.js';
 import * as Sync from './sync.js';
 
-const ROUTES = ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs', 'bundles'];
+const ROUTES = ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs', 'bundles', 'repeats'];
 const routeNow = () => { const h = location.hash.slice(1); return ROUTES.includes(h) ? h : 'home'; };
 
 const TABS = [['home', 'Home', 'home'], ['activity', 'Activity', 'activity'], ['insights', 'Insights', 'insights'], ['wallet', 'Wallet', 'wallet']];
 const SIDE = [...TABS, ['people', 'Lent and borrowed', 'people'], ['categories', 'Categories', 'categories'], ['prefs', 'Preferences', 'prefs']];
-const section = (route) => (route === 'budgets' || route === 'networth' || route === 'bundles' ? 'insights' : route === 'people' ? 'wallet' : route);
+const section = (route) => (route === 'budgets' || route === 'networth' || route === 'bundles' ? 'insights' : route === 'people' ? 'wallet' : route === 'repeats' ? 'activity' : route);
 
 // If a screen fails while drawing, say so and offer a way out. Without this, one broken screen
 // leaves the whole app looking alive but answering no taps.
@@ -79,6 +79,7 @@ function App() {
       <${Screen} key=${here === 'insights' ? 'insights' : route}>
       ${route === 'home' && html`<${Home} ui=${ui} />`}
       ${route === 'activity' && html`<${Activity} ui=${ui} filters=${filters} setFilters=${setFilters} />`}
+      ${route === 'repeats' && html`<${Repeats} ui=${ui} />`}
       ${here === 'insights' && html`<${Insights} tab=${route} ui=${ui} />`}
       ${route === 'wallet' && html`<${Wallet} ui=${ui} />`}
       ${route === 'people' && html`<${People} ui=${ui} />`}
@@ -100,6 +101,8 @@ function App() {
 }
 
 S.init();
+// Repeats fall due with the calendar, not with a tap: look again whenever the app comes back into view.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') S.runRepeats(); });
 const intent = Sync.consumeRedirect();
 render(html`<${App} />`, document.getElementById('app'));
 

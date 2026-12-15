@@ -112,7 +112,7 @@ const text = (p) => p.textContent('main');
   google.reset();
   const a = await device(browser, base);
   await connect(a);
-  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,bundles,notes,schema', 'connecting sets up the ten tabs in the Sheet');
+  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,bundles,notes,recurring,schema', 'connecting sets up the eleven tabs in the Sheet');
   check(google.tab('schema').length > 30, 'the schema tab is filled in');
   check(ledgerRows().length === 0, 'no sample transaction reaches the Sheet');
   check(google.tab('accounts').length === 1, 'no sample account reaches the Sheet');
@@ -267,6 +267,28 @@ const text = (p) => p.textContent('main');
   await connect(c);
   await c.goto(base + '#activity');
   check((await text(c)).includes('While locked out'), 'the right address and password connect a third device');
+
+  // 8b. A repeat written into the Sheet (as Claude would) is turned into entries by the app: each
+  // day once, however many devices are looking, and one that was deleted does not come back.
+  const ago = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  google.tab('recurring').push(['rule0001', 'expense', 900, 'main-savings', '', 'bills', '', 'Broadband', '', 'month', 1, ago(35), '', false, false]);
+  const broadband = () => ledgerRows().filter((r) => col(r, 'note') === 'Broadband');
+  const liveIn = (p) => p.evaluate(async () => (await import('./js/store.js')).transactions().filter((x) => x.note === 'Broadband').length);
+  const quiet = async (p) => { await p.waitForTimeout(2500); await p.goto(base + '#prefs'); await upToDate(p); };
+  await syncNow(a); await quiet(a);
+  check(broadband().length === 2 && broadband().every((r) => col(r, 'source') === 'repeat' && /^rule0001-\d{6}$/.test(col(r, 'id'))), 'a repeat in the Sheet becomes one entry for each day it fell due');
+  await syncNow(b); await quiet(b);
+  await syncNow(c); await quiet(c);
+  check(broadband().length === 2 && (await liveIn(b)) === 2 && (await liveIn(c)) === 2, 'other devices see the same entries and add none of their own');
+  // Two devices that both work it out before either has uploaded still describe one entry, not two.
+  google.tab('recurring').push(['rule0002', 'expense', 150, 'main-savings', '', 'bills', '', 'Water can', '', 'week', 1, ago(3), '', true, false]);
+  await Promise.all([syncNow(a), syncNow(b)]); await quiet(a); await quiet(b);
+  const cans = ledgerRows().filter((r) => col(r, 'note') === 'Water can');
+  check(new Set(cans.map((r) => col(r, 'id'))).size === 1 && cans.every((r) => col(r, 'updated_at') === cans[0][google.tab('ledger')[0].indexOf('updated_at')]), 'two devices adding the same repeat write the same row, so it counts once');
+  check(/check the amount/.test(col(cans[0], 'flag')), 'a repeat whose amount varies is added flagged for checking');
+  await a.evaluate(async () => { const S = await import('./js/store.js'); S.deleteTransaction(S.transactions().find((x) => x.note === 'Broadband').id); });
+  await quiet(a); await syncNow(b); await quiet(b); await syncNow(a); await quiet(a);
+  check((await liveIn(a)) === 1 && (await liveIn(b)) === 1, 'a repeat entry that was deleted stays deleted on every device');
 
   // 9. Disconnecting returns to sample data and leaves the Sheet alone.
   const rowsBefore = ledgerRows().length;

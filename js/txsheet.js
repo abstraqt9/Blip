@@ -9,6 +9,9 @@ import { afterSave } from './voice.js';
 
 const DIRS = [['lend', 'I lent'], ['repaid', 'They repaid'], ['borrow', 'I borrowed'], ['repay', 'I repaid']];
 const CLASS_NAME = { need: 'Need', want: 'Want' };
+// How often an entry can repeat: '' is never, otherwise unit:step.
+const REPEATS = ['', 'week:1', 'month:1', 'month:3', 'year:1'];
+const repeatName = (v) => (v ? F.every(...v.split(':')) : 'Never');
 const personKind = (dir) => (dir === 'lend' || dir === 'repaid' ? 'receivable' : 'payable');
 
 function evaluate(expr) {
@@ -25,7 +28,7 @@ export function newDraft(patch = {}) {
     id: '', mode: 'expense', expr: '0', ts: S.isoLocal(new Date()), note: '',
     account: lastExpense ? lastExpense.account : first ? first.id : '', to_account: '',
     category: lastExpense ? lastExpense.category : '', subcategory: lastExpense ? lastExpense.subcategory : '',
-    dir: 'lend', person: '', arrives: '', refund: false, place: '', flag: '', cls: '', bundle: '', ...patch,
+    dir: 'lend', person: '', arrives: '', refund: false, place: '', flag: '', cls: '', bundle: '', repeat: '', ...patch,
   };
 }
 
@@ -86,10 +89,15 @@ export function TxSheet({ initial, onClose }) {
     else if (k === 'Enter') { save(); ev.preventDefault(); }
   };
 
+  // A new expense, income or same-currency transfer can be set to come round again.
+  const canRepeat = !d.id && !back && (d.mode === 'expense' || d.mode === 'income' || (d.mode === 'transfer' && !cross));
+  const partOf = d.id ? S.repeatOf({ id: d.id }) : null;
   const save = () => {
     if (!(amount > 0)) return setError('Enter an amount above zero.');
     const tags = (d.note.match(/#[\w-]+/g) || []).map((t) => t.slice(1).toLowerCase()).join(',');
-    const common = { id: d.id, ts: d.ts, amount, note: d.note.trim(), tags, place: d.mode === 'expense' ? d.place : '', class: d.mode === 'expense' ? d.cls : '', bundle: d.mode === 'expense' ? d.bundle : '' };
+    // The entry being saved is the repeat's first: it takes the id the repeat would give that day, so it is not added again.
+    const repeats = canRepeat && d.repeat ? { id: S.newId(), every: d.repeat.split(':')[0], step: Number(d.repeat.split(':')[1]), start: S.dayKey(d.ts) } : null;
+    const common = { id: repeats ? S.repeatRowId(repeats.id, repeats.start) : d.id, ts: d.ts, amount, note: d.note.trim(), tags, place: d.mode === 'expense' ? d.place : '', class: d.mode === 'expense' ? d.cls : '', bundle: d.mode === 'expense' ? d.bundle : '' };
     let row;
     if (d.mode === 'expense' || d.mode === 'income') {
       if (!d.account) return setError('Choose an account.');
@@ -101,9 +109,15 @@ export function TxSheet({ initial, onClose }) {
       if (cross && !(arrival > 0)) return setError('Enter the amount that arrives.');
       row = S.saveTransaction({ ...common, type: 'transfer', currency: from.currency, account: from.id, to_account: to.id, to_amount: cross ? arrival : '' });
     }
+    let said = d.id ? '' : afterSave(row);
+    if (repeats) {
+      const rule = S.saveRepeat(null, { type: row.type, amount, account: row.account, to_account: row.to_account, category: row.category, subcategory: row.subcategory, note: row.note, tags, every: repeats.every, step: repeats.step, start: repeats.start }, repeats.id);
+      const next = S.nextRepeat(rule, S.addDays(S.today(), 1));
+      said = `${F.every(rule.every, rule.step)} from now on.${next ? ` Next on ${F.dayLong(next)}.` : ''}`;
+    }
     markFresh(row.id);
     buzz();
-    toast(`${d.id ? 'Updated' : 'Saved'} · ${sign}${F.money(amount, cur)}`, d.id ? '' : afterSave(row));
+    toast(`${d.id ? 'Updated' : 'Saved'} · ${sign}${F.money(amount, cur)}`, said);
     onClose();
   };
 
@@ -150,7 +164,7 @@ export function TxSheet({ initial, onClose }) {
   };
   const accName = (id) => { const a = S.account(id); return a ? `${a.name} · ${a.currency}` : 'Choose'; };
   const field = (label, value, open, id) => html`<button type="button" id=${id} class="field" onClick=${open}><span class="meta">${label}</span><span class="strong">${value}</span></button>`;
-  const summary = [whenLabel(d.ts), d.mode === 'expense' && d.place, d.mode === 'expense' && d.refund && 'Refund', d.mode === 'expense' && d.cls && CLASS_NAME[d.cls], d.mode === 'expense' && d.bundle && d.bundle !== '-' && (S.bundle(d.bundle) || {}).name].filter(Boolean).join(' · ');
+  const summary = [whenLabel(d.ts), canRepeat && d.repeat && repeatName(d.repeat), d.mode === 'expense' && d.place, d.mode === 'expense' && d.refund && 'Refund', d.mode === 'expense' && d.cls && CLASS_NAME[d.cls], d.mode === 'expense' && d.bundle && d.bundle !== '-' && (S.bundle(d.bundle) || {}).name].filter(Boolean).join(' · ');
   const hasOp = /[+-]/.test(d.expr.slice(1));
   const keys = ['1', '2', '3', 'del', '4', '5', '6', '+', '7', '8', '9', '-', '.', '0', '00', '='];
   const keyLabel = { del: 'Delete last digit', '+': 'Plus', '-': 'Minus', '=': 'Equals', '.': 'Decimal point' };
@@ -187,6 +201,8 @@ export function TxSheet({ initial, onClose }) {
         <span class="meta">More details</span><span class="moresum">${more ? '' : summary}<${Icon} name="down" size=${16} stroke=${2} /></span></button>
       ${more && html`<div class="morefields">
         ${field('When', whenLabel(d.ts), () => setPicking({ kind: 'when', title: 'When' }), 'tx-when')}
+        ${canRepeat && html`<button type="button" id="tx-repeat" class="field" data-value=${d.repeat} aria-label="Repeat. Tap to change." onClick=${() => set({ repeat: REPEATS[(REPEATS.indexOf(d.repeat) + 1) % REPEATS.length] })}>
+          <span class="meta">Repeat</span><span class="strong">${d.repeat ? repeatName(d.repeat) + ' · adds itself' : 'Never'}</span></button>`}
         ${d.mode === 'expense' && html`<label class="field" for="tx-place"><span class="meta">Place</span>
           <input id="tx-place" type="text" placeholder="Optional: shop, cafe, site" value=${d.place} onInput=${(e) => set({ place: e.target.value })} /></label>`}
         ${d.mode === 'expense' && html`<button type="button" class="field" aria-label="Need or want. Tap to change." onClick=${() => set({ cls: d.cls === '' ? 'need' : d.cls === 'need' ? 'want' : '' })}>
@@ -196,6 +212,7 @@ export function TxSheet({ initial, onClose }) {
       </div>`}
     </div>
 
+    ${partOf && html`<p class="meta repeatnote"><${Icon} name="repeat" size=${14} stroke=${2} />Part of the repeat “${partOf.note || 'Untitled'}” (${F.every(partOf.every, partOf.step).toLowerCase()}). A change here touches this one only. <a href="#repeats" onClick=${onClose}>Open repeats</a></p>`}
     ${error && html`<p class="error" role="alert">${error}</p>`}
 
     <div class="keypad">

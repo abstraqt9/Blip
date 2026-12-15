@@ -14,7 +14,7 @@ let state = null;
 let version = 0;
 const memo = new Map();
 
-const blankSync = () => ({ link: null, sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, bundles: 0, notes: 0 }, skipped: [] });
+const blankSync = () => ({ link: null, sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, bundles: 0, notes: 0, recurring: 0 }, skipped: [] });
 
 function load() {
   try {
@@ -29,6 +29,7 @@ function load() {
         if (!Array.isArray(s.notes)) s.notes = [];
         if (!Array.isArray(s.pots)) s.pots = [];
         if (!Array.isArray(s.bundles)) s.bundles = [];
+        if (!Array.isArray(s.recurring)) s.recurring = [];
         if (!s.prefs) s.prefs = {};
         if (!s.seen) s.seen = {};
         // Sample data is not the owner's: when a newer sample set ships, replace it.
@@ -57,6 +58,7 @@ export function init() {
   state = load();
   if (!state) { state = sample(); save(); }
   else if (foldBudgets()) save();
+  runRepeats();
 }
 
 // A limit on one category ("keep Food under ₹14,000 a month") is a goal, and goals are the one
@@ -368,6 +370,89 @@ export function setGoalLimit(goal, limit) {
   dirty('goals'); changed();
 }
 
+// ---- repeats: entries that add themselves --------------------------------
+
+export const repeats = () => state.recurring.filter((r) => !r.archived);
+// The repeat an entry belongs to: one it added, or the entry it was first set up from.
+export const repeatOf = (t) => (t && t.id ? state.recurring.find((r) => t.id.startsWith(r.id + '-')) : null) || null;
+export const repeatRowId = (ruleId, day) => `${ruleId}-${day.slice(2).replace(/-/g, '')}`;
+
+// The k-th day a repeat falls on, counted from its start. Monthly and yearly keep the start's
+// day of the month; in a shorter month that becomes the month's last day.
+function repeatDay(r, k) {
+  const step = Math.max(1, Number(r.step) || 1);
+  if (r.every === 'week') return addDays(r.start, 7 * step * k);
+  const [y, m, d] = r.start.split('-').map(Number);
+  const at = new Date(y, m - 1 + (r.every === 'year' ? 12 : 1) * step * k, 1);
+  const last = new Date(at.getFullYear(), at.getMonth() + 1, 0).getDate();
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(Math.min(d, last))}`;
+}
+// The days a repeat falls on between two days, both included.
+export function repeatDays(r, from, to) {
+  const out = [];
+  for (let k = 0; k < 6000; k++) {
+    const day = repeatDay(r, k);
+    if (day > to || (r.until && day > r.until)) break;
+    if (day >= from) out.push(day);
+  }
+  return out;
+}
+export const nextRepeat = (r, from = today()) => repeatDays(r, from, addDays(from, 366 * 2 * Math.max(1, Number(r.step) || 1)))[0] || '';
+// What a repeat comes to per month, in rupees.
+export function repeatMonthly(r) {
+  const acc = account(r.account), step = Math.max(1, Number(r.step) || 1);
+  const each = toInr(r.amount, acc ? acc.currency : 'INR');
+  return r.every === 'week' ? each * 52 / 12 / step : r.every === 'year' ? each / 12 / step : each / step;
+}
+// Everything repeats will add between two days: [{ rule, day }], soonest first.
+export function repeatsBetween(from, to) {
+  const out = [];
+  for (const r of repeats()) for (const day of repeatDays(r, from, to)) out.push({ rule: r, day });
+  return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
+const repeatFields = (f) => ({
+  type: f.type, amount: Number(f.amount), account: f.account, to_account: f.type === 'transfer' ? f.to_account || '' : '',
+  category: f.type === 'transfer' ? '' : f.category || '', subcategory: f.type === 'transfer' ? '' : f.subcategory || '', note: (f.note || '').trim(), tags: f.tags || '',
+  every: f.every, step: Math.max(1, Math.round(Number(f.step) || 1)), start: f.start, until: f.until || '', check: !!f.check,
+});
+export function saveRepeat(rule, f, id) {
+  let row = rule;
+  if (row) Object.assign(row, repeatFields(f));
+  else { row = { id: id || newId(), ...repeatFields(f), archived: false }; state.recurring.push(row); }
+  dirty('recurring');
+  if (!runRepeats()) changed();
+  return row;
+}
+export function archiveRepeat(rule) { rule.archived = true; dirty('recurring'); changed(); }
+
+// Add the ledger row for every day a repeat has fallen due, up to today. A row's id is fixed by
+// its rule and its day, and so is its updated_at: two devices that both do this write the very
+// same row, and anything the owner later does to it (an edit, a delete) is newer and wins.
+// A deleted one is still in the ledger, so it is not added again. Returns how many were added.
+export function runRepeats() {
+  const t = today();
+  const have = new Set(state.ledger.map((r) => r.id));
+  let added = 0;
+  for (const r of state.recurring) {
+    if (r.archived || !r.start || r.start > t) continue;
+    const from = account(r.account), to = r.type === 'transfer' ? account(r.to_account) : null;
+    if (!from || (r.type === 'transfer' && (!to || to.currency !== from.currency))) continue;
+    // A start typed years back by mistake must not flood the ledger: only the latest two dozen.
+    for (const day of repeatDays(r, r.start, t).slice(-24)) {
+      const id = repeatRowId(r.id, day);
+      if (have.has(id)) continue;
+      const row = { id, ts: `${day}T00:00`, type: r.type, amount: Number(r.amount), currency: from.currency, account: r.account, to_account: to ? to.id : '', to_amount: '',
+        category: r.category || '', subcategory: r.subcategory || '', note: r.note || '', tags: r.tags || '', source: 'repeat', updated_at: `${day}T00:00:00`, deleted: false,
+        place: '', flag: r.check ? 'added by a repeat: check the amount' : '', class: '', bundle: '' };
+      if (state.mode === 'real') row._p = true;
+      state.ledger.push(row); have.add(id); added++;
+    }
+  }
+  if (added) changed();
+  return added;
+}
+
 // ---- notes: what Claude found, and what the owner asked ------------------
 
 // Claude's observations that are still to be read: not cleared, not expired. Newest first.
@@ -414,7 +499,7 @@ const OWNERS = { accounts: ['name', 'icon', 'sort', 'archived'], categories: ['n
 
 export function importFile(file) {
   if (!file || file.blip_import !== 1 || !Array.isArray(file.ledger)) throw new Error('That is not a Blip import file.');
-  if (state.mode !== 'real') state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: blankSync() };
+  if (state.mode !== 'real') state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], recurring: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: blankSync() };
   const result = { added: 0, updated: 0, already: 0, skipped: [] };
   for (const tab of REFERENCE_TABS) {
     const byKey = new Map(state[tab].map((r) => [KEY[tab](r), r]));
@@ -455,7 +540,7 @@ export function importFile(file) {
 
 // Leave sample mode: empty tables, ready for the first pull or an import.
 export function enterRealMode(sheetId = '') {
-  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
+  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], recurring: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
   changed();
 }
 

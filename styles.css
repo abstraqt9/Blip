@@ -276,6 +276,9 @@ a.more:hover { color: var(--text); }
 .limits .budgetrow { border-bottom: 0; border-top: 1px solid var(--line); }
 .limits .budgetrow:first-child { border-top: 0; }
 .limitform { align-items: end; }
+.comingline { text-decoration: none; color: inherit; }
+.repeatnote { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 4px; }
+.repeatnote a { color: var(--accent); }
 .budgetrow .bar .pace { top: -3px; height: 12px; }
 .chartcard { gap: 16px; padding: 20px; }
 .charttop { display: flex; align-items: center; gap: 20px; }

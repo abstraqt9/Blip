@@ -198,10 +198,10 @@ function NoticeCard({ ui }) {
       ${n.facts.length > 0 && html`<div class="facts">${n.facts.map(([k, v]) => html`<div class="stack"><span class="meta">${k}</span><span class="strong">${v}</span></div>`)}</div>`}
     </div>
     <div class="actions">
-      <button type="button" class="btn primary" onClick=${() => { if (n.note) S.ackNote(n.note); else S.ack(n.id); setAt(Math.min(i, list.length - 2)); }}><${Icon} name="check" size=${16} stroke=${2.25} />Got it</button>
+      <button type="button" class="btn primary" onClick=${() => { if (n.note) S.ackNote(n.note); else { (n.acks || []).forEach((id) => S.ack(id)); S.ack(n.id); } setAt(Math.min(i, list.length - 2)); }}><${Icon} name="check" size=${16} stroke=${2.25} />Got it</button>
       ${n.review ? html`<button type="button" class="btn" onClick=${() => ui.review()}>Check them</button>`
         : n.q ? html`<button type="button" class="btn" onClick=${() => ui.search(n.q)}>See the expenses</button>`
-        : n.href && n.href !== '#home' ? html`<a class="btn" href=${n.href}>${n.href === '#wallet' ? 'Open pots' : 'Open budgets'}</a>` : null}
+        : n.href && n.href !== '#home' ? html`<a class="btn" href=${n.href}>${n.href === '#wallet' ? 'Open pots' : n.href === '#repeats' ? 'Open repeats' : 'Open budgets'}</a>` : null}
     </div>
     ${foot}
   </section>`;
@@ -528,6 +528,7 @@ export function Activity({ ui, filters, setFilters }) {
   const jump = (i) => { const el = document.getElementById('day-' + strip[i].day); if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
   return html`<div class="view">
     <${Header} title="Activity">
+      <a class="iconbtn" href="#repeats" aria-label=${`Repeats, ${S.repeats().length} set up`} title="Repeats"><${Icon} name="repeat" /></a>
       <button type="button" class=${'iconbtn' + (active.length ? ' has' : '')} aria-label=${active.length ? `Filters, ${active.length} on` : 'Filters'} onClick=${() => setFiltering(true)}><${NavIcon} name="prefs" size=${22} />${active.length > 0 && html`<i class="badge">${active.length}</i>`}</button>
       <button type="button" class="iconbtn" aria-label="Search" aria-pressed=${searching} onClick=${() => { setSearching(!searching); if (searching) setFilters({ q: '' }); }}><${Icon} name="search" /></button>
     <//>
@@ -597,6 +598,118 @@ function FilterSheet({ filters, setFilters, count, onClose }) {
 }
 
 // ---- Wallet -------------------------------------------------------------
+
+// ---- Repeats ------------------------------------------------------------
+
+const EVERY = [['week:1', 'Every week'], ['month:1', 'Every month'], ['month:3', 'Every 3 months'], ['year:1', 'Every year']];
+const entries = (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
+const repeatName = (r) => r.note || (r.type === 'transfer' ? 'Transfer' : (S.category(r.category) || { name: 'Untitled' }).name);
+
+// Entries that add themselves: what is set up, when each falls due next, and what they come to.
+export function Repeats({ ui }) {
+  const [sheet, setSheet] = useState(null);   // null, 'new', or a rule
+  const cols = useCols();
+  const today = S.today();
+  const rules = S.repeats().map((r) => ({ r, next: S.nextRepeat(r, S.addDays(today, 1)), acc: S.account(r.account) })).sort((a, b) => ((a.next || '9') < (b.next || '9') ? -1 : 1));
+  const perMonth = (type) => rules.filter((x) => x.r.type === type && x.next).reduce((sum, x) => sum + S.repeatMonthly(x.r), 0);
+  const out = perMonth('expense'), inn = perMonth('income');
+  const soon = S.repeatsBetween(S.addDays(today, 1), S.addDays(today, 30));
+  const soonOut = soon.filter((x) => x.rule.type === 'expense').reduce((sum, x) => sum + S.toInr(x.rule.amount, (S.account(x.rule.account) || {}).currency || 'INR'), 0);
+  const added = S.transactions().filter((t) => t.source === 'repeat').slice(0, 5);
+  const days = (day) => { const n = Math.round((new Date(day) - new Date(today)) / 864e5); return n === 1 ? 'tomorrow' : `in ${n} days`; };
+  const sumCard = html`<section class="card">
+    <span class="meta">Committed each month</span>
+    <${Num} cls="num xxl" value=${out} fmt=${F.rupees} />
+    <div class="statgrid">
+      <div class="stack"><span class="meta">Next 30 days</span><span class="strong lg">${F.rupees(soonOut)}</span><span class="tiny dim">${entries(soon.length)} to be added</span></div>
+      <div class="stack"><span class="meta">${inn > 0 ? 'Income each month' : 'Share of budget'}</span><span class=${'strong lg' + (inn > 0 ? ' pos' : '')}>${inn > 0 ? F.rupees(inn) : S.budgetFor('*') > 0 ? F.percent(out / S.budgetFor('*')) : '–'}</span><span class="tiny dim">${inn > 0 ? 'from repeats' : S.budgetFor('*') > 0 ? 'of ' + F.rupees(S.budgetFor('*')) : 'no monthly budget set'}</span></div>
+    </div>
+    <p class="meta">What repeating expenses come to in a month. Weekly and yearly ones are spread over the months they cover.</p>
+  </section>`;
+  const listCard = html`<section class="card list">
+    ${rules.map(({ r, next, acc }) => { const c = S.category(r.category), sub = r.subcategory && S.subcategory(r.category, r.subcategory);
+      return html`<button type="button" class="row repeatrow" onClick=${() => setSheet(r)}>
+        ${r.type === 'transfer' ? html`<span class="tile"><${Icon} name="transfer" size=${18} /></span>` : html`<${Glyph} row=${(sub && sub.icon ? sub : c) || {}} />`}
+        <span class="grow"><span class="title">${repeatName(r)}</span><span class="meta">${F.every(r.every, r.step)}${next ? ' · next ' + F.shortDate(next + 'T00:00') : ' · ended'}${r.check ? ' · you check it' : ''}</span></span>
+        <span class="amt"><span class=${'title' + (r.type === 'income' ? ' pos' : '')}>${r.type === 'income' ? '+' : r.type === 'expense' ? '−' : ''}${F.money(r.amount, acc ? acc.currency : 'INR')}</span>${next && html`<span class="meta">${days(next)}</span>`}</span>
+      </button>`; })}
+  </section>`;
+  const addedCard = added.length > 0 && html`<section class="card list">
+    <${CardHead} title="Added lately" />
+    ${added.map((t) => { const v = txView(t); return html`<button type="button" class="row tx" key=${t.id} onClick=${() => ui.editTx(t)}>
+      ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
+      <span class="grow"><span class="title">${v.title}</span><span class="meta">${F.dayLong(S.dayKey(t.ts))}${t.flag ? ' · to check' : ''}</span></span>
+      <span class="amt"><span class=${'title' + (v.positive ? ' pos' : '')}>${v.amount}</span></span>
+    </button>`; })}
+  </section>`;
+  return html`<div class="view">
+    <${Header} title="Repeats" back="#activity">
+      <button type="button" class="btn primary" onClick=${() => setSheet('new')}><${Icon} name="plus" size=${16} stroke=${2.25} />New repeat</button>
+    <//>
+    ${rules.length === 0 ? html`<section class="card"><h2>Nothing repeats yet</h2>
+      <p class="meta para">Rent, a subscription, a salary: set it up once and Blip adds the entry on the day it falls due, every time. You can also turn any new entry into a repeat from its "More details".</p></section>`
+    : html`<${Stack} cols=${cols} cards=${[['list', listCard, 80 * rules.length], ['sum', sumCard, 240], ['added', addedCard, 60 + 66 * added.length]]} />`}
+    ${sheet && html`<${RepeatSheet} rule=${sheet === 'new' ? null : sheet} onClose=${() => setSheet(null)} />`}
+  </div>`;
+}
+
+function RepeatSheet({ rule, onClose }) {
+  const today = S.today();
+  const first = S.realAccounts()[0];
+  const [f, setF] = useState(rule ? { ...rule, amount: String(rule.amount), start: S.nextRepeat(rule, S.addDays(today, 1)) || rule.start, moved: false }
+    : { type: 'expense', amount: '', account: first ? first.id : '', to_account: '', category: '', subcategory: '', note: '', tags: '', every: 'month', step: 1, start: today, until: '', check: false, moved: true });
+  const [picking, setPicking] = useState(false);
+  const [error, setError] = useState('');
+  const set = (patch) => { setError(''); setF((x) => ({ ...x, ...patch })); };
+  if (picking) return html`<${Sheet} title=${rule ? 'Next on' : 'First on'} onClose=${() => setPicking(false)}>
+    <${WhenPicker} dayOnly allowFuture value=${f.start + 'T12:00'} onDone=${(day) => { set({ start: day, moved: true }); setPicking(false); }} /><//>`;
+  const acc = S.account(f.account);
+  const others = S.realAccounts().filter((a) => a.id !== f.account && acc && a.currency === acc.currency);
+  const cats = S.categories(f.type === 'income' ? 'income' : 'expense').filter((c) => !c.archived || c.id === f.category);
+  const subs = f.category ? S.subcategories(f.category) : [];
+  const behind = f.moved && f.start < today ? S.repeatDays({ ...f, step: Number(f.step) }, f.start, today).length : 0;
+  const save = (e) => {
+    e.preventDefault();
+    if (!(Number(f.amount) > 0)) return setError('Enter an amount above zero.');
+    if (!f.account) return setError('Choose an account.');
+    if (f.type === 'transfer' && !f.to_account) return setError('Choose the account it goes to.');
+    if (f.type !== 'transfer' && !f.category) return setError('Choose a category.');
+    // An untouched date keeps the rule's own start, so its days stay where they were.
+    const saved = S.saveRepeat(rule, { ...f, start: rule && !f.moved ? rule.start : f.start });
+    const next = S.nextRepeat(saved, S.addDays(today, 1));
+    toast(rule ? 'Repeat saved' : `${repeatName(saved)} will repeat`, behind ? `${entries(Math.min(behind, 24))} up to today ${behind === 1 ? 'was' : 'were'} added.` : next ? `Next on ${F.dayLong(next)}.` : '');
+    onClose();
+  };
+  return html`<${Sheet} title=${rule ? 'Repeat' : 'New repeat'} onClose=${onClose}>
+    <form class="form" onSubmit=${save}>
+      ${!rule && html`<${Seg} small id="repeat-type" options=${[['expense', 'Expense'], ['income', 'Income'], ['transfer', 'Transfer']]} value=${f.type} onPick=${(type) => set({ type, category: '', subcategory: '', to_account: '' })} />`}
+      <div class="pair">
+        <div class="stack"><label for="repeat-amount">Amount${acc ? ` (${acc.currency === 'USD' ? '$' : '₹'})` : ''}</label>
+          <input id="repeat-amount" type="number" inputmode="decimal" min="0" step="any" value=${f.amount} onInput=${(e) => set({ amount: e.target.value })} placeholder="649" /></div>
+        <div class="stack"><span class="formlabel">How often</span>
+          <${Select} id="repeat-every" label="How often" value=${`${f.every}:${f.step}`} onChange=${(v) => set({ every: v.split(':')[0], step: Number(v.split(':')[1]) })}
+            options=${EVERY.some(([v]) => v === `${f.every}:${f.step}`) ? EVERY : [[`${f.every}:${f.step}`, F.every(f.every, f.step)], ...EVERY]} /></div>
+      </div>
+      <label for="repeat-note">Name</label>
+      <input id="repeat-note" type="text" value=${f.note} onInput=${(e) => set({ note: e.target.value })} placeholder="e.g. Rent, Netflix" />
+      <span class="formlabel">${f.type === 'income' ? 'Received into' : f.type === 'transfer' ? 'From' : 'Paid from'}</span>
+      <${Select} id="repeat-account" label="Account" value=${f.account} onChange=${(account) => set({ account, to_account: '' })} options=${S.realAccounts().map((a) => [a.id, `${a.icon || ''} ${a.name}`.trim()])} />
+      ${f.type === 'transfer' && html`<span class="formlabel">To</span>
+        <${Select} id="repeat-to" label="To account" value=${f.to_account} placeholder="Choose an account" onChange=${(to_account) => set({ to_account })} options=${others.map((a) => [a.id, `${a.icon || ''} ${a.name}`.trim()])} />`}
+      ${f.type !== 'transfer' && html`<span class="formlabel">Category</span>
+        <${Select} id="repeat-cat" label="Category" value=${f.category} placeholder="Choose a category" onChange=${(category) => set({ category, subcategory: '' })} options=${cats.map((c) => [c.id, `${c.icon || ''} ${c.name}`.trim()])} />
+        ${subs.length > 0 && html`<${Select} id="repeat-sub" label="Sub-category" value=${f.subcategory} onChange=${(subcategory) => set({ subcategory })} options=${[['', `All of ${(S.category(f.category) || {}).name || ''}`], ...subs.map((x) => [x.id, `${x.icon || ''} ${x.name}`.trim()])]} />`}`}
+      <div class="pair">
+        <div class="stack"><span class="formlabel">${rule ? 'Next on' : 'First on'}</span><button type="button" id="repeat-start" class="selectbtn" onClick=${() => setPicking(true)}><span>${F.dayLong(f.start)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
+        <div class="stack"><span class="formlabel">The amount</span><${Seg} small id="repeat-check" options=${[['', 'Is fixed'], ['check', 'Varies']]} value=${f.check ? 'check' : ''} onPick=${(v) => set({ check: v === 'check' })} /></div>
+      </div>
+      <p class="meta">${f.check ? 'Each one is added with this amount and put under "To check", so you can correct it against the real bill.' : 'Each one is added as it stands. Change or delete a single one in Activity if a month turns out different.'}${behind ? ` This date is in the past: ${entries(Math.min(behind, 24))} up to today will be added now.` : ''}</p>
+      ${error && html`<p class="error" role="alert">${error}</p>`}
+      <button type="submit" class="btn primary wide">${rule ? 'Save' : 'Start repeating'}</button>
+      ${rule && html`<${ConfirmButton} label="Stop this repeat" confirmLabel="Tap again: entries already added stay" onConfirm=${() => { S.archiveRepeat(rule); toast('Repeat stopped. Its past entries are untouched.'); onClose(); }} />`}
+    </form>
+  <//>`;
+}
 
 const ICONS = ['🏦', '💵', '💳', '📲', '👛', '💼', '📈', '🔒', '🛟', '🪙', '💰', '🇺🇸', '🇮🇳', '🏠', '🍽️', '🍜', '🛒', '☕', '🍛', '🍕', '🚌', '🚕', '🚇', '🛺', '⛽', '🛍️', '👕', '🎧', '🛋️', '🧾', '📱', '🌐', '💡', '🔁', '💻', '🎵', '☁️', '🎬', '🍿', '🎮', '🎟️', '❤️', '💊', '🏋️', '🩺', '🎓', '📚', '📝', '🧳', '🚆', '🏨', '✈️', '🧼', '💈', '🧴', '🎁', '🎉', '📦', '🐾', '🧑‍💻'];
 
@@ -1132,6 +1245,9 @@ function Budgets({ month }) {
   const left = overall - stats.spent;
   const projected = isNow ? (stats.spent / dom) * total : stats.spent;
   const limits = I.monthLimits(month);
+  // "Left to spend" overstates what is free while known bills are still to come this month.
+  const coming = isNow ? S.repeatsBetween(S.addDays(S.today(), 1), `${month}-${String(total).padStart(2, '0')}`).filter((x) => x.rule.type === 'expense') : [];
+  const comingSum = coming.reduce((sum, x) => sum + S.toInr(x.rule.amount, (S.account(x.rule.account) || {}).currency || 'INR'), 0);
   const row = (l) => {
     const near = l.spent / l.limit >= 0.85;
     return html`<button type="button" class="budgetrow" onClick=${() => setGoalSheet(l.goal)}>
@@ -1147,7 +1263,8 @@ function Budgets({ month }) {
         ${isNow && left > 0 && html`<div class="stack right"><span class="strong pos">${F.rupees(left / daysLeft)} a day</span><span class="meta">for ${F.count(daysLeft, 'day')}</span></div>`}
       </div>
       <${Bar} used=${stats.spent} total=${overall} pace=${p && p.share} warn=${left < 0} />
-      <div class="between"><span class="meta">${F.rupees(stats.spent)} of ${F.rupees(overall)}</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>`
+      <div class="between"><span class="meta">${F.rupees(stats.spent)} of ${F.rupees(overall)}</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>
+      ${coming.length > 0 && html`<a class="strip quiet comingline" href="#repeats"><span>${F.count(coming.length, 'repeat')} to come · ${F.rupees(comingSum)}</span>${left > 0 && html`<b>${F.rupees(Math.max(0, left - comingSum))} free after</b>`}</a>`}`
       : html`<div class="stack"><span class="meta">Spent in ${F.monthLabel(month)}</span><${Num} cls="num xxl" value=${stats.spent} fmt=${F.rupees} /></div>
       <p class="meta">No monthly budget yet. Set one and this screen shows what is left and how much a day keeps you inside it.</p>`}
       <div class="statgrid fill">

@@ -252,9 +252,22 @@ export function notices() {
   if (toCheck.length) {
     const newest = toCheck[0];
     out.push({ id: `check:${toCheck.length}:${newest.id}`, tone: 'note', tag: 'To check', icon: '', review: true, weight: 6e6,
-      title: `${toCheck.length} ${toCheck.length === 1 ? 'entry' : 'entries'} logged from chat ${toCheck.length === 1 ? 'needs' : 'need'} a look`,
+      title: `${toCheck.length} ${toCheck.length === 1 ? 'entry' : 'entries'} ${toCheck.every((x) => x.source === 'repeat') ? 'added by repeats' : toCheck.some((x) => x.source === 'repeat') ? 'added for you' : 'logged from chat'} ${toCheck.length === 1 ? 'needs' : 'need'} a look`,
       body: `Something was assumed when ${toCheck.length === 1 ? 'it was' : 'they were'} added, for example “${newest.flag}”. Confirm or fix ${toCheck.length === 1 ? 'it' : 'them'} so the numbers can be trusted.`,
       facts: [['Waiting', String(toCheck.length)], ['Worth', F.rupees(toCheck.reduce((t, x) => t + S.toInr(x.amount, x.currency, S.dayKey(x.ts)), 0))], ['Oldest', F.shortDate(toCheck[toCheck.length - 1].ts)]] });
+  }
+
+  // Entries that repeats added on their own, until the owner has seen them. The ones that need
+  // checking are already raised above, so they are left out here.
+  const auto = S.transactions().filter((t) => t.source === 'repeat' && !t.flag && S.dayKey(t.ts) >= S.addDays(today, -21) && !S.isAcked('rep:' + t.id));
+  if (auto.length) {
+    const name = (t) => t.note || (S.category(t.category) || { name: 'Transfer' }).name;
+    const each = auto.slice(0, 4).map((t) => `${name(t)} ${F.money(t.amount, t.currency)} on ${F.shortDate(t.ts)}`).join(' · ');
+    const total = auto.filter((t) => t.type === 'expense').reduce((sum, t) => sum + S.toInr(t.amount, t.currency, S.dayKey(t.ts)), 0);
+    out.push({ id: `repeats:${auto[0].id}:${auto.length}`, acks: auto.map((t) => 'rep:' + t.id), tone: 'note', tag: 'Repeats', icon: '', href: '#repeats', weight: 5.5e6,   // the ledger itself changed: only entries to check come first
+      title: auto.length === 1 ? `Added ${name(auto[0])}: ${F.money(auto[0].amount, auto[0].currency)}` : `${auto.length} repeats were added`,
+      body: `${each}${auto.length > 4 ? ` and ${auto.length - 4} more` : ''}. ${auto.length === 1 ? 'It is' : 'They are'} in Activity like any other entry: change or delete ${auto.length === 1 ? 'it' : 'one'} there if this time was different.`,
+      facts: auto.length > 1 ? [['Added', String(auto.length)], ['Spending in them', F.rupees(total)]] : [] });
   }
 
   // Pots: an account that now holds less than was set aside in it, and a pot that reached its target.

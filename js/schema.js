@@ -14,9 +14,10 @@ export const TABLES = {
   pots: { cols: ['id', 'name', 'icon', 'account', 'saved', 'target', 'archived'], numeric: ['saved', 'target'], bool: ['archived'] },
   bundles: { cols: ['id', 'name', 'icon', 'from', 'to', 'archived'], numeric: [], bool: ['archived'] },
   notes: { cols: ['id', 'created', 'from', 'tone', 'tag', 'title', 'body', 'facts', 'q', 'expires', 'seen'], numeric: [], bool: [] },
+  recurring: { cols: ['id', 'type', 'amount', 'account', 'to_account', 'category', 'subcategory', 'note', 'tags', 'every', 'step', 'start', 'until', 'check', 'archived'], numeric: ['amount', 'step'], bool: ['check', 'archived'] },
 };
 export const DATA_TABS = Object.keys(TABLES);
-export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals', 'pots', 'bundles', 'notes'];
+export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals', 'pots', 'bundles', 'notes', 'recurring'];
 const lastCol = (tab) => String.fromCharCode(64 + TABLES[tab].cols.length);
 export const dataRange = (tab) => `${tab}!A2:${lastCol(tab)}`;
 
@@ -35,6 +36,7 @@ export const KEY = {
   notes: (r) => r.id,
   pots: (r) => r.id,
   bundles: (r) => r.id,
+  recurring: (r) => r.id,
 };
 
 export function toCells(tab, row) {
@@ -132,6 +134,19 @@ export function problem(tab, r, accountIds) {
     if (r.to < r.from) return 'to is before from';
     return '';
   }
+  if (tab === 'recurring') {
+    if (!r.id) return 'no id';
+    if (!['expense', 'income', 'transfer'].includes(r.type)) return `type "${r.type}" is not expense, income or transfer`;
+    if (!(Number.isFinite(r.amount) && r.amount > 0)) return 'amount is not a number above zero';
+    if (!r.account) return 'no account';
+    if (r.type === 'transfer') { if (!r.to_account || r.to_account === r.account) return 'a transfer needs a different to_account'; } else r.to_account = '';
+    if (!['week', 'month', 'year'].includes(r.every)) return `every "${r.every}" is not week, month or year`;
+    r.step = Number.isFinite(r.step) && r.step >= 1 ? Math.round(r.step) : 1;
+    r.start = r.start.slice(0, 10); r.until = r.until.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.start)) return 'start is not YYYY-MM-DD';
+    if (r.until && !/^\d{4}-\d{2}-\d{2}$/.test(r.until)) return 'until is not YYYY-MM-DD';
+    return '';
+  }
   if (tab === 'notes') {
     if (!r.id) return 'no id';
     if (!r.title) return 'no title';
@@ -163,7 +178,7 @@ export const SCHEMA_DOC = [
   ['ledger', 'subcategory', 'category id or blank', 'Optional child of category.'],
   ['ledger', 'note', 'text', 'Free text.'],
   ['ledger', 'tags', 'text', 'Comma-separated, lower-case, without the # sign.'],
-  ['ledger', 'source', 'app | claude | import', 'Who wrote the row.'],
+  ['ledger', 'source', 'app | claude | import | repeat', 'Who wrote the row. repeat: added by the app from a row in the recurring tab.'],
   ['ledger', 'updated_at', 'YYYY-MM-DDTHH:MM:SS', 'When this row was written, local time.'],
   ['ledger', 'deleted', 'TRUE | FALSE', 'TRUE marks the transaction as removed.'],
   ['ledger', 'place', 'text or blank', 'Where the money was spent (shop, cafe, site). Fill it only when the owner actually said where; never guess.'],
@@ -231,9 +246,25 @@ export const SCHEMA_DOC = [
   ['notes', 'q', 'text or blank', 'A search word that brings up the expenses concerned in Activity.'],
   ['notes', 'expires', 'YYYY-MM-DD or blank', 'Hide the note after this day. Blank keeps it until the owner clears it.'],
   ['notes', 'seen', 'YYYY-MM-DD or blank', 'For from = claude: the day the owner pressed "Got it" (written by the app). For from = app: the day Claude dealt with the request (written by Claude).'],
+  ['recurring', '(rule)', 'entries that repeat', 'One row per repeating entry (rent, a subscription, a salary). The app adds the ledger row for each day one falls due, up to today. Do not add those ledger rows yourself: write or change the rule here and the app does it. A ledger row made this way has source repeat and the id "<this id>-<YYMMDD of the day>", so two devices can never add the same one twice.'],
+  ['recurring', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
+  ['recurring', 'type', 'expense | income | transfer', 'What kind of ledger row is added each time.'],
+  ['recurring', 'amount', 'number above 0', 'In the currency of the account.'],
+  ['recurring', 'account', 'account id', 'Expense: paid from. Income: received into. Transfer: sent from.'],
+  ['recurring', 'to_account', 'account id or blank', 'Transfer only: received into. Must hold the same currency as account.'],
+  ['recurring', 'category', 'category id or blank', 'Expense and income: the category.'],
+  ['recurring', 'subcategory', 'category id or blank', 'Optional sub-category.'],
+  ['recurring', 'note', 'text', 'The note each added row carries. It is also the name the app shows for the repeat.'],
+  ['recurring', 'tags', 'text or blank', 'Comma-separated tags for each added row.'],
+  ['recurring', 'every', 'week | month | year', 'The unit of the gap between two entries.'],
+  ['recurring', 'step', 'whole number, 1 or more', 'How many units apart: every month with step 3 is once a quarter.'],
+  ['recurring', 'start', 'YYYY-MM-DD', 'The first day it falls due; later days are counted from it. Monthly keeps this day of the month (the 31st becomes the last day of a shorter month).'],
+  ['recurring', 'until', 'YYYY-MM-DD or blank', 'The last day it may fall due. Blank means no end.'],
+  ['recurring', 'check', 'TRUE | FALSE', 'TRUE when the amount varies (an electricity bill): each added row is flagged for the owner to check.'],
+  ['recurring', 'archived', 'TRUE | FALSE', 'TRUE stops the repeat. Rows it already added stay.'],
 ];
 
-const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, pots: 6, bundles: 7, notes: 8, schema: 9 };
+const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, pots: 6, bundles: 7, notes: 8, schema: 9, recurring: 10 };
 const cell = (text, bold) => ({ userEnteredValue: { stringValue: text }, ...(bold ? { userEnteredFormat: { textFormat: { bold: true } } } : {}) });
 
 // Body for spreadsheets.create: one tab per table plus the schema tab, bold frozen header rows, the schema tab filled in.

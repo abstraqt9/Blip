@@ -43,7 +43,7 @@ export function starterCategories() {
 }
 
 // Raise this when the sample data changes, so devices still on sample data pick up the new set.
-export const SAMPLE_VERSION = 7;
+export const SAMPLE_VERSION = 8;
 
 export function seed(today) {
   const r = rng(20261212);
@@ -132,7 +132,7 @@ export function seed(today) {
   for (let i = 0; i <= total; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const isToday = i === total;
-    const ok = (h) => !isToday || h <= nowH;
+    const ok = (h) => !isToday || h < nowH;   // strictly an earlier hour: nothing today is dated later than now
     const dom = d.getDate();
     const dow = d.getDay();
     const weekend = dow === 0 || dow === 6;
@@ -255,5 +255,14 @@ export function seed(today) {
   ];
   const dayOf = (k) => iso(daysBack(k), 0, 0).slice(0, 10);
   const bundles = total >= 100 ? [{ id: 'goa-trip', name: 'Goa trip', icon: '🏖️', from: dayOf(total - tripStart), to: dayOf(total - tripEnd), archived: false }] : [];
-  return { schema: 1, sample: SAMPLE_VERSION, accounts, categories, budgets, rates, goals, pots, bundles, notes, ledger };
+  // Repeats: the monthly entries above, from their next due day on (so nothing is added twice today).
+  const nextOn = (dom) => { const d = new Date(today.getFullYear(), today.getMonth() + (today.getDate() >= dom ? 1 : 0), dom); return iso(d, 0, 0).slice(0, 10); };
+  const rule = (id, amount, account, category, subcategory, note, dom, extra) => ({ id, type: 'expense', amount, account, to_account: '', category, subcategory, note, tags: '', every: 'month', step: 1, start: nextOn(dom), until: '', check: false, archived: false, ...extra });
+  const recurring = [
+    rule('r-mess', 3500, 'main-savings', 'food', 'mess', 'Mess fee', 2),
+    rule('r-music', 119, 'main-savings', 'subscriptions', 'music', 'Music, monthly', 3),
+    rule('r-notes', 10, 'usd-account', 'subscriptions', 'software', 'Notes app, monthly', 11),
+    rule('r-cloud', 2.99, 'usd-account', 'subscriptions', 'storage', 'Cloud storage', 20),
+  ];
+  return { schema: 1, sample: SAMPLE_VERSION, accounts, categories, budgets, rates, goals, pots, bundles, notes, recurring, ledger };
 }

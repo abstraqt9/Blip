@@ -10,7 +10,7 @@ import { TABLES, DATA_TABS, SCHEMA_DOC } from './schema.js';
 
 // Raise this whenever tabs or columns change: the app then asks the script to
 // add what is missing before the next sync.
-const SETUP = 8;
+const SETUP = 9;
 
 // phase: idle | syncing | key (password rejected) | offline | error
 const state = { phase: 'idle', message: '' };
@@ -58,6 +58,8 @@ export async function sync() {
     if (result.writes.length || result.append.length) await call(link, { op: 'push', writes: result.writes, append: result.append });
     mute(() => S.commitPush(result));
     set('idle');
+    // The Sheet may have brought a new repeat, or one changed by another writer: add what is now due.
+    S.runRepeats();
   } catch (e) { explain(e); }
   running = false;
   if (again) { again = false; sync(); }

@@ -97,6 +97,19 @@ their MoneyThings workflow. Expect large changes.
   inside the month"), which are the same rows Home lists under Goals. Do not
   bring back a second place to store a category limit. Old category rows
   are folded into goals by `foldBudgets` in `store.js`.
+- **Repeats** (the `recurring` tab; "Repeats" in the app, reached from
+  Activity and from a new entry's "More details") are entries that add
+  themselves. The app is the only writer of their ledger rows. A row's id
+  and `updated_at` are fixed by the repeat and the day (`runRepeats` in
+  `store.js`), which is what stops two devices adding it twice and lets a
+  later edit or delete win; do not give those rows a random id or the
+  current time. Deleting one is how the owner skips it.
+- **Notification centre: not built, and not decided.** The owner asked
+  whether one is still needed once repeats existed. Claude's advice was no:
+  what it would hold already has a home (news in "Blip noticed" on Home,
+  cleared with "Got it"; anything needing a decision under "To check";
+  Activity as the log). The owner has not answered yet. Do not build one,
+  and do not treat it as ruled out, until they do.
 - **Goals** are a sentence plus a checkable rule (`goals` tab in `SCHEMA.md`).
   The sentence is optional when the owner sets the rule directly: the app
   words it (`goalText` in `insights.js`).
@@ -182,6 +195,8 @@ their MoneyThings workflow. Expect large changes.
   on Home, how each goal is scored, and the first reading of a goal sentence.
 - `js/voice.js` — Blip's voice: the mood line on Home and remarks on saving.
 - `js/txsheet.js` — add/edit transaction sheet, pickers, date and time picker.
+- Repeats: `Repeats` and `RepeatSheet` in `views.js`, the rule and the
+  adding of due rows in `store.js`.
 - `js/views.js` — the screens. `js/app.js` — routing and navigation.
 - `vendor/htm-preact.js` — Preact + htm, vendored so the app works offline.
 - `sw.js` — offline cache. Bump `CACHE` and keep `FILES` current whenever a
@@ -233,9 +248,7 @@ Agreed with the owner, in rough order (features first, connection later):
 1. Budgets rethought with the owner (the old numbers are stale), possibly a
    split of the month's total by need and want. Category limits are settled:
    they are goals.
-2. An in-app list of what happened (the owner calls it a notification
-   centre), which belongs with recurring entries that add themselves.
-3. The logging routine for chat (the connection and the MoneyThings import
+2. The logging routine for chat (the connection and the MoneyThings import
    are built; the owner has yet to run them for real).
 
 ## Working with the owner

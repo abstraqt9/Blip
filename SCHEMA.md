@@ -32,7 +32,7 @@ are equal, the lower one in the tab).
 | `subcategory` | category id or blank | Optional child of `category`. |
 | `note` | text | Free text. |
 | `tags` | text | Comma-separated, lower-case, no `#`. |
-| `source` | `app` \| `claude` \| `import` \| `sample` | Who wrote the row. |
+| `source` | `app` \| `claude` \| `import` \| `repeat` \| `sample` | Who wrote the row. `repeat`: added by the app from the `recurring` tab. |
 | `updated_at` | `YYYY-MM-DDTHH:MM:SS` | When this row was written, local time. Decides which row for an `id` wins. |
 | `deleted` | TRUE \| FALSE | TRUE marks the transaction as removed. |
 | `place` | text or blank | Where the money was spent (shop, cafe, site). Filled only when the owner said where; never guessed. |
@@ -80,7 +80,7 @@ account (`kind` = `receivable` or `payable`):
 | I borrowed | person (payable) → my account |
 | I repaid | my account → person (payable) |
 
-The other four tabs are ordinary tables: one row per thing, edited in place.
+The other tabs are ordinary tables: one row per thing, edited in place.
 Rows are added, never removed, and an `id` is never changed or reused.
 
 ## `accounts`
@@ -210,6 +210,47 @@ one wins. A bundle is not a tag: it has dates and it ends.
 
 When the owner says in chat "I'm in Shangarh from the 20th to the 24th", add
 one row here. Do not tag or mark the individual expenses.
+
+## `recurring`
+
+Entries that repeat: rent, a subscription, a salary, a standing transfer. One
+row per repeat. The app turns each into ledger rows: when it starts, when it
+comes back into view and after every sync, it adds the row for each day a
+repeat has fallen due, up to today.
+
+| Column | Meaning |
+|---|---|
+| `id` | Unique id, 8 random lower-case letters and digits. |
+| `type` | `expense`, `income` or `transfer`. |
+| `amount` | Above zero, in the currency of `account`. |
+| `account` | Expense: paid from. Income: received into. Transfer: sent from. |
+| `to_account` | Transfer only: received into. Same currency as `account`. |
+| `category`, `subcategory` | Expense and income. |
+| `note` | The note each added row carries; also the repeat's name in the app. |
+| `tags` | Comma-separated tags for each added row. |
+| `every` | `week`, `month` or `year`. |
+| `step` | Whole number, 1 or more: how many of those apart. Month with 3 is quarterly. |
+| `start` | `YYYY-MM-DD`, the first day it falls due. Later days are counted from it; monthly keeps this day of the month (the 31st becomes the last day of a shorter month). |
+| `until` | Optional last day it may fall due. |
+| `check` | TRUE when the amount varies: each added row is flagged for checking. |
+| `archived` | TRUE stops the repeat. Rows already added stay. |
+
+How the added rows are made, and why:
+
+- The row's `id` is `<repeat id>-<YYMMDD>` and its `updated_at` is that day at
+  `00:00:00`. Both follow from the repeat and the day alone, so two devices
+  that add the same one write the same row and it counts once.
+- Anything done to the row later (an edit, a delete) has a later `updated_at`
+  and wins. A deleted one is still in the ledger, so it is never added again:
+  deleting is how the owner skips one.
+- `ts` is the day at `00:00`, meaning the time of day is not known.
+- An entry set to repeat when it is first saved takes that same `id`, so it
+  is the repeat's first row and is not added again.
+- Other writers add or change a repeat here and leave the ledger rows to the
+  app. To record that one occurrence was different, edit that ledger row in
+  the usual way (a new row with the same `id`).
+- The app adds at most the latest 24 missing rows of a repeat at once, so a
+  mistyped `start` cannot flood the ledger.
 
 ## `notes`
 

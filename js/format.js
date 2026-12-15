@@ -54,5 +54,7 @@ export const weekdayShort = (day) => DAYS[parseDay(day).getDay()];
 export const dayLong = (day) => { const d = parseDay(day); return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const percent = (x) => `${Math.round(x * 100)}%`;
+// How often a repeat comes round: "Every month", "Every 3 months".
+export const every = (unit, step = 1) => (Number(step) > 1 ? `Every ${step} ${unit}s` : `Every ${unit}`);
 export const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function greeting() { const h = new Date().getHours(); return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
