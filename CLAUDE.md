@@ -159,7 +159,11 @@ their MoneyThings workflow. Expect large changes.
 - `js/views.js` — the screens. `js/app.js` — routing and navigation.
 - `vendor/htm-preact.js` — Preact + htm, vendored so the app works offline.
 - `sw.js` — offline cache. Bump `CACHE` and keep `FILES` current whenever a
-  file is added or changed, or installed phones keep the old version.
+  file is added or changed, or installed phones keep the old version. A new
+  version fetches its files past the browser's own cache and the page reloads
+  itself when it takes over; Preferences shows the version actually running.
+  Ask the owner for that number before diagnosing anything they report: once,
+  "wrong balances" was simply an old version still running.
 - `SCHEMA.md` — the Sheet contract. Change it and `store.js` together.
 
 No build step: files are served as written. Routes are plain `#name` hashes.

@@ -628,10 +628,10 @@ input::placeholder { color: var(--dim); opacity: 1; }
 @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
   .sheet { animation-name: sheetIn; }
 }
-/* Rows answer the pointer by leaning towards it, with no box behind them. */
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .row:not(.static) > .grow, .rowmain > .grow, .row:not(.static) > .tile, .rowmain > .tile, .budgetrow .title { transition: transform 0.25s var(--ease); }
-  .row:not(.static):hover > .grow, .rowmain:hover > .grow { transform: translateX(4px); }
-  .budgetrow:hover .title { transform: translateX(4px); display: inline-block; }
-  .row:not(.static):hover > .tile, .rowmain:hover > .tile { transform: scale(1.06); }
+/* Hovering a row tints the whole row, edge to edge of its card. */
+.card.list { overflow: clip; }
+@media (hover: hover) {
+  .card.list > .row::before, .daylist .row::before, .picker .row::before, .budgetrow::before { content: ''; position: absolute; inset: 0 -16px; background: var(--hover); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  .daylist .row::before, .picker .row::before { inset: 0 -8px; border-radius: 12px; }
+  .card.list > .row:not(.static):hover::before, .card.list > .row:has(> .rowmain):hover::before, .daylist .row:hover::before, .picker .row:hover::before, .budgetrow:hover::before { opacity: 1; }
 }

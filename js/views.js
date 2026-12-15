@@ -1176,6 +1176,9 @@ function DataCard() {
 }
 
 export function Prefs() {
+  // Which version this device is actually running (the number of the offline cache in use).
+  const [version, setVersion] = useState('');
+  useEffect(() => { try { caches.keys().then((keys) => { const n = keys.map((k) => Number((/^blip-v(\d+)$/.exec(k) || [])[1])).filter(Boolean); if (n.length) setVersion(String(Math.max(...n))); }).catch(() => {}); } catch (e) { /* no cache storage here */ } }, []);
   const [rate, setRate] = useState(S.hasRate() ? String(S.rateNow()) : '');
   const [copied, setCopied] = useState('');
   const real = S.mode() === 'real';
@@ -1211,6 +1214,6 @@ export function Prefs() {
       <p class="meta">${V.playful() ? 'Blip comments on what it sees: a line on Home, a remark when you save. Every line is built from your numbers.' : 'Blip states the figures and nothing else.'}</p>
       <p class="voicesample"><${Mark} size=${18} tone=${V.mood().tone} />${V.mood().line}</p>
     </section>
-    <section class="about"><${Mark} size=${36} /><div class="stack"><span class="strong">Blip</span><span class="meta">Every expense is a blip. <a class="inlinelink" href="./privacy.html">Privacy</a></span></div></section>
+    <section class="about"><${Mark} size=${36} /><div class="stack"><span class="strong">Blip</span><span class="meta">Every expense is a blip. <a class="inlinelink" href="./privacy.html">Privacy</a>${version && html` · <span id="app-version">Version ${version}</span>`}</span></div></section>
   </div>`;
 }

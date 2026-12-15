@@ -1,5 +1,5 @@
 // Offline app shell. Bump CACHE when any file changes so phones pick up the new version.
-const CACHE = 'blip-v16';
+const CACHE = 'blip-v17';
 const FILES = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './privacy.html', './js/app.js', './js/motion.js', './js/schema.js', './js/sync.js', './js/store.js', './js/seed.js', './js/format.js', './js/components.js', './js/txsheet.js', './js/views.js',
@@ -8,16 +8,17 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // 'reload' goes past the browser's own short-term copy, so a new version is never built from stale files.
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// Own files: answer from the cache at once, refresh it in the background.
-// Fonts: network, falling back to the cached copy. Everything else, Google's
-// sign-in and Sheets API above all, goes straight to the network untouched.
+// Own files: answer from this version's cache at once, refresh it in the background.
+// Fonts: network, falling back to the cached copy. Everything else, the Sheet's
+// script above all, goes straight to the network untouched.
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('fetch', (e) => {
@@ -27,7 +28,7 @@ self.addEventListener('fetch', (e) => {
   if (!own && !FONT_HOSTS.includes(url.hostname)) return;
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const hit = await cache.match(e.request, { ignoreSearch: own });
-    const fresh = fetch(e.request).then((res) => { if (res.ok || res.type === 'opaque') cache.put(e.request, res.clone()); return res; }).catch(() => hit);
+    const fresh = fetch(own ? new Request(e.request.url, { cache: 'no-cache' }) : e.request).then((res) => { if (res.ok || res.type === 'opaque') cache.put(e.request, res.clone()); return res; }).catch(() => hit);
     return own && hit ? hit : fresh;
   }));
 });
