@@ -694,6 +694,10 @@ export function applyPull(raw) {
   state.ledger = [...remoteLedger, ...pending];
   state.sync.skipped = skipped;
   changed();
+  // The status tab: rewritten only when a figure in it has changed.
+  const status = statusRows((raw.ledger || []).length + pending.length);
+  const statusThere = (raw.status || []).filter((cells) => !isBlank(cells)).map((cells) => fromCells('status', cells));
+  if (!sameRows('status', status, statusThere)) writes.push({ tab: 'status', values: status.map((r) => toCells('status', r)) });
   return {
     append: pending.map((r) => toCells('ledger', r)),
     appendKeys: pending.map(KEY.ledger),
@@ -701,6 +705,42 @@ export function applyPull(raw) {
     blocked: REFERENCE_TABS.filter((t) => state.sync.dirty[t] > 0 && skipped.some((s) => s.tab === t)),
     dirtyAt: { ...state.sync.dirty },
   };
+}
+
+// A copy of the headline figures, for readers of the Sheet (an assistant in chat) who should not
+// have to add up the whole ledger to know a balance. It is written after each sync and never read
+// back: the ledger stays the record and every figure in the app is still worked out from it.
+// Nothing here depends on the device or the moment of writing, so two devices holding the same
+// data write the same rows and do not keep overwriting each other.
+// `ledgerRows`: how many rows the Sheet's ledger has below its header once this sync is done.
+export function statusRows(ledgerRows) {
+  const rows = [];
+  const put = (key, value, text) => rows.push({ key, value: value === '' ? '' : Math.round(value * 100) / 100, text: text || '' });
+  let asOf = '';
+  for (const r of state.ledger) if (r.updated_at > asOf) asOf = r.updated_at;
+  put('ledger_as_of', '', asOf);
+  put('ledger_rows', ledgerRows, 'rows of the ledger tab, below its header, that these figures cover');
+  const bal = balances();
+  // Every account in a fixed order (by id), an archived one only if it still holds something.
+  for (const a of [...state.accounts].sort((x, y) => (x.id < y.id ? -1 : 1))) {
+    const b = bal[a.id] || 0;
+    if (a.archived && !b) continue;
+    put('balance:' + a.id, b, `${a.name} · ${a.currency}${a.kind === 'receivable' ? ' · owes you when positive' : a.kind === 'payable' ? ' · you owe when negative' : ''}`);
+    const aside = potted(a.id);
+    if (aside) put('free:' + a.id, b - aside, `${a.name} after its pots · ${a.currency}`);
+  }
+  put('net_worth', netWorth().total, 'rupees, with dollars at the latest rate');
+  if (hasRate()) put('rate', rateNow(), `rupees per dollar, ${lastRate().date}`);
+  const month = currentMonth(), stats = monthStats(month), budget = budgetFor('*');
+  put('month', '', month);
+  put('month:spent', stats.spent, 'all spending this month, refunds taken off');
+  put('month:counted', stats.budgeted, 'the part of it the monthly budget counts');
+  put('month:outside', stats.outside, 'the part the monthly budget leaves out');
+  put('month:income', stats.income, 'income this month');
+  put('budget', budget, 'the monthly budget (0 means none is set)');
+  if (budget > 0) put('budget:left', budget - stats.budgeted, 'the budget less what it counts');
+  put('to_check', flagged().length, 'entries flagged for the owner to check');
+  return rows;
 }
 
 // The writes from applyPull reached the Sheet: clear the "not uploaded" marks,

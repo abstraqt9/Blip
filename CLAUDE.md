@@ -26,7 +26,13 @@ their MoneyThings workflow. Expect large changes.
   carry a `source` column; the app must validate what it reads.
 - **Append-only ledger:** an edit or delete is a new row with the same `id`;
   the last row per `id` wins. Balances and net worth are always derived, never
-  stored.
+  stored. The one thing that looks like an exception is not: the `status` tab
+  is a copy of the headline figures that the app writes after each sync for
+  readers of the Sheet (the owner agreed to it so that chat need not add up
+  thousands of rows to know a balance). The app never reads it back, so it
+  cannot drift into being the record. Keep it that way, and keep it free of
+  anything that depends on the device or the moment (`statusRows` in
+  `store.js`), or two devices will rewrite it at each other for ever.
 - **Local-first:** the app reads from its local store and syncs in the
   background, so no tap waits on the network.
 - **Lending is a transfer** to or from a person, and a person is an account
@@ -327,11 +333,10 @@ Agreed with the owner, in rough order (features first, connection later):
    they are goals.
 2. Chat logging for real: the skill has been through two dry runs by
    fresh agents on an invented Sheet (every row valid; the one wrong
-   decision, a double entry, led to the "is it already there?" step), but the
-   owner's live Sheet is not yet visible to the assistant's Google tools
-   (it is not in either connected Google account), so nothing has been
-   written to it from chat. Once it is shared: seed the `claude` tab with
-   the owner's rules and log a first real entry.
+   decision, a double entry, led to the "is it already there?" step). The
+   owner's live Sheet is now readable from chat and its layout matches the
+   skill. Still to come: the first real entry logged from chat, with the
+   owner watching it arrive in the app.
 
 ## Working with the owner
 

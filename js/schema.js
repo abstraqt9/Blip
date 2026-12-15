@@ -15,6 +15,8 @@ export const TABLES = {
   bundles: { cols: ['id', 'name', 'icon', 'from', 'to', 'archived', 'budget'], numeric: [], bool: ['archived'] },
   notes: { cols: ['id', 'created', 'from', 'tone', 'tag', 'title', 'body', 'facts', 'q', 'expires', 'seen'], numeric: [], bool: [] },
   seen: { cols: ['id', 'at', 'undone'], numeric: [], bool: ['undone'] },
+  // Not a table of record: a copy of the headline figures that the app writes for other readers.
+  status: { cols: ['key', 'value', 'text'], numeric: ['value'], bool: [] },
   recurring: { cols: ['id', 'type', 'amount', 'account', 'to_account', 'category', 'subcategory', 'note', 'tags', 'every', 'step', 'start', 'until', 'check', 'archived'], numeric: ['amount', 'step'], bool: ['check', 'archived'] },
 };
 export const DATA_TABS = Object.keys(TABLES);
@@ -284,9 +286,13 @@ export const SCHEMA_DOC = [
   ['seen', 'id', 'text', 'The notice\'s id as the app builds it, such as budget:pace:2026-12:3 or goal:<goal id>:2026-12:behind. Not meant to be written by hand.'],
   ['seen', 'at', 'YYYY-MM-DDTHH:MM:SS', 'When the row last changed.'],
   ['seen', 'undone', 'TRUE | FALSE', 'TRUE after the owner chose "Show cleared notes": the notice shows again. The row is kept so the other devices learn of it.'],
+  ['status', '(rule)', 'a copy of the headline figures', 'Written by the app after each sync, for anyone reading the Sheet who should not have to add up the whole ledger: balances, net worth, this month, the budget. It is a copy, never the record: the app works everything out from the ledger and never reads this tab back. Do not write to it. It is as fresh as the last time a device synced: compare ledger_rows with the number of rows now in the ledger, and take any later rows into account yourself.'],
+  ['status', 'key', 'text', 'ledger_as_of: the latest updated_at in the ledger when this was written (in text). ledger_rows: how many rows below the ledger header these figures cover. balance:<account id>: what the account holds, in its own currency (a person: positive on a receivable means they owe the owner; negative on a payable means the owner owes them). free:<account id>: the balance less its pots, only where there are pots. net_worth: in rupees. rate: rupees per dollar. month: which month the next four are for (in text). month:spent, month:counted (the part the monthly budget counts), month:outside (left out of the budget), month:income. budget: the monthly budget, 0 if none. budget:left. to_check: entries flagged for the owner.'],
+  ['status', 'value', 'number or blank', 'The figure. Blank where the row carries text instead.'],
+  ['status', 'text', 'text', 'What the row is, in words; for ledger_as_of and month, the value itself.'],
 ];
 
-const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, pots: 6, bundles: 7, notes: 8, schema: 9, recurring: 10, seen: 11 };
+const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, pots: 6, bundles: 7, notes: 8, schema: 9, recurring: 10, seen: 11, status: 12 };
 const cell = (text, bold) => ({ userEnteredValue: { stringValue: text }, ...(bold ? { userEnteredFormat: { textFormat: { bold: true } } } : {}) });
 
 // Body for spreadsheets.create: one tab per table plus the schema tab, bold frozen header rows, the schema tab filled in.

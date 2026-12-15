@@ -103,6 +103,8 @@ async function addExpense(p, digits, note) {
   await p.fill('#tx-note', note);
   await p.click('.sheethead .btn.primary');
 }
+// A sync on one device reaches another a moment later: wait for a result instead of reading it once.
+const until = async (fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { if (await fn()) return true; if (Date.now() > end) return false; await new Promise((r) => setTimeout(r, 200)); } };
 const syncNow = async (p) => { await p.goto(p.url().split('#')[0] + '#prefs'); await p.click('.btn:has-text("Sync now")'); await p.waitForTimeout(150); await settled(p); };
 const text = (p) => p.textContent('main');
 
@@ -115,7 +117,7 @@ const text = (p) => p.textContent('main');
   google.reset();
   const a = await device(browser, base);
   await connect(a);
-  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,bundles,notes,seen,recurring,schema', 'connecting sets up the twelve tabs in the Sheet');
+  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,bundles,notes,seen,status,recurring,schema', 'connecting sets up the thirteen tabs in the Sheet');
   check(google.tab('schema').length > 30, 'the schema tab is filled in');
   check(ledgerRows().length === 0, 'no sample transaction reaches the Sheet');
   check(google.tab('accounts').length === 1, 'no sample account reaches the Sheet');
@@ -328,11 +330,11 @@ const text = (p) => p.textContent('main');
   // Each device dismisses a different one before either has synced: both survive on both.
   await ackOn(a, 'test:two'); await ackOn(b, 'test:three');
   await quiet(a); await quiet(b); await syncNow(a); await quiet(a); await syncNow(b);
-  check(seenIds() === 'test:one,test:three,test:two' && (await acked(a, 'test:three')) && (await acked(b, 'test:two')), 'dismissals made on two devices at once are joined, none lost');
+  check(await until(async () => seenIds() === 'test:one,test:three,test:two' && (await acked(a, 'test:three')) && (await acked(b, 'test:two'))), 'dismissals made on two devices at once are joined, none lost');
   // Showing them again on one device shows them again on the other, even if that one has a change of its own waiting.
   await a.evaluate(async () => (await import('./js/store.js')).unackAll()); await quiet(a);
   await ackOn(b, 'test:four'); await quiet(b); await syncNow(a);
-  check(!(await acked(b, 'test:one')) && !(await acked(b, 'test:two')) && (await acked(b, 'test:four')) && (await acked(a, 'test:four')) && seenIds() === 'test:four', '"Show cleared notes" reaches the other device, and a later dismissal still stands');
+  check(await until(async () => !(await acked(b, 'test:one')) && !(await acked(b, 'test:two')) && (await acked(b, 'test:four')) && (await acked(a, 'test:four')) && seenIds() === 'test:four'), '"Show cleared notes" reaches the other device, and a later dismissal still stands');
   // A device still holding dismissals the old way (on the device alone) uploads them.
   await b.evaluate(() => { const s = JSON.parse(localStorage.getItem('finance-tracker.v1')); s.seen = { 'test:old': '2026-12-01' }; localStorage.setItem('finance-tracker.v1', JSON.stringify(s)); });
   await b.reload(); await quiet(b);
@@ -340,6 +342,21 @@ const text = (p) => p.textContent('main');
   google.tab('seen').push(['test:ancient', '2026-01-02T10:00:00', false]);
   await ackOn(a, 'test:five'); await quiet(a);
   check(!/test:ancient/.test(seenIds()) && !(await acked(a, 'test:ancient')), 'dismissals too old to matter are dropped');
+
+  // 8f. The status tab: a copy of the headline figures, kept current, and not rewritten for nothing.
+  const status = () => Object.fromEntries(google.tab('status').slice(1).map((r) => [r[0], r[1] === '' ? r[2] : r[1]]));
+  await syncNow(a); await quiet(a);
+  const appSays = await a.evaluate(async () => { const S = await import('./js/store.js'); const m = S.monthStats(S.currentMonth()); return { bal: S.balances()['main-savings'], net: Math.round(S.netWorth().total * 100) / 100, spent: Math.round(m.spent * 100) / 100, rows: S.ledgerRowCount() }; });
+  check(status()['balance:main-savings'] === appSays.bal && status().net_worth === appSays.net && status()['month:spent'] === appSays.spent, 'the status tab carries the same balance, net worth and month total the app shows');
+  check(status().ledger_rows === ledgerRows().length && /^\d{4}-\d{2}-\d{2}T/.test(status().ledger_as_of), 'and says how much of the ledger it covers');
+  const pushes = () => google.calls.filter((c) => c === 'push').length;
+  const before = pushes(), copy = JSON.stringify(google.tab('status'));
+  await syncNow(b); await syncNow(a); await syncNow(b); await syncNow(a);
+  check(pushes() === before && JSON.stringify(google.tab('status')) === copy, 'two devices with the same data do not keep rewriting it');
+  // A row another writer appends (Claude in chat) is taken into the figures at the next sync.
+  google.tab('ledger').push(['clstatus', ago(0) + 'T08:00', 'expense', 70, 'INR', 'main-savings', '', '', 'food', '', 'Status test', '', 'claude', ago(0) + 'T08:00:10', false]);
+  await syncNow(a); await quiet(a);
+  check(status()['balance:main-savings'] === appSays.bal - 70 && status().ledger_rows === ledgerRows().length, 'a row written by someone else is counted in the status tab after the next sync');
 
   // 9. Disconnecting returns to sample data and leaves the Sheet alone.
   const rowsBefore = ledgerRows().length;

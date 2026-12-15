@@ -51,7 +51,14 @@ Do this once per conversation, before the first write or answer.
    The recent rows are worth their cost. They show how the owner files things (the best guide
    to a category or an account), they are where corrections land, and they are how you notice
    that something is already logged.
-5. **Read `budgets!A:B`** (one row): the monthly budget, for judging what is a large one-off.
+5. **Read `status!A:C`.** A short copy of the headline figures that the app writes after each
+   sync: what each account holds (`balance:<account id>`, and `free:<account id>` where it has
+   pots), net worth, this month's spending, the monthly budget and what is left. It saves you
+   adding up the ledger. It is only as fresh as the last sync: `ledger_rows` says how many
+   ledger rows it covers, so any rows after that (yours from this conversation, or ones you see
+   at the end of the ledger) are not in it yet; adjust for them yourself. If the tab is missing
+   or empty, the app has not been updated or synced yet: read `budgets!A:B` for the monthly
+   budget and see `references/reading.md` for working figures out from the ledger.
 
 The Sheet's own `schema` tab (`schema!A:D`, one line per column, written by the app) is the
 full, current contract. This skill summarises it. You do not need to read it routinely; read
@@ -145,13 +152,14 @@ they name none, follow their standing instructions in the `claude` tab. If those
 use the account of their most recent similar entry and flag that you assumed it.
 
 A standing instruction can depend on a balance ("if it is more than HDFC holds, use IDFC").
-Working a balance out means reading the whole ledger (see `references/reading.md`), which is
-far too much for every chai. So check only when the amount could plausibly be more than the
-account holds: as a guide, when it is large against their usual entries or against the monthly
-budget. Below that, use the default without checking. What an account can afford is its free
-balance: its balance minus the `saved` of its pots that are not archived (`pots` tab). Once you have a balance in a
-conversation, keep it and adjust it by what you write; do not read again. Such rules are about
-money going out.
+Take the balance from the `status` tab: `free:<account id>` if that row exists (the account
+has pots; free is what it can afford), else `balance:<account id>`. Adjust it for any ledger
+rows after `ledger_rows` and for what you have written in this conversation. Such rules are
+about money going out.
+
+If there is no `status` tab, working a balance out means reading the whole ledger (see
+`references/reading.md`), which is far too much for every chai: do it only when the amount
+could plausibly be more than the account holds, and otherwise use the default.
 
 ### Which category
 
@@ -266,7 +274,8 @@ across chats and can be changed by telling you. Two columns: `rule` (plain words
 
 ## Things not to do
 
-- Do not write to the `seen`, `rates` or `schema` tabs: the app owns them.
+- Do not write to the `status`, `seen`, `rates` or `schema` tabs: the app owns them. `status`
+  in particular is a copy; changing it changes nothing, and the app overwrites it.
 - Do not add the ledger rows for a repeat yourself; add or change the rule in `recurring` and the
   app adds the entries on the day.
 - Do not "fix" a balance by inventing an expense. Use `set`.

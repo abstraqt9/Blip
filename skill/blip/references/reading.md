@@ -5,6 +5,22 @@ you, and compute; never read a column by eye and estimate. If a code sandbox is 
 the rows there and calculate with code. State what a figure covers ("spending this month, to
 today, refunds taken off").
 
+## First, the `status` tab
+
+Most everyday questions are answered there without touching the ledger: a balance, what a
+person owes, net worth, what was spent this month, what the budget has left. Read `status!A:C`.
+
+- `balance:<account id>`, `free:<account id>` (balance less its pots, where there are pots),
+  `net_worth`, `rate`, `month` and `month:spent`, `month:counted`, `month:outside`,
+  `month:income`, `budget`, `budget:left`, `to_check`.
+- It is a copy made at the last sync. `ledger_rows` is how many ledger rows (below the header)
+  it covers. If the ledger now has more, read those extra rows and adjust the figure, or tell
+  the owner the figure is as of `ledger_as_of` and will catch up when the app next syncs.
+- It covers this month only. Anything about another period, a category, or a list of entries
+  comes from the ledger, below.
+
+If the tab is missing, work from the ledger as described in the rest of this page.
+
 ## What the ledger says
 
 The ledger keeps every version of every entry. Before any sum:

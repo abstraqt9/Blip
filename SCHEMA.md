@@ -294,6 +294,32 @@ four months are dropped, since their notices can no longer appear. The notices
 themselves are not stored anywhere: every device works them out from the
 ledger, and so arrives at the same ones.
 
+## `status`
+
+A copy of the headline figures, written by the app after each sync so that
+someone reading the Sheet (Claude in chat) does not have to add up the whole
+ledger to know a balance. **It is not a record.** Every figure in the app is
+still worked out from the ledger, and the app never reads this tab back; it
+only overwrites it when a figure has changed. Do not write to it.
+
+| Column | Meaning |
+|---|---|
+| `key` | What the row is (below). |
+| `value` | The figure, or blank where the row carries text. |
+| `text` | What it is in words; for `ledger_as_of` and `month`, the value itself. |
+
+Rows: `ledger_as_of` (the latest `updated_at` in the ledger when written),
+`ledger_rows` (how many rows below the ledger's header the figures cover),
+`balance:<account id>` for every account (people included), `free:<account
+id>` where an account has pots, `net_worth` (rupees), `rate`, `month`,
+`month:spent`, `month:counted` (what the monthly budget counts),
+`month:outside`, `month:income`, `budget`, `budget:left`, `to_check`.
+
+It is as fresh as the last sync. A reader compares `ledger_rows` with the
+ledger's present length and accounts for later rows itself. Nothing in it
+depends on which device wrote it or when, so two devices with the same data
+write identical rows.
+
 ## `notes`
 
 Messages between Claude and the owner. Claude writes what it found by reading

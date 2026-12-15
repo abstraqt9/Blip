@@ -146,6 +146,8 @@ days will stay out of the monthly budget unless they want this one counted.
 
 - `rates`: rupees per dollar by day, fetched by the app. The latest row values dollar balances;
   a dollar expense uses the rate in force on its day.
+- `status`: the app's copy of the headline figures (balances, net worth, this month, the
+  budget). See `references/reading.md`. Never write to it.
 - `seen`: notices the owner dismissed in the app. Read it before a review so you do not repeat
   what they have already acknowledged. Never write to it.
 - `schema`: the column reference the app maintains. Never write to it.
