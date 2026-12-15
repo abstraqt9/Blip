@@ -39,6 +39,14 @@ const PATHS = {
   income: 'M17 7 7 17M7 9v8h8',
   transfer: 'M4 8h14l-3-3M20 16H6l3 3',
   repeat: 'M16.5 3 20 6.5 16.5 10M4 11.5v-2a3 3 0 0 1 3-3h13M7.5 21 4 17.5 7.5 14M20 12.5v2a3 3 0 0 1-3 3H4',
+  // The small marks on a transaction row (see MARKS below).
+  tag: 'M3.5 12.2V5A1.5 1.5 0 0 1 5 3.5h7.2a1.5 1.5 0 0 1 1.06.44l6.8 6.8a1.5 1.5 0 0 1 0 2.12l-7.2 7.2a1.5 1.5 0 0 1-2.12 0l-6.8-6.8a1.5 1.5 0 0 1-.44-1.06ZM8 8h.01',
+  undo: 'M9 14 4.5 9.5 9 5M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3',
+  shield: 'M12 3.5 5 6v5.5c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6l-7-2.5Z',
+  diamond: 'M12 3.5 20.5 12 12 20.5 3.5 12 12 3.5Z',
+  slash: 'M12 3.5a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17ZM6 6l12 12',
+  case: 'M4.5 8.5h15a1 1 0 0 1 1 1V18a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 18V9.500a1 1 0 0 1 1-1ZM9 8.500V6a1.500 1.500 0 0 1 1.500-1.500h3A1.500 1.500 0 0 1 15 6v2.500',
+  pin: 'M12 21s-6.500-5.600-6.500-10.500a6.500 6.500 0 0 1 13 0C18.500 15.400 12 21 12 21ZM12 8.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z',
   dot: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
 };
 
@@ -92,6 +100,37 @@ export function Mark({ size = 28, tone = '' }) {
 }
 
 // Everything a list row needs to show one transaction.
+// The small marks a row can carry, in the order they are drawn, and what each one means.
+export const MARKS = [
+  ['refund', 'undo', 'Refund: money back for an earlier expense'],
+  ['need', 'shield', 'Need'],
+  ['want', 'diamond', 'Want'],
+  ['outside', 'slash', 'Left out of the monthly budget'],
+  ['bundle', 'case', 'Part of a bundle'],
+  ['place', 'pin', 'Has a place'],
+  ['tag', 'tag', 'Tagged'],
+];
+// Which marks an entry carries: [[kind, icon, what to say on hover]].
+export function marksOf(t) {
+  const out = [];
+  const add = (kind, say) => { const m = MARKS.find((x) => x[0] === kind); out.push([kind, m[1], say || m[2]]); };
+  const spending = t.type === 'expense' || t.type === 'refund';
+  if (t.type === 'refund') add('refund');
+  if (spending) {
+    const cls = S.classOf(t);
+    if (cls) add(cls);
+    const rule = S.budgetRule(t);
+    if (!rule.counts) add('outside', rule.by === 'bundle' ? `Left out of the monthly budget (${rule.bundle.name} is)` : rule.by === 'category' ? 'Left out of the monthly budget (its category is)' : 'Left out of the monthly budget');
+    const b = S.bundleOf(t);
+    if (b) add('bundle', `In the bundle ${b.name}`);
+    if (t.place) add('place', `At ${t.place}`);
+  }
+  const tags = (t.tags || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (tags.length) add('tag', tags.map((x) => '#' + x).join(' '));
+  return out;
+}
+const Marks = ({ t }) => { const list = marksOf(t); return list.length ? html`<span class="marks">${list.map(([kind, icon, say]) => html`<span class=${'mark-' + kind} role="img" aria-label=${say} title=${say}><${Icon} name=${icon} size=${14} stroke=${2} /></span>`)}</span>` : null; };
+
 export function txView(t) {
   const acc = S.account(t.account);
   const accName = acc ? acc.name : t.account;
@@ -144,6 +183,7 @@ export function TxRow({ t, onOpen, time, day }) {
       <button type="button" class="rowmain" onClick=${() => onOpen(t)}>
         ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
         <span class="grow"><span class="title">${v.title}</span><span class="meta">${when ? when + ' · ' : ''}${v.meta}</span><span class="flagline">Check: ${t.flag}</span></span>
+        <${Marks} t=${t} />
         <span class="amt"><span class=${'title ' + v.tone}>${v.amount}</span>${v.sub && html`<span class="meta">${v.sub}</span>`}</span>
       </button>
       <button type="button" class="okbtn" aria-label=${`Looks right: ${v.title}, ${v.amount}`} title="Looks right" onClick=${() => S.confirmFlag(t.id)}><${Icon} name="check" size=${18} stroke=${2.25} /></button>
@@ -152,6 +192,7 @@ export function TxRow({ t, onOpen, time, day }) {
   return html`<button class=${'row tx' + (isFresh(t.id) ? ' fresh' : '')} onClick=${() => onOpen(t)}>
     ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
     <span class="grow"><span class="title">${v.title}</span><span class="meta">${when ? when + ' · ' : ''}${v.meta}</span>${t.flag && html`<span class="flagline">Check: ${t.flag}</span>`}</span>
+    <${Marks} t=${t} />
     <span class="amt"><span class=${'title ' + v.tone}>${v.amount}</span>${v.sub && html`<span class="meta">${v.sub}</span>`}</span>
   </button>`;
 }

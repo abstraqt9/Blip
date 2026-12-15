@@ -45,6 +45,12 @@ their MoneyThings workflow. Expect large changes.
   range) and the breakdown beside the list all follow the range. A long
   list is drawn two hundred entries at a time. Jumps into Activity from
   other screens go back to the month view.
+- **Rows carry small marks** between their text and their amount (the owner
+  asked for each): refund, need (a shield) or want (a diamond), left out of
+  the monthly budget, in a bundle, has a place, has a tag. No mark for the
+  ordinary case (inside the budget, no bundle). `MARKS` and `marksOf` in
+  `components.js`; the legend is at the foot of Activity's filter sheet.
+  At most three across, so a row with many grows a second line of marks.
 - **Activity can be sorted** by date (grouped into days) or by amount (one
   flat list, each row carrying its date; a balance set by hand is left out
   of a ranking by amount). The choice sits above the list.

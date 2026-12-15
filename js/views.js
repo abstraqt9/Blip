@@ -3,7 +3,7 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, NavIcon, Glyph, Mark, TxRow, txView, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
+import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
 import { Num, reduced, toast } from './motion.js';
 import { newDraft, WhenPicker } from './txsheet.js';
 import * as Sync from './sync.js';
@@ -693,6 +693,8 @@ function FilterSheet({ filters, setFilters, count, onClose }) {
         <${Select} id="filter-tag" label="Tag" value=${filters.tag} onChange=${(tag) => setFilters({ tag })} options=${[['', 'Any tag'], ...tags.map(([t, n]) => [t, `#${t} · ${n}`])]} />`}
       <button type="button" class="btn primary wide" onClick=${onClose}>Show ${F.count(count, 'transaction')}</button>
       <button type="button" class="btn wide" onClick=${() => setFilters({ account: '', category: '', cls: '', tag: '' })}>Clear filters</button>
+      <span class="formlabel">The marks on a row</span>
+      <div class="legendmarks">${MARKS.map(([kind, icon, say]) => html`<span><span class=${'mark-' + kind}><${Icon} name=${icon} size=${14} stroke=${2} /></span>${say.split(':')[0]}</span>`)}</div>
     </div>
   <//>`;
 }

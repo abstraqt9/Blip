@@ -431,6 +431,15 @@ button.col.on:hover .colbar i { background: var(--text); }
 .form .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form .pair .stack { gap: 8px; }
 
+/* Small marks on a transaction row, between its text and its amount: at most three across, so a
+   row with many of them grows a second line of marks and its name keeps its room. */
+.marks { display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: center; gap: 4px 5px; max-width: 52px; flex: none; color: var(--dim); }
+.marks > span { display: inline-flex; }
+.marks .mark-refund { color: var(--accent); }
+.marks .mark-outside { color: var(--usd); }
+.legendmarks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; font-size: 12px; color: var(--muted); }
+.legendmarks > span { display: inline-flex; align-items: center; gap: 8px; }
+.legendmarks svg { color: var(--dim); }
 .flagline { display: block; font-size: 12px; line-height: 1.35; color: var(--usd); }
 .flagbox { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--raised); border-left: 3px solid var(--usd); font-size: 13px; line-height: 1.45; }
 .flagbox .btn { flex: none; min-height: 40px; background: var(--card); }
