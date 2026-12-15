@@ -96,6 +96,15 @@ their MoneyThings workflow. Expect large changes.
   entrance animations use `backwards`, never `both`.
 - **The transaction sheet shows three fields** (category, account, note);
   when, place, need or want and refund sit under "More details".
+- **A new entry can be typed as a sentence** (`js/quick.js`; the line at the
+  top of the sheet). The owner asked for natural-language entry inside the
+  app. The app cannot call Claude, so this is look-up on the device: the
+  amount is the first number that is not a time or date, accounts and
+  people are matched by name, and the category comes from how the owner
+  filed that note before (then from category names). What it cannot tell it
+  leaves empty and names in orange; it never guesses a category. A field
+  the owner changes by hand is kept while they go on typing. Keep it
+  honest: a wrong category silently filled is worse than an empty one.
 - **Blip has a voice** (`js/voice.js`): one line on Home about how things
   stand and a remark after saving, each computed from the ledger, never
   canned praise. The owner asked for character; a switch in Preferences
@@ -276,6 +285,7 @@ their MoneyThings workflow. Expect large changes.
 - `js/rates.js` — fetching the day's exchange rate.
 - `js/voice.js` — Blip's voice: the mood line on Home and remarks on saving.
 - `js/txsheet.js` — add/edit transaction sheet, pickers, date and time picker.
+- `js/quick.js` — reading a typed line into a draft entry.
 - Repeats: `Repeats` and `RepeatSheet` in `views.js`, the rule and the
   adding of due rows in `store.js`.
 - `skill/blip/` — the chat skill (see above); `tests/skill-rows.js` checks

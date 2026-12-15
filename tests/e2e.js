@@ -570,6 +570,40 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(afterOut !== '' && !/Education/.test(afterOut), 'left out of the budget, it is no longer named as the reason');
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.deleteTransaction(S.transactions().find((x) => x.note === 'Reason test fee').id); S.setBudget('*', 30000); });
 
+  // The typing line in New transaction: a sentence fills the form, on the device.
+  const reads = await p.evaluate(async (lines) => {
+    const S = await import('./js/store.js'); const Q = await import('./js/quick.js'); const T = await import('./js/txsheet.js');
+    const base = T.newDraft(), name = (id) => (S.account(id) || { name: '' }).name;
+    return Object.fromEntries(lines.map((line) => { const r = Q.read(line, base), x = { ...base, ...r.patch }; return [line, { mode: x.mode, dir: x.dir, amount: x.expr, cat: x.category + '/' + x.subcategory, acc: name(x.account), to: name(x.to_account), who: name(x.person), note: x.note, day: x.ts.slice(0, 10), time: x.ts.slice(11), refund: x.refund, arrives: x.arrives, missing: r.missing.join() }]; }));
+  }, ['filter coffee 140', 'paid 450 for an auto to the station last night around 11, cash', 'momos 12 last night', 'lent aarav 500', 'meera paid me back 1200 into main savings', 'got 200 dollars from a client on freelance payouts', 'withdrew 100 usd from usd account to main savings 8960', 'emergency fund 5000 from main savings', 'refund of 899 for the tshirt', 'zzzthing 50', '12k laptop repair', 'chai at 2am']);
+  const yest = await p.evaluate(async () => { const S = await import('./js/store.js'); return S.addDays(S.today(), -1); });
+  const rd = (k) => reads[k];
+  check(rd('filter coffee 140').amount === '140' && rd('filter coffee 140').cat === 'food/coffee' && rd('filter coffee 140').note === 'filter coffee', 'a typed line gives an amount, a note and the category that note was filed under before');
+  check(/cash/i.test(rd('paid 450 for an auto to the station last night around 11, cash').acc) && rd('paid 450 for an auto to the station last night around 11, cash').day === yest && rd('paid 450 for an auto to the station last night around 11, cash').time === '23:00' && rd('paid 450 for an auto to the station last night around 11, cash').amount === '450' && rd('paid 450 for an auto to the station last night around 11, cash').note === 'auto to the station', 'it reads the account, "last night around 11" and leaves the filler words out of the note');
+  check(rd('momos 12 last night').amount === '12' && rd('momos 12 last night').time === '00:00', 'a lone number is the amount, not a time');
+  check(rd('lent aarav 500').mode === 'people' && rd('lent aarav 500').dir === 'lend' && rd('lent aarav 500').who === 'Aarav' && rd('meera paid me back 1200 into main savings').dir === 'repaid' && rd('meera paid me back 1200 into main savings').acc === 'Main Savings', 'lending and being paid back are read as such, with the person');
+  check(rd('got 200 dollars from a client on freelance payouts').mode === 'income' && rd('got 200 dollars from a client on freelance payouts').acc === 'Freelance payouts', 'income into a named account is read');
+  check(rd('withdrew 100 usd from usd account to main savings 8960').mode === 'transfer' && rd('withdrew 100 usd from usd account to main savings 8960').acc === 'USD account' && rd('withdrew 100 usd from usd account to main savings 8960').to === 'Main Savings' && rd('withdrew 100 usd from usd account to main savings 8960').arrives === '8960', 'a transfer between currencies takes both accounts and what arrived');
+  check(rd('emergency fund 5000 from main savings').mode === 'transfer' && rd('emergency fund 5000 from main savings').to === 'Emergency fund', 'two of your own accounts and nothing else is a transfer');
+  check(rd('refund of 899 for the tshirt').refund === true && rd('zzzthing 50').missing === 'category' && rd('zzzthing 50').cat === '/' && rd('chai at 2am').missing.includes('amount'), 'what it cannot tell is left empty and named, not guessed');
+  check(rd('12k laptop repair').amount === '12000', 'k means thousand');
+  await p.goto(base + '#home'); await p.click('.fab');
+  await p.fill('#tx-quick', 'filter coffee 140 cash');
+  check(/Expense · −₹140 · Food › Coffee · [\w ]*cash/i.test(await p.textContent('#tx-quickread')) && (await p.textContent('.bignum')).includes('140'), 'typing fills the form and says how it was read');
+  await p.click('.field:has-text("Account")'); await p.click('.picker .row:has-text("Main Savings")');
+  await p.fill('#tx-quick', 'filter coffee 160 cash');
+  check(/Main Savings/.test(await p.textContent('#tx-quickread')) && (await p.textContent('.bignum')).includes('160'), 'a field changed by hand is kept while the typing goes on');
+  await p.fill('#tx-quick', 'zzzthing 50');
+  check(/still needs a category/.test(await p.textContent('#tx-quickread')), 'it says what is still needed');
+  await p.press('#tx-quick', 'Enter');
+  check(/Choose a category/.test(await p.textContent('.sheet .error')), 'and does not save without it');
+  await p.fill('#tx-quick', 'Quick line test filter coffee 175');
+  await p.press('#tx-quick', 'Enter'); await p.waitForTimeout(200);
+  check((await p.evaluate(async () => (await import('./js/store.js')).transactions().filter((x) => x.note === 'Quick line test filter coffee').length)) === 1 && (await p.locator('.sheet').count()) === 0, 'Enter saves the entry');
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.deleteTransaction(S.transactions().find((x) => x.note === 'Quick line test filter coffee').id); });
+  await p.click('.fab'); await p.click('.row.tx >> nth=0').catch(() => {});
+  await p.keyboard.press('Escape');
+
   // Repeats: entries that add themselves.
   const noted = (note) => p.evaluate(async (n) => (await import('./js/store.js')).transactions().filter((x) => x.note === n).length, note);
   await p.goto(base + '#repeats'); await p.waitForSelector('h1');

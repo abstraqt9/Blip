@@ -6,6 +6,7 @@ import * as F from './format.js';
 import { Icon, Glyph, Seg, Sheet, ConfirmButton } from './components.js';
 import { toast, markFresh, buzz } from './motion.js';
 import { afterSave } from './voice.js';
+import * as Quick from './quick.js';
 
 const DIRS = [['lend', 'I lent'], ['repaid', 'They repaid'], ['borrow', 'I borrowed'], ['repay', 'I repaid']];
 const CLASS_NAME = { need: 'Need', want: 'Want' };
@@ -56,8 +57,23 @@ export function TxSheet({ initial, onClose }) {
   const [error, setError] = useState('');
   const [more, setMore] = useState(!!(initial.id && (initial.place || initial.refund || initial.cls || initial.bundle || initial.budget)));
   const padRef = useRef(null);
-  const set = (patch) => { setError(''); setD((x) => ({ ...x, ...patch })); };
-  useEffect(() => { if (padRef.current) padRef.current.focus(); }, []);
+  // The line at the top of a new entry: type what happened and the form fills itself (quick.js).
+  // A field the owner then changes by hand is theirs: later typing no longer overrides it.
+  const [quick, setQuick] = useState('');
+  const quickRef = useRef(null), mine = useRef(new Set());
+  const set = (patch) => { setError(''); if (quick.trim()) Object.keys(patch).forEach((k) => mine.current.add(k)); setD((x) => ({ ...x, ...patch })); };
+  const typeIt = (text) => {
+    setQuick(text); setError('');
+    if (!text.trim()) { mine.current.clear(); setD(initial); return; }
+    const read = Quick.read(text, initial);
+    setD((x) => { const next = { ...initial, ...read.patch }; mine.current.forEach((k) => { next[k] = x[k]; }); return next; });
+  };
+  // With a keyboard and a mouse the typing line is the natural place to start; on a phone focusing
+  // it would raise the keyboard over the keypad, so there the amount stays first.
+  useEffect(() => {
+    const typing = !initial.id && quickRef.current && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (typing) quickRef.current.focus(); else if (padRef.current) padRef.current.focus();
+  }, []);
 
   const [fromId, toId] = ends(d);
   const from = S.account(fromId), to = S.account(toId);
@@ -177,6 +193,17 @@ export function TxSheet({ initial, onClose }) {
     return s ? `${c.name} › ${s.name}` : c.name;
   };
   const accName = (id) => { const a = S.account(id); return a ? `${a.name} · ${a.currency}` : 'Choose'; };
+  // The typed line, as the form now reads it: one glance tells whether it was understood. On a
+  // phone the keyboard hides the fields, so this line is the whole feedback.
+  const lacking = [!(amount > 0) && 'an amount', (d.mode === 'expense' || d.mode === 'income') && !d.category && 'a category',
+    d.mode === 'transfer' && !d.to_account && 'the account it went to', d.mode === 'people' && !d.person && 'the person'].filter(Boolean);
+  const nameOf = (id) => (S.account(id) || { name: '?' }).name;
+  const kindName = back ? 'Refund' : d.mode === 'people' ? DIRS.find((x) => x[0] === d.dir)[1] : d.mode[0].toUpperCase() + d.mode.slice(1);
+  const readLine = [kindName, amount > 0 && `${sign}${F.money(amount, cur)}`,
+    (d.mode === 'expense' || d.mode === 'income') && d.category && catName(),
+    d.mode === 'transfer' ? `${nameOf(d.account)} → ${nameOf(d.to_account)}${cross ? ` (${F.money(arrival, to.currency)} arrives)` : ''}`
+      : d.mode === 'people' ? `${nameOf(d.person)} · ${nameOf(d.account)}` : nameOf(d.account),
+    whenLabel(d.ts)].filter(Boolean).join(' · ');
   const field = (label, value, open, id) => html`<button type="button" id=${id} class="field" onClick=${open}><span class="meta">${label}</span><span class="strong">${value}</span></button>`;
   const summary = [whenLabel(d.ts), d.mode === 'expense' && !counted && 'Outside budget', canRepeat && d.repeat && repeatName(d.repeat), d.mode === 'expense' && d.place, d.mode === 'expense' && d.refund && 'Refund', d.mode === 'expense' && d.cls && CLASS_NAME[d.cls], d.mode === 'expense' && d.bundle && d.bundle !== '-' && (S.bundle(d.bundle) || {}).name].filter(Boolean).join(' · ');
   const hasOp = /[+-]/.test(d.expr.slice(1));
@@ -185,6 +212,12 @@ export function TxSheet({ initial, onClose }) {
 
   return html`<${Sheet} title=${d.id ? 'Edit transaction' : 'New transaction'} onClose=${onClose}
     action=${html`<button type="button" class="btn primary" onClick=${save}>Save</button>`}>
+    ${!d.id && html`<div class="quick">
+      <label class="sr" for="tx-quick">Type what happened</label>
+      <input id="tx-quick" ref=${quickRef} type="text" autocomplete="off" autocapitalize="off" spellcheck=${false} enterkeyhint="done" placeholder="Type it: momos 125 cash last night" value=${quick}
+        onInput=${(e) => typeIt(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} />
+      ${quick.trim() && html`<p class=${'meta quickread' + (lacking.length ? ' needs' : '')} id="tx-quickread" aria-live="polite">${readLine}${lacking.length > 0 && html`<b> · still needs ${lacking.join(' and ')}</b>`}</p>`}
+    </div>`}
     <${Seg} options=${[['expense', 'Expense'], ['income', 'Income'], ['transfer', 'Transfer'], ['people', 'People']]} value=${d.mode} onPick=${switchMode} />
     ${d.id && d.flag && html`<div class="flagbox" role="note">
       <span><b>Logged from chat, worth a check:</b> ${d.flag}</span>

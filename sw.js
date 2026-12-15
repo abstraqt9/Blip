@@ -1,9 +1,9 @@
 // Offline app shell. Bump CACHE when any file changes so phones pick up the new version.
-const CACHE = 'blip-v43';
+const CACHE = 'blip-v44';
 const FILES = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './privacy.html', './js/app.js', './js/motion.js', './js/schema.js', './js/sync.js', './js/store.js', './js/seed.js', './js/format.js', './js/components.js', './js/txsheet.js', './js/views.js',
-  './js/insights.js', './js/voice.js', './js/rates.js', './script/Code.gs',
+  './js/insights.js', './js/voice.js', './js/rates.js', './js/quick.js', './script/Code.gs',
   './vendor/htm-preact.js', './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 
