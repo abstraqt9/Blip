@@ -383,10 +383,13 @@ export function setLink(v) { state.sync.link = v; save(); }
 
 // Bring in a file made by tools/moneythings_to_blip.py (or any file laid out like Blip's tables).
 // Rows are checked like rows read from the Sheet, added to what is here, and queued for upload.
+// What the owner may have changed in the app since an earlier import; a later import leaves these alone.
+const OWNERS = { accounts: ['name', 'icon', 'sort', 'archived'], categories: ['name', 'icon', 'color', 'class', 'archived'] };
+
 export function importFile(file) {
   if (!file || file.blip_import !== 1 || !Array.isArray(file.ledger)) throw new Error('That is not a Blip import file.');
   if (state.mode !== 'real') state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: blankSync() };
-  const result = { added: 0, already: 0, skipped: [] };
+  const result = { added: 0, updated: 0, already: 0, skipped: [] };
   for (const tab of REFERENCE_TABS) {
     const byKey = new Map(state[tab].map((r) => [KEY[tab](r), r]));
     let n = 0;
@@ -394,6 +397,8 @@ export function importFile(file) {
       const row = fromCells(tab, toCells(tab, raw));
       const why = problem(tab, row);
       if (why) return result.skipped.push({ tab, row: i + 1, reason: why });
+      const mine = byKey.get(KEY[tab](row));
+      if (mine) for (const col of OWNERS[tab] || []) row[col] = mine[col];
       byKey.set(KEY[tab](row), row); n++;
     });
     if (!n) continue;
@@ -402,13 +407,20 @@ export function importFile(file) {
     state.sync.dirty[tab] = (state.sync.dirty[tab] || 0) + 1;
   }
   const ids = new Set(state.accounts.map((a) => a.id));
-  const have = new Set(state.ledger.map(KEY.ledger));
+  const have = new Map(state.ledger.map((r) => [KEY.ledger(r), r]));
+  const same = (a, b) => JSON.stringify(toCells('ledger', a)) === JSON.stringify(toCells('ledger', b));
   file.ledger.forEach((raw, i) => {
     const row = fromCells('ledger', toCells('ledger', raw));
     const why = problem('ledger', row, ids);
     if (why) return result.skipped.push({ tab: 'ledger', row: i + 1, reason: why });
-    if (have.has(KEY.ledger(row))) { result.already++; return; }
-    row._p = true; have.add(KEY.ledger(row)); state.ledger.push(row); result.added++;
+    const mine = have.get(KEY.ledger(row));
+    if (!mine) { row._p = true; have.set(KEY.ledger(row), row); state.ledger.push(row); result.added++; return; }
+    if (same(mine, row)) { result.already++; return; }
+    // The same entry, described differently by a newer file. Still only on this device: correct it in
+    // place. Already in the Sheet: add the corrected version as a newer row, as any edit would.
+    if (mine._p) Object.assign(mine, row, { _p: true });
+    else state.ledger.push({ ...row, updated_at: stamp(), _p: true });
+    result.updated++;
   });
   changed();
   return result;

@@ -284,9 +284,18 @@ const text = (p) => p.textContent('main');
   await d.setInputFiles('#import-file', { name: 'blip-import.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
   await d.waitForFunction(() => /3 were already here/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
   check(true, 'importing the same file twice adds nothing');
+  await d.evaluate(async () => { const S = await import('./js/store.js'); S.updateAccount(S.account('bank-a'), { name: 'My bank', kind: 'bank', icon: '🏦' }); });
+  file.ledger[0].note = 'Dark chocolate'; file.accounts[0].opening = 2000;
+  await d.setInputFiles('#import-file', { name: 'blip-import.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await d.waitForFunction(() => /1 updated/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+  const again = await d.evaluate(async () => { const S = await import('./js/store.js'); return { note: S.transactions().find((x) => x.id === 'imp00001').note, rows: S.ledgerRowCount(), name: S.account('bank-a').name, opening: S.account('bank-a').opening }; });
+  check(again.note === 'Dark chocolate' && again.rows === 3 && again.name === 'My bank' && again.opening === 2000, 'a newer file corrects entries in place, takes new figures, and keeps what the owner renamed');
+  file.accounts[0].opening = 1000;
+  await d.setInputFiles('#import-file', { name: 'blip-import.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await d.waitForFunction(() => /2 were already here/.test(document.querySelector('main').textContent) || /3 were already here/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
   await connect(d);
   check(ledgerRows().length === 3 && google.tab('accounts').length === 3 && google.tab('categories').length === 3, 'connecting afterwards uploads the imported data and adds no starter categories');
-  check(col(ledgerRows()[0], 'ts') === '2026-11-02T00:00' && col(ledgerRows()[2], 'flag') === 'refund: which category?' && d.errors.length === 0, 'imported rows arrive in the Sheet unchanged');
+  check(col(ledgerRows()[0], 'ts') === '2026-11-02T00:00' && col(ledgerRows()[0], 'note') === 'Dark chocolate' && col(ledgerRows()[2], 'flag') === 'refund: which category?' && d.errors.length === 0, 'imported rows arrive in the Sheet as last imported');
 
   // 11. Every screen draws data shaped like a real import: a loan written off, balances set by hand,
   //     a refund, an archived account, dollars, and a person who has been repaid in full.

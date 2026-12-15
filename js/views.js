@@ -1344,8 +1344,8 @@ function DataCard() {
     if (!f) return;
     try {
       const r = S.importFile(JSON.parse(await f.text()));
-      setSaid(`Imported ${F.count(r.added, 'transaction')}${r.already ? `, ${r.already} were already here` : ''}${r.skipped.length ? `, ${r.skipped.length} could not be read (first: ${r.skipped[0].tab} row ${r.skipped[0].row}, ${r.skipped[0].reason})` : ''}.`);
-      toast(`Imported ${F.count(r.added, 'transaction')}`);
+      setSaid(`Imported ${F.count(r.added, 'transaction')}${r.updated ? `, ${r.updated} updated` : ''}${r.already ? `, ${r.already} were already here` : ''}${r.skipped.length ? `, ${r.skipped.length} could not be read (first: ${r.skipped[0].tab} row ${r.skipped[0].row}, ${r.skipped[0].reason})` : ''}.`);
+      toast(r.added || !r.updated ? `Imported ${F.count(r.added, 'transaction')}` : `Updated ${F.count(r.updated, 'transaction')}`);
     } catch (err) { setSaid(err instanceof SyntaxError ? 'That file is not readable as an import file.' : err.message); }
   };
   const importer = html`<label class="btn wide filebtn"><input class="sr" id="import-file" type="file" accept=".json,application/json" onChange=${pickFile} />Import a file</label>`;
