@@ -1622,10 +1622,10 @@ function DataCard() {
   };
   const importer = html`<label class="btn wide filebtn"><input class="sr" id="import-file" type="file" accept=".json,application/json" onChange=${pickFile} />Import a file</label>`;
   const form = html`<form class="form" onSubmit=${(e) => { e.preventDefault(); Sync.connect(url, key); }}>
-      <label for="link-url">Web app address</label>
+      <label for="link-url">Web app address, or a link copied from a connected device</label>
       <input id="link-url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value=${url} onInput=${(e) => setUrl(e.target.value)} />
       <label for="link-key">Password</label>
-      <input id="link-key" type="password" autocomplete="off" placeholder="The one you set in the script" value=${key} onInput=${(e) => setKey(e.target.value)} />
+      <input id="link-key" type="password" autocomplete="off" placeholder=${/#connect=/.test(url) ? 'Not needed: the link carries it' : 'The one you set in the script'} value=${key} onInput=${(e) => setKey(e.target.value)} />
       <button type="submit" class="btn primary wide" disabled=${st.phase === 'syncing'}>${st.phase === 'syncing' ? 'Connecting…' : 'Connect the Sheet'}</button>
       <button type="button" class="btn wide" aria-expanded=${help} onClick=${() => setHelp(!help)}>${help ? 'Hide the steps' : 'How to set this up (once, about five minutes)'}</button>
       ${help && html`<ol class="steps">${SETUP_STEPS.map((t) => html`<li>${t}</li>`)}</ol>

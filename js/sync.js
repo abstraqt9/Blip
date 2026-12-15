@@ -69,6 +69,10 @@ export async function sync() {
 // device (an import, or entries made before connecting) is kept and uploaded;
 // sample data is not.
 export async function connect(url, key) {
+  // A device link pasted where the address goes carries both halves of the key: use them. This is
+  // the way in for an app on a phone's home screen, which has no address bar to open a link in.
+  const pasted = /#connect=([A-Za-z0-9+/=]+)/.exec(url);
+  if (pasted) { try { const v = JSON.parse(atob(pasted[1])); if (v.u && v.k) { url = v.u; key = v.k; } } catch (e) { /* not a device link: treat it as an address */ } }
   const link = { url: url.trim(), key: key.trim() };
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(link.url)) return set('error', 'That is not a web app address. It starts with https://script.google.com/macros/s/ and ends with /exec.');
   if (!link.key) return set('error', 'Enter the password you set in the script.');

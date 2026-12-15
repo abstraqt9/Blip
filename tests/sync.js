@@ -290,6 +290,15 @@ const text = (p) => p.textContent('main');
   await quiet(a); await syncNow(b); await quiet(b); await syncNow(a); await quiet(a);
   check((await liveIn(a)) === 1 && (await liveIn(b)) === 1, 'a repeat entry that was deleted stays deleted on every device');
 
+  // 8c. A device link pasted into the address box connects with no password typed (an app on a
+  // phone's home screen has no address bar to open the link in).
+  const e2 = await device(browser, base);
+  await e2.fill('#link-url', await a.evaluate(async () => (await import('./js/sync.js')).deviceLink()));
+  await e2.click('.btn:has-text("Connect the Sheet")');
+  await e2.waitForSelector('.btn:has-text("Open the Sheet")', { timeout: 8000 });
+  await e2.goto(base + '#activity');
+  check((await text(e2)).includes('While locked out'), 'a device link pasted as the address connects the device');
+
   // 9. Disconnecting returns to sample data and leaves the Sheet alone.
   const rowsBefore = ledgerRows().length;
   await c.goto(base + '#prefs');
