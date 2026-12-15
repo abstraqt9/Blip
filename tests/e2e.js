@@ -637,6 +637,21 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check((await routeNow()) === '#activity' && (await p.inputValue('#tx-search')) === '4n' && (await p.locator('.sheet').count()) === 0, 'and in a text field they are typed, not acted on');
   await p.fill('#tx-search', ''); await p.click('[aria-label="Search"]');
 
+  // Reset puts Activity back to how it opens: this month, newest first, everything, no search.
+  await p.goto(base + '#activity'); await p.waitForSelector('.listbar');
+  check((await p.locator('#act-reset').count()) === 0, 'there is no Reset while Activity is as it opens');
+  const plainCount = await p.textContent('.listbar .meta');
+  await p.click('#act-range button:has-text("Year")');
+  await p.click('.actmain .chips .chip:has-text("Expenses")');
+  await p.click('#act-sort'); await p.click('.selectopt:has-text("Largest first")');
+  await p.click('[aria-label="Search"]'); await p.fill('#tx-search', 'coffee');
+  check((await p.locator('#act-reset').count()) === 1 && (await p.textContent('.listbar .meta')) !== plainCount, 'once anything is changed, Reset appears');
+  await p.click('#act-reset');
+  check((await p.getAttribute('#act-range', 'data-value')) === 'month' && (await p.getAttribute('#act-sort', 'data-value')) === 'new' && /All/.test(await p.textContent('.actmain .chips .chip.on')) && (await p.locator('#tx-search').count()) === 0 && (await p.textContent('.listbar .meta')) === plainCount && (await p.locator('#act-reset').count()) === 0, 'Reset returns to this month, newest first, with no filter and no search');
+  await p.click('[aria-label="Search"]'); await p.fill('#tx-search', 'zzzznothing');
+  check((await p.locator('.daylist .row.tx').count()) === 0 && (await p.locator('#act-reset').count()) === 1, 'Reset is still offered when the filters leave nothing to show');
+  await p.click('#act-reset');
+
   // Repeats: entries that add themselves.
   const noted = (note) => p.evaluate(async (n) => (await import('./js/store.js')).transactions().filter((x) => x.note === n).length, note);
   await p.goto(base + '#repeats'); await p.waitForSelector('h1');

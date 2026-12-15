@@ -588,6 +588,9 @@ export function Activity({ ui, filters, setFilters }) {
   // Jumping to a day needs the list to be in days: sorted by amount, go back to by date first.
   const jump = (i) => { const go = () => { const el = document.getElementById('day-' + strip[i].day); if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
     if (byAmount) { setFilters({ sort: 'new' }); setTimeout(go, 60); } else go(); };
+  // Back to how Activity opens: this month, newest first, everything shown, no search.
+  const changed = range !== 'month' || month !== thisMonth || sort !== 'new' || filters.type !== 'all' || !!(filters.account || filters.category || filters.cls || filters.tag || filters.q);
+  const reset = () => { setSearching(false); setFilters({ type: 'all', account: '', category: '', cls: '', tag: '', q: '', month: thisMonth, sort: 'new', range: 'month' }); };
   const stepYear = (n) => { const m = S.shiftMonth(month, 12 * n); setFilters({ month: m > thisMonth ? thisMonth : m }); };
   const dayName = (day) => F.dayLabel(day) + (day.slice(0, 4) === thisMonth.slice(0, 4) ? '' : ' ' + day.slice(0, 4));
   return html`<div class="view">
@@ -661,11 +664,14 @@ export function Activity({ ui, filters, setFilters }) {
       <p class="meta">Entries logged from chat where something was assumed. Tap the tick on a row to approve it, or the row itself to fix it.</p>
       <${ConfirmButton} cls="btn primary" label=${`Approve all ${rows.length}`} confirmLabel=${`Tap again: all ${rows.length} look right`} onConfirm=${() => { const n = S.confirmFlags(rows.map((t) => t.id)); toast(`${n} ${n === 1 ? 'entry' : 'entries'} approved`); }} />
     </div>`}
-    ${listed.length === 0 && html`<p class="empty">${filters.type === 'review' ? 'Nothing left to check.' : `Nothing here for ${rangeName} with these filters.`}</p>`}
-    ${listed.length > 0 && html`<div class="listbar">
+    ${(listed.length > 0 || changed) && html`<div class="listbar">
       <span class="meta">${listed.length.toLocaleString('en-IN')} ${listed.length === 1 ? 'entry' : 'entries'}${range === 'month' ? '' : ' · ' + rangeName}</span>
-      <${Select} compact id="act-sort" label="Sort the list" value=${sort} onChange=${(s) => setFilters({ sort: s })} options=${[['new', 'Newest first'], ['old', 'Oldest first'], ['big', 'Largest first'], ['small', 'Smallest first']]} />
+      <span class="listacts">
+        ${changed && html`<button type="button" class="more plain" id="act-reset" onClick=${reset}>Reset</button>`}
+        ${listed.length > 0 && html`<${Select} compact id="act-sort" label="Sort the list" value=${sort} onChange=${(s) => setFilters({ sort: s })} options=${[['new', 'Newest first'], ['old', 'Oldest first'], ['big', 'Largest first'], ['small', 'Smallest first']]} />`}
+      </span>
     </div>`}
+    ${listed.length === 0 && html`<p class="empty">${filters.type === 'review' ? 'Nothing left to check.' : `Nothing here for ${rangeName} with these filters.`}</p>`}
     ${byAmount && html`<div class="daylist flat"><section>
       ${shown.map((t) => html`<${TxRow} key=${t.id} t=${t} onOpen=${ui.editTx} day />`)}
     </section></div>`}

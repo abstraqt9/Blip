@@ -234,6 +234,7 @@ a.more:hover { color: var(--text); }
 /* Activity's reach (month, year, all time) and the step through it, side by side where there is room. */
 .rangehead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .rangehead .monthnav { margin: 0; }
+.listacts { display: inline-flex; align-items: center; gap: 14px; }
 .listbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: -8px; }
 .select.compact .selectbtn { width: auto; min-height: 32px; padding: 0 2px 0 8px; border: 0; background: none; gap: 4px; font-size: 13px; color: var(--muted); }
 .select.compact .selectbtn:hover, .select.compact.open .selectbtn { color: var(--text); box-shadow: none; }

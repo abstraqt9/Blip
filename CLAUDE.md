@@ -59,6 +59,9 @@ their MoneyThings workflow. Expect large changes.
   are written in the grey line (a tag only if the note does not already
   show it). `MARKS` and `marksOf` in `components.js`; the legend is at the
   foot of Activity's filter sheet.
+- **Activity has a Reset** above the list, shown only when something differs
+  from how it opens: it returns to this month, newest first, every kind of
+  entry, no filter and no search.
 - **Activity can be sorted** by date (grouped into days) or by amount (one
   flat list, each row carrying its date; a balance set by hand is left out
   of a ranking by amount). The choice sits above the list.
