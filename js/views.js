@@ -1056,66 +1056,149 @@ function NetWorthTab() {
 
 // ---- Categories and tags ------------------------------------------------
 
-export function Categories() {
+const CAT_COLORS = ['#FF9153', '#F2B84B', '#E5C852', '#8FD694', '#4FD1C5', '#6FD3F2', '#7DB0FF', '#B79CFF', '#F2A6FF', '#F78FB3', '#FF7A8A', '#8B9199'];
+const CAT_ICONS = { expense: ['🍽️', '🛒', '☕', '🍫', '🚌', '🚕', '🛍️', '👕', '🏠', '💡', '📱', '🔁', '🎬', '🎮', '❤️', '💊', '🎓', '📚', '🧳', '✈️', '🎁', '🧼', '🐾', '📦'], income: ['💼', '💰', '🏦', '📈', '🎀', '🧑‍💻', '🎉', '🪙', '🏷️', '🤝', '📦', '✨'] };
+const CLASS_LABEL = { need: 'Need', want: 'Want' };
+
+export function Categories({ ui }) {
   const [tab, setTab] = useState('expense');
-  const [open, setOpen] = useState('food');
-  const [draft, setDraft] = useState('');
-  const [subDraft, setSubDraft] = useState('');
-  const [renaming, setRenaming] = useState(null);
-  const [iconFor, setIconFor] = useState(null);
-  const tags = S.allTags();
+  const [edit, setEdit] = useState(null);       // { row } to change one, { parent } or { type } to add one
+  const [showHidden, setShowHidden] = useState(false);
   const month = S.currentMonth();
   const stats = S.monthStats(month);
-  const incomeBy = {};
-  for (const t of S.transactions()) if (t.type === 'income' && S.monthKey(t.ts) === month) incomeBy[t.category] = (incomeBy[t.category] || 0) + S.toInr(t.amount, t.currency, S.dayKey(t.ts));
-  const amountOf = (c) => (tab === 'income' ? incomeBy[c.id] : stats.byCat[c.id]) || 0;
-  const add = (e) => { e.preventDefault(); if (!draft.trim()) return; const c = S.addCategory({ name: draft, parent: '', type: tab }); setDraft(''); setOpen(c.id); };
-  const addSub = (parent) => (e) => { e.preventDefault(); if (!subDraft.trim()) return; S.addCategory({ name: subDraft, parent, type: tab }); setSubDraft(''); };
-  const nameOrInput = (c) => renaming === c
-    ? html`<form class="inline grow" onSubmit=${(e) => { e.preventDefault(); const v = e.target.elements.name.value; if (v.trim()) S.renameCategory(c, v); setRenaming(null); }}>
-        <label class="sr" for="rename-cat">Rename ${c.name}</label><input id="rename-cat" name="name" type="text" value=${c.name} /><button type="submit" class="btn">Save</button></form>`
-    : html`<span class="grow"><span class="title">${c.name}</span>${!c.parent && amountOf(c) > 0 && html`<span class="meta">${F.rupees(amountOf(c))}</span>`}</span>`;
-  // Need, want, or (for a sub-category) whatever its parent says. Tapping steps through the choices.
-  const classChip = (row, parent) => {
-    const shown = row.class || (parent && parent.class) || '';
-    const next = row.class === '' ? 'need' : row.class === 'need' ? 'want' : '';
-    return html`<button type="button" class=${'classchip ' + (shown || 'none') + (row.class ? '' : ' inherited')} aria-label=${`${row.name} counts as ${shown || 'neither need nor want'}${!row.class && shown ? ', from its category' : ''}. Tap to change.`}
-      onClick=${() => S.setClass(row, next)}>${shown === 'need' ? 'Need' : shown === 'want' ? 'Want' : 'Set'}</button>`;
+  const txs = S.transactions();
+  // This month's money and all-time entries, per category and per 'category/sub-category'.
+  const incomeBy = {}, entries = {};
+  for (const t of txs) {
+    if (!t.category) continue;
+    entries[t.category] = (entries[t.category] || 0) + 1;
+    entries[t.category + '/' + t.subcategory] = (entries[t.category + '/' + t.subcategory] || 0) + 1;
+    if (t.type === 'income' && S.monthKey(t.ts) === month) {
+      const v = S.toInr(t.amount, t.currency, S.dayKey(t.ts));
+      incomeBy[t.category] = (incomeBy[t.category] || 0) + v;
+      incomeBy[t.category + '/' + t.subcategory] = (incomeBy[t.category + '/' + t.subcategory] || 0) + v;
+    }
+  }
+  const amountOf = (c) => (c.parent ? (tab === 'income' ? incomeBy : stats.bySub)[c.parent + '/' + c.id] : (tab === 'income' ? incomeBy : stats.byCat)[c.id]) || 0;
+  const entriesOf = (c) => (c.parent ? entries[c.parent + '/' + c.id] : entries[c.id]) || 0;
+  const all = tab === 'tags' ? [] : S.categories(tab);
+  const shown = all.filter((c) => !c.archived), hidden = all.filter((c) => c.archived);
+  const hiddenSubs = shown.flatMap((c) => S.subcategories(c.id).filter((x) => x.archived).map((x) => [x, c]));
+  const total = shown.reduce((sum, c) => sum + Math.max(0, amountOf(c)), 0);
+  const tags = S.allTags();
+
+  const card = (c) => {
+    const subs = S.subcategories(c.id).filter((x) => !x.archived);
+    const amount = amountOf(c), n = entriesOf(c);
+    return html`<section class="card catcard" style=${{ '--cat': c.color || 'var(--muted)' }}>
+      <button type="button" class="cathead" aria-label=${'Edit ' + c.name} onClick=${() => setEdit({ row: c })}>
+        <span class="cattile" aria-hidden="true">${c.icon || c.name.slice(0, 1).toUpperCase()}</span>
+        <span class="grow"><span class="title">${c.name}</span>
+          <span class="meta">${amount > 0 ? F.rupees(amount) + ' this month' : 'Nothing this month'}${n ? ` · ${n} ${n === 1 ? 'entry' : 'entries'}` : ''}</span></span>
+        ${tab === 'expense' && c.class && html`<span class=${'classchip ' + c.class}>${CLASS_LABEL[c.class]}</span>`}
+        <span class="chev"><${Icon} name="right" size=${16} stroke=${2} /></span>
+      </button>
+      ${total > 0 && amount > 0 && html`<span class="catshare" role="img" aria-label=${F.percent(amount / total) + ' of this month'}><i style=${{ width: Math.max(2, (amount / total) * 100) + '%' }}></i></span>`}
+      <div class="subchips">
+        ${subs.map((x) => html`<button type="button" class="subchip" aria-label=${'Edit ' + x.name} onClick=${() => setEdit({ row: x, parent: c })}>
+          ${x.icon && html`<span aria-hidden="true">${x.icon}</span>`}${x.name}${amountOf(x) > 0 && html`<b>${F.rupees(amountOf(x))}</b>`}</button>`)}
+        <button type="button" class="subchip add" aria-label=${'Add a sub-category to ' + c.name} onClick=${() => setEdit({ parent: c })}><${Icon} name="plus" size=${14} stroke=${2.25} />Sub-category</button>
+      </div>
+    </section>`;
   };
-  return html`<div class="view narrow">
-    <${Header} title="Categories" back="#home" />
-    <${Seg} options=${[['expense', 'Expense'], ['income', 'Income'], ['tags', 'Tags']]} value=${tab} onPick=${(t) => { setTab(t); setOpen(''); setRenaming(null); }} />
-    ${tab !== 'tags' && html`<p class="meta">Tap an icon to change it${tab === 'expense' ? ', or the Need / Want mark to switch it. A sub-category follows its category until you set it' : ''}. Amounts are for ${F.monthLabel(month)}.</p>
-    <section class="card list">
-      ${S.categories(tab).map((c) => {
-        const subs = S.subcategories(c.id);
-        const isOpen = open === c.id;
-        return html`<div class="row static">
-            <button type="button" class="iconpick" aria-label=${'Change the icon for ' + c.name} onClick=${() => setIconFor(c)}><${Glyph} row=${c} /></button>
-            ${nameOrInput(c)}
-            ${renaming !== c && tab === 'expense' && classChip(c)}
-            ${renaming !== c && html`
-              <button type="button" class="iconbtn ghost" aria-label=${'Rename ' + c.name} onClick=${() => setRenaming(c)}><${Icon} name="pencil" size=${16} /></button>
-              <button type="button" class="iconbtn ghost" aria-expanded=${isOpen} aria-label=${`${c.name}: ${F.count(subs.length, 'sub-categor').replace(/rs$/, 'ries').replace(/r$/, 'ry')}`} onClick=${() => { setOpen(isOpen ? '' : c.id); setSubDraft(''); }}>
-                <span class="meta">${subs.length || ''}</span><${Icon} name=${isOpen ? 'down' : 'right'} size=${16} stroke=${2} /></button>`}
-          </div>
-          ${isOpen && html`<div class="subtree">
-            ${subs.map((s) => html`<div class="subrow">
-              <button type="button" class="iconpick" aria-label=${'Change the icon for ' + s.name} onClick=${() => setIconFor(s)}><${Glyph} row=${s} size=${28} /></button>
-              ${renaming === s ? nameOrInput(s) : html`<span class="grow">${s.name}</span>${tab === 'expense' && classChip(s, c)}<span class="meta">${tab === 'expense' && stats.bySub[c.id + '/' + s.id] ? F.rupees(stats.bySub[c.id + '/' + s.id]) : ''}</span>
-              <button type="button" class="iconbtn ghost" aria-label=${'Rename ' + s.name} onClick=${() => setRenaming(s)}><${Icon} name="pencil" size=${14} /></button>`}</div>`)}
-            <form class="inline" onSubmit=${addSub(c.id)}><label class="sr" for=${'sub-' + c.id}>New sub-category in ${c.name}</label>
-              <input id=${'sub-' + c.id} type="text" placeholder=${'New sub-category in ' + c.name} value=${subDraft} onInput=${(e) => setSubDraft(e.target.value)} /><button type="submit" class="btn">Add</button></form>
-          </div>`}`;
-      })}
-    </section>
-    <form class="inline" onSubmit=${add}><label class="sr" for="new-cat">New category</label>
-      <input id="new-cat" type="text" placeholder=${`New ${tab} category`} value=${draft} onInput=${(e) => setDraft(e.target.value)} /><button type="submit" class="btn primary">Add</button></form>`}
+
+  return html`<div class="view">
+    <${Header} title="Categories" back="#home">
+      ${tab !== 'tags' && html`<button type="button" class="iconbtn" aria-label=${'Add ' + (tab === 'income' ? 'an income' : 'an expense') + ' category'} onClick=${() => setEdit({ type: tab })}><${Icon} name="plus" /></button>`}
+    <//>
+    <div class="toolbar"><${Seg} options=${[['expense', 'Expense'], ['income', 'Income'], ['tags', 'Tags']]} value=${tab} onPick=${(t) => { setTab(t); setShowHidden(false); }} />
+      ${tab !== 'tags' && html`<span class="meta">${F.count(shown.length, 'categor').replace(/rs$/, 'ries').replace(/r$/, 'ry')} · ${F.rupees(total)} ${tab === 'income' ? 'received' : 'spent'} in ${F.monthLabel(month).split(' ')[0]}</span>`}</div>
+
+    ${tab !== 'tags' && shown.length === 0 && html`<section class="card"><h2>No ${tab} categories yet</h2><p class="meta para">Add one with the + button. A category can hold sub-categories, an icon, a colour, and for expenses whether it is a need or a want.</p></section>`}
+    ${tab !== 'tags' && html`<div class="catcols">${shown.map(card)}</div>`}
+
+    ${tab !== 'tags' && hidden.length + hiddenSubs.length > 0 && html`<section class="card hiddencats">
+      <button type="button" class="between plainbtn" aria-expanded=${showHidden} onClick=${() => setShowHidden(!showHidden)}>
+        <span class="strong">Hidden · ${hidden.length + hiddenSubs.length}</span><span class="meta">${showHidden ? 'Close' : 'Not offered for new entries; their history still counts'}</span></button>
+      ${showHidden && html`<div class="rows">
+        ${hidden.map((c) => html`<div class="row static slim"><${Glyph} row=${c} size=${32} /><span class="grow"><span class="title">${c.name}</span><span class="meta">${entriesOf(c)} entries</span></span>
+          <button type="button" class="btn sm" onClick=${() => S.archiveCategory(c, false)}>Show again</button></div>`)}
+        ${hiddenSubs.map(([x, c]) => html`<div class="row static slim"><${Glyph} row=${x} size=${32} /><span class="grow"><span class="title">${x.name}</span><span class="meta">in ${c.name} · ${entriesOf(x)} entries</span></span>
+          <button type="button" class="btn sm" onClick=${() => S.archiveCategory(x, false)}>Show again</button></div>`)}
+      </div>`}
+    </section>`}
+
     ${tab === 'tags' && (tags.length
-      ? html`<section class="card list">${tags.map(([tag, n]) => html`<div class="row static"><span class="tile">#</span><span class="grow"><span class="title">${tag}</span></span><span class="meta">${F.count(n, 'transaction')}</span></div>`)}</section>`
+      ? html`<section class="card list">${tags.map(([tag, n]) => html`<button type="button" class="row" onClick=${() => ui.showTag(tag)}><span class="tile">#</span><span class="grow"><span class="title">${tag}</span><span class="meta">${F.count(n, 'transaction')}</span></span><span class="chev"><${Icon} name="right" size=${16} stroke=${2} /></span></button>`)}</section>
+        <p class="meta pad">A tag cuts across categories: one trip, one client, one project. Type #name in any transaction's note to add one. Tap a tag to see its transactions.</p>`
       : html`<section class="card"><h2>No tags yet</h2><p class="meta para">A tag cuts across categories: one trip, one client, one project. Type #name in any transaction's note and it shows up here with a count.</p></section>`)}
-    ${iconFor && html`<${IconSheet} row=${iconFor} onClose=${() => setIconFor(null)} />`}
+    ${edit && html`<${CategorySheet} key=${(edit.row ? edit.row.parent + '/' + edit.row.id : 'new') + (edit.parent ? edit.parent.id : '')} target=${edit} type=${tab} ui=${ui} amountOf=${amountOf} entriesOf=${entriesOf} onSwitch=${setEdit} onClose=${() => setEdit(null)} />`}
   </div>`;
+}
+
+// Add or change a category or a sub-category: name, icon, colour, need or want, and its sub-categories.
+function CategorySheet({ target, type, ui, amountOf, entriesOf, onSwitch, onClose }) {
+  const row = target.row || null;
+  const parent = target.parent || (row && row.parent ? S.category(row.parent) : null);
+  const kind = row ? row.type : parent ? parent.type : target.type || type;
+  const isSub = !!parent;
+  const [f, setF] = useState(row ? { name: row.name, icon: row.icon || '', color: row.color || CAT_COLORS[0], class: row.class || '' }
+    : { name: '', icon: '', color: CAT_COLORS[S.categories(kind).length % CAT_COLORS.length], class: '' });
+  const [sub, setSub] = useState('');
+  const [error, setError] = useState('');
+  const set = (patch) => { setError(''); setF((x) => ({ ...x, ...patch })); };
+  const tint = isSub ? parent.color || 'var(--muted)' : f.color;
+  const subs = row && !isSub ? S.subcategories(row.id).filter((x) => !x.archived) : [];
+  const icons = [...new Set([...(f.icon ? [f.icon] : []), ...CAT_ICONS[kind === 'income' ? 'income' : 'expense']])];
+  const save = (e) => {
+    e.preventDefault();
+    if (!f.name.trim()) return setError('Give it a name.');
+    if (row) { S.updateCategory(row, f); toast('Saved'); }
+    else { S.addCategory({ name: f.name, parent: isSub ? parent.id : '', type: kind, icon: f.icon, color: f.color, class: f.class }); toast(`${f.name.trim()} added`); }
+    onClose();
+  };
+  const addSub = () => { if (!sub.trim()) return; S.addCategory({ name: sub, parent: row.id, type: kind }); setSub(''); };
+  const inherit = isSub && parent.class ? `Same as ${parent.name} (${CLASS_LABEL[parent.class]})` : isSub ? `Same as ${parent.name}` : 'Not set';
+  return html`<${Sheet} title=${row ? (isSub ? 'Sub-category' : 'Category') : isSub ? 'New sub-category in ' + parent.name : `New ${kind} category`} onClose=${onClose}>
+    <form class="form catform" onSubmit=${save} style=${{ '--cat': tint }}>
+      <div class="catpreview">
+        <span class="cattile lg" aria-hidden="true">${f.icon || (f.name.trim().slice(0, 1).toUpperCase() || '?')}</span>
+        <div class="grow"><label class="sr" for="cat-name">Name</label>
+          <input id="cat-name" class="nameinput" type="text" value=${f.name} placeholder=${isSub ? 'e.g. Coffee' : 'e.g. Food'} onInput=${(e) => set({ name: e.target.value })} />
+          ${row && html`<span class="meta">${amountOf(row) > 0 ? F.rupees(amountOf(row)) + ' this month · ' : ''}${entriesOf(row)} ${entriesOf(row) === 1 ? 'entry' : 'entries'} in all${isSub ? ' · in ' + parent.name : ''}</span>`}</div>
+      </div>
+
+      <span class="formlabel">Icon</span>
+      <div class="icongrid tight">
+        ${icons.slice(0, 24).map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => set({ icon: f.icon === e ? '' : e })}>${e}</button>`)}
+      </div>
+      <label class="sr" for="cat-icon">Any other emoji</label>
+      <input id="cat-icon" type="text" maxlength="8" value=${icons.slice(0, 24).includes(f.icon) ? '' : f.icon} placeholder="Or type any other emoji" onInput=${(e) => set({ icon: e.target.value.trim() })} />
+
+      ${!isSub && html`<span class="formlabel">Colour</span>
+        <div class="swatches">${CAT_COLORS.map((c) => html`<button type="button" class=${'swatch' + (f.color === c ? ' on' : '')} style=${{ background: c }} aria-label=${'Colour ' + c} aria-pressed=${f.color === c} onClick=${() => set({ color: c })}></button>`)}</div>`}
+
+      ${kind === 'expense' && html`<span class="formlabel">Need or want</span>
+        <${Seg} small id="cat-class" options=${[['', inherit], ['need', 'Need'], ['want', 'Want']]} value=${f.class} onPick=${(v) => set({ class: v })} />`}
+
+      ${row && !isSub && html`<span class="formlabel">Sub-categories</span>
+        <div class="card list sublist">
+          ${subs.map((x) => html`<button type="button" class="row slim" onClick=${() => onSwitch({ row: x, parent: row })}>
+            <span class="tile sm emoji" aria-hidden="true">${x.icon || '·'}</span><span class="grow"><span class="title">${x.name}</span></span>
+            ${x.class && html`<span class=${'classchip ' + x.class}>${CLASS_LABEL[x.class]}</span>`}<span class="meta">${amountOf(x) > 0 ? F.rupees(amountOf(x)) : ''}</span><span class="chev"><${Icon} name="right" size=${16} stroke=${2} /></span></button>`)}
+          <div class="inline subadd"><label class="sr" for="cat-sub">New sub-category</label>
+            <input id="cat-sub" type="text" value=${sub} placeholder=${'New sub-category in ' + row.name} onInput=${(e) => setSub(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); addSub(); } }} />
+            <button type="button" class="btn" onClick=${addSub}>Add</button></div>
+        </div>`}
+
+      ${error && html`<p class="error" role="alert">${error}</p>`}
+      <button type="submit" class="btn primary wide">${row ? 'Save' : 'Add'}</button>
+      ${row && entriesOf(row) > 0 && html`<button type="button" class="btn wide" onClick=${() => { onClose(); ui.showCategory(isSub ? parent.id : row.id, isSub ? row.name : ''); }}>See its transactions this month</button>`}
+      ${row && isSub && html`<button type="button" class="btn wide" onClick=${() => onSwitch({ row: parent })}>Back to ${parent.name}</button>`}
+      ${row && html`<${ConfirmButton} label=${'Hide this ' + (isSub ? 'sub-category' : 'category')} confirmLabel="Tap again to hide it" onConfirm=${() => { S.archiveCategory(row, true); toast('Hidden. Its history stays.'); onClose(); }} />
+        <p class="meta">Hiding takes it out of the lists you choose from. Past entries keep it and still count. You can bring it back from "Hidden" at the bottom of the page.</p>`}
+    </form>
+  <//>`;
 }
 
 // ---- Preferences --------------------------------------------------------

@@ -59,6 +59,8 @@ function App() {
     editTx: (t) => (t.type === 'set' ? setBalance({ account: t.account, row: t }) : setSheet(draftFrom(t))),
     setBalance: (account) => setBalance({ account, row: null }),
     showAccount: (id) => { setFilters({ account: id, type: 'all', q: '', category: '', cls: '', tag: '' }); location.hash = 'activity'; },
+    showCategory: (category, q = '') => { setFilters({ account: '', type: 'all', q, category, cls: '', tag: '' }); location.hash = 'activity'; },
+    showTag: (tag) => { setFilters({ account: '', type: 'all', q: '', category: '', cls: '', tag }); location.hash = 'activity'; },
     review: () => { setFilters({ account: '', type: 'review', q: '', category: '', cls: '', tag: '' }); location.hash = 'activity'; },
     search: (q) => { setFilters({ account: '', type: 'all', q, category: '', cls: '', tag: '', month: S.currentMonth() }); location.hash = 'activity'; },
   };
@@ -80,7 +82,7 @@ function App() {
       ${here === 'insights' && html`<${Insights} tab=${route} />`}
       ${route === 'wallet' && html`<${Wallet} ui=${ui} />`}
       ${route === 'people' && html`<${People} ui=${ui} />`}
-      ${route === 'categories' && html`<${Categories} />`}
+      ${route === 'categories' && html`<${Categories} ui=${ui} />`}
       ${route === 'prefs' && html`<${Prefs} />`}
       <//>
     </main>

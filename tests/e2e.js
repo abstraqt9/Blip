@@ -117,13 +117,28 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(!(await p.textContent('main')).includes('Old wallet'), 'an empty account can be archived');
 
   await p.goto(base + '#categories');
-  await p.fill('#new-cat', 'Pets'); await p.click('form:has(#new-cat) .btn');
-  await p.fill('#sub-pets', 'Vet visits'); await p.click('form:has(#sub-pets) .btn');
-  check((await p.textContent('main')).includes('Vet visits'), 'a category and sub-category can be added');
+  await p.waitForSelector('.catcard');
+  await p.click('[aria-label="Add an expense category"]');
+  await p.click('.sheet button[type="submit"]');
+  check(/Give it a name/.test(await p.textContent('.sheet .error')), 'a category needs a name');
+  await p.fill('#cat-name', 'Pets'); await p.click('.sheet .swatch >> nth=4'); await p.click('#cat-class button:has-text("Need")');
+  await p.click('.sheet button[type="submit"]');
+  await p.click('[aria-label="Add a sub-category to Pets"]');
+  await p.fill('#cat-name', 'Vet visits'); await p.click('.sheet button[type="submit"]');
+  check(/Vet visits/.test(await p.textContent('.catcard:has-text("Pets")')) && /Need/.test(await p.textContent('.catcard:has-text("Pets") .cathead')), 'a category and a sub-category can be added, with a colour and need or want');
 
-  await p.click('[aria-label="Change the icon for Pets"]');
-  await p.click('.iconcell:has-text("🐾")');
-  check((await p.textContent('[aria-label="Change the icon for Pets"]')).includes('🐾'), 'a category icon can be changed');
+  await p.click('[aria-label="Edit Pets"]');
+  await p.click('.sheet .iconcell:has-text("🐾")');
+  await p.fill('#cat-sub', 'Food and treats'); await p.click('.subadd .btn');
+  check((await p.locator('.sublist .row').count()) === 2, 'sub-categories can be added from inside the category');
+  await p.fill('#cat-name', 'Pets & co'); await p.click('.sheet button[type="submit"]');
+  check((await p.textContent('[aria-label="Edit Pets & co"] .cattile')).includes('🐾') && /Food and treats/.test(await p.textContent('.catcard:has-text("Pets & co")')), 'a category can be renamed and given an icon');
+  await p.click('[aria-label="Edit Food and treats"]');
+  check(/Same as Pets & co \(Need\)/.test(await p.textContent('#cat-class')), 'a sub-category follows its category for need or want until set');
+  await p.click('.sheet button:has-text("Hide this sub-category")'); await p.click('.sheet button:has-text("Tap again")');
+  check(!/Food and treats/.test(await p.textContent('.catcols')) && /Hidden · 1/.test(await p.textContent('.hiddencats')), 'a sub-category can be hidden');
+  await p.click('.hiddencats .plainbtn'); await p.click('.hiddencats button:has-text("Show again")');
+  check(/Food and treats/.test(await p.textContent('.catcols')), 'and brought back');
 
   await p.goto(base + '#budgets');
   await p.click('.btn:has-text("Change monthly budget")');
@@ -330,7 +345,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   const c1 = await classes();
   check(c1.want - c0.want === 400 && c1.need === c0.need, 'the overruled expense counts as a want');
   await p.goto(base + '#categories'); await p.waitForSelector('h1');
-  await p.click('.row:has-text("Gifts") .classchip');
+  await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-class button >> nth=0'); await p.click('.sheet button[type="submit"]');
   const c2 = await classes();
   check(c2.none > c1.none && c2.want < c1.want, 'changing a category from want changes how its spending is counted');
 

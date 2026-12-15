@@ -277,14 +277,14 @@ function Picker({ kind, type, personKind: pk, exclude, fieldKey, onPick }) {
   const [name, setName] = useState('');
   const bal = S.balances();
   if (kind === 'category') {
-    const cats = S.categories(type);
+    const cats = S.categories(type).filter((c) => !c.archived);   // hidden categories are not offered for new entries
     return html`<div class="picker">
       ${cats.map((c) => html`<div class="pickgroup">
         <button type="button" class="row" onClick=${() => onPick(() => ({ category: c.id, subcategory: '' }))}>
           <${Glyph} row=${c} size=${32} /><span class="grow title">${c.name}</span>
         </button>
-        ${S.subcategories(c.id).length > 0 && html`<div class="chips wrap">
-          ${S.subcategories(c.id).map((s) => html`<button type="button" class="chip" onClick=${() => onPick(() => ({ category: c.id, subcategory: s.id }))}>${s.icon ? s.icon + ' ' : ''}${s.name}</button>`)}
+        ${S.subcategories(c.id).some((x) => !x.archived) && html`<div class="chips wrap">
+          ${S.subcategories(c.id).filter((x) => !x.archived).map((s) => html`<button type="button" class="chip" onClick=${() => onPick(() => ({ category: c.id, subcategory: s.id }))}>${s.icon ? s.icon + ' ' : ''}${s.name}</button>`)}
         </div>`}
       </div>`)}
     </div>`;

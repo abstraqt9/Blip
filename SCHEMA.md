@@ -108,6 +108,7 @@ Balances are never stored.
 | `type` | `expense` or `income`. |
 | `color` | Hex colour for top-level categories. |
 | `icon` | Picture shown beside the category or sub-category: a single emoji, or blank. |
+| `archived` | TRUE hides the category or sub-category from the lists you choose from. Past entries keep it and still count. |
 | `class` | `need`, `want` or blank: the default for spending here. A sub-category left blank follows its parent. Expense categories only. |
 
 An expense's class is its own `class` if set, else its sub-category's, else its

@@ -206,12 +206,11 @@ export function addAccount({ name, kind, currency, opening, icon = '' }) {
   return a;
 }
 
-export function addCategory({ name, parent, type, icon = '' }) {
+export function addCategory({ name, parent, type, icon = '', color = '', class: cls = '' }) {
   let id = slug(name);
   while (state.categories.some((c) => c.id === id && (c.parent || '') === (parent || ''))) id += '-' + newId().slice(0, 3);
   const palette = ['#FF9153', '#4FD1C5', '#7DB0FF', '#B79CFF', '#F78FB3', '#E5C852', '#8FD694', '#F2A6FF'];
-  const color = parent ? '' : palette[categories().length % palette.length];
-  const c = { id, name: name.trim(), parent: parent || '', type, color, icon, class: '' };
+  const c = { id, name: name.trim(), parent: parent || '', type, color: parent ? '' : color || palette[categories().length % palette.length], icon, class: cls, archived: false };
   state.categories.push(c);
   dirty('categories');
   changed();
@@ -219,6 +218,13 @@ export function addCategory({ name, parent, type, icon = '' }) {
 }
 
 export function renameCategory(cat, name) { cat.name = name.trim(); dirty('categories'); changed(); }
+export function updateCategory(cat, { name, icon, color, class: cls }) {
+  cat.name = name.trim(); cat.icon = icon || ''; cat.class = cls || '';
+  if (!cat.parent && color) cat.color = color;
+  dirty('categories'); changed();
+}
+// Hide a category from the lists you choose from, or bring it back. Its history is untouched.
+export function archiveCategory(cat, hidden) { cat.archived = !!hidden; dirty('categories'); changed(); }
 
 // Need or want. A category carries the default; a sub-category left blank follows its parent;
 // a single expense can overrule both.

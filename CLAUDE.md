@@ -92,6 +92,10 @@ their MoneyThings workflow. Expect large changes.
   and net worth is unchanged; the account shows a free balance. A pot is one
   row edited in place, with no history, by the owner's choice of a "virtual"
   feature. The app warns when an account holds less than its pots.
+- **Categories** are cards: tapping one opens its editor (name, icon,
+  colour, need or want, its sub-categories), and sub-categories are chips on
+  the card. A category is never deleted, only hidden (`archived`): it leaves
+  the pickers, while its history still counts everywhere.
 - **Need or want** is a `class` on a category (default), inherited by its
   sub-categories unless they set their own, and overridable on one expense.
   The owner asked for it "as tags for now": budgets by class are deliberately
