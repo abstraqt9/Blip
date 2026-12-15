@@ -530,16 +530,18 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.goto(base + '#home'); await p.waitForSelector('.notice');
   check(!(await openTitles()).includes(firstNote) && (await p.textContent('.notice h3')) !== firstNote, 'a cleared notice stays cleared after a reload');
 
-  // With nothing to report, the notice card shrinks to one line and still offers its two actions.
+  // With nothing to report there is no notice card: its two actions sit beside the mood line.
   await p.goto(base + '#home'); await p.waitForSelector('.notice');
   await p.evaluate(async () => { const S = await import('./js/store.js'); const I = await import('./js/insights.js'); for (let i = 0; i < 40 && I.openNotices().length; i++) I.openNotices().forEach((n) => { if (n.note) S.ackNote(n.note); else { (n.acks || []).forEach((id) => S.ack(id)); S.ack(n.id); } }); });
-  await p.waitForSelector('.notice.slim');
-  const slim = await p.locator('.notice.slim').boundingBox();
-  check(slim.height < 90 && /Nothing to flag|Nothing new/.test(await p.textContent('.notice.slim')) && (await p.locator('.notice.slim h3').count()) === 0, 'with nothing to report the notice card is one line');
-  check((await p.locator('.notice.slim button:has-text("Show cleared notes")').count()) === 1 && /Ask Claude|Asked Claude/.test(await p.textContent('.notice.slim')), 'and still offers cleared notes and asking Claude');
-  await p.click('.notice.slim button:has-text("Show cleared notes")');
+  await p.waitForSelector('.moodacts');
+  check((await p.locator('.notice').count()) === 0, 'with nothing to report the notice card is gone');
+  check((await p.locator('.moodacts button:has-text("Show cleared notes")').count()) === 1 && /Ask Claude|Asked Claude/.test(await p.textContent('.moodacts')), 'and what it offered sits beside the mood line');
+  const heroBox = await p.locator('.card.big .hero').boundingBox();
+  check(heroBox.y < 0.3 * 844, 'on a phone, net worth starts in the top third of the screen');
+  check((await p.locator('.viewhead .pillrow .pill').count()) === 1, 'the sync status sits beside the date');
+  await p.click('.moodacts button:has-text("Show cleared notes")');
   await p.waitForSelector('.notice h3');
-  check((await p.locator('.notice.slim').count()) === 0, 'showing cleared notes brings the full card back');
+  check((await p.locator('.moodacts').count()) === 0, 'showing cleared notes brings the card back');
 
   check(errors.length === 0, 'no errors during the run' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await browser.close();

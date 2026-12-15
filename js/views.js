@@ -13,7 +13,7 @@ import * as Rates from './rates.js';
 
 const Header = ({ title, sub, back, children }) => html`<header class="viewhead">
   ${back && html`<a class="iconbtn" href=${back} aria-label="Back"><${Icon} name="left" stroke=${2} /></a>`}
-  <div class="grow">${sub && html`<div class="meta">${sub}</div>`}<h1>${title}</h1></div>
+  <div class="grow">${sub && html`<div class="meta subline">${sub}</div>`}<h1>${title}</h1></div>
   <div class="actions">${children}</div>
 </header>`;
 
@@ -33,6 +33,8 @@ function Delta({ now, before, goodWhenUp }) {
   const d = (now - before) / before;
   if (Math.abs(d) < 0.005) return html`<span class="delta">same</span>`;
   const up = d > 0;
+  // From next to nothing, a percentage is noise ("up 1229072%"): say what it was instead.
+  if (d > 9.99) return html`<span class=${'delta ' + (goodWhenUp ? 'good' : 'bad')}><${Icon} name="up" size=${12} stroke=${2.25} />from ${F.rupees(before)}</span>`;
   return html`<span class=${'delta ' + (up === !!goodWhenUp ? 'good' : 'bad')}><${Icon} name=${up ? 'up' : 'fall'} size=${12} stroke=${2.25} />${F.percent(Math.abs(d))}</span>`;
 }
 
@@ -166,6 +168,17 @@ function AskSheet({ onClose }) {
   <//>`;
 }
 
+// With nothing to report there is no notice card: what it offered sits beside the mood line.
+function QuietActions() {
+  const [asking, setAsking] = useState(false);
+  const cleared = S.ackedCount();
+  return html`<span class="moodacts">
+    ${cleared > 0 && html`<button type="button" class="more plain" onClick=${() => S.unackAll()}>Show cleared notes</button>`}
+    <${AskLine} bare onAsk=${() => setAsking(true)} />
+    ${asking && html`<${AskSheet} onClose=${() => setAsking(false)} />`}
+  </span>`;
+}
+
 function NoticeCard({ ui }) {
   const list = I.openNotices();
   const [at, setAt] = useState(0);
@@ -174,18 +187,8 @@ function NoticeCard({ ui }) {
   const i = Math.max(0, Math.min(at, list.length - 1));
   const n = list[i];
   const cleared = S.ackedCount();
-  // Nothing to report: one quiet line, not a card's worth of space saying so.
-  if (!n) {
-    return html`<section class="card span2 notice quiet slim">
-      <h2 class="brandline"><${Mark} size=${18} />Blip noticed</h2>
-      <span class="slimtext">${V.playful() ? 'Nothing to flag. Enjoy the silence.' : 'Nothing new stands out.'}</span>
-      <span class="slimacts">
-        ${cleared > 0 && html`<button type="button" class="more plain" onClick=${() => S.unackAll()}>Show cleared notes</button>`}
-        <${AskLine} bare onAsk=${() => setAsking(true)} />
-      </span>
-      ${asking && html`<${AskSheet} onClose=${() => setAsking(false)} />`}
-    </section>`;
-  }
+  // Nothing to report: no card at all. Home's mood line says so and carries the two actions (QuietActions).
+  if (!n) return null;
   return html`<section class=${'card big span2 notice t-' + n.tone} aria-live="polite">
     <div class="cardhead">
       <h2 class="brandline"><${Mark} size=${18} />Blip noticed</h2>
@@ -415,8 +418,8 @@ export function Home({ ui }) {
           ? html`<div class="card list">${recent.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}</div>`
           : html`<p class="empty">${S.realAccounts().length ? 'No transactions yet. Add your first with the + button.' : 'Start by adding an account in Wallet, then record your first transaction.'}</p>`}
       </section>`;
-  // With nothing to report, the notice card is one line across the top. On a three-column screen that
-  // would leave Today alone in a row, so it joins the cards below and net worth sits beside the budget.
+  // With nothing to report there is no notice card. On a three-column screen that would leave Today
+  // alone in a row, so it joins the cards below and net worth sits beside the budget.
   const calm = !empty && I.openNotices().length === 0;
   const todayBelow = calm && cols === 3;
   const todayCard = html`<section class="card">
@@ -430,12 +433,14 @@ export function Home({ ui }) {
       </section>`;
   const stack = [...(todayBelow ? [['today', todayCard, 270]] : []), ['where', whereCard, 300], ['heat', heatCard, 330], ['goals', goalsCard, 300], ['lent', lentCard, 250], ['cash', cashCard, 260], ['recent', recentCard, 400]];
   return html`<div class="view">
-    <${Header} title=${F.greeting()} sub=${F.todayLabel()}>
+    <${Header} title=${F.greeting()} sub=${html`<span>${F.todayLabel()}</span><span class="pillrow"><${SyncPill} /></span>`}>
       <a class="iconbtn" href="#categories" aria-label="Categories and tags"><${NavIcon} name="categories" size=${22} /></a>
       <a class="iconbtn" href="#prefs" aria-label="Preferences"><${NavIcon} name="prefs" size=${22} /></a>
     <//>
-    <p class=${'moodline ' + feel.tone} key=${feel.line}><${Mark} size=${22} tone=${feel.tone} /><span>${feel.line}</span></p>
-    <div class="pillrow"><${SyncPill} /></div>
+    <div class="moodrow">
+      <p class=${'moodline ' + feel.tone} key=${feel.line}><${Mark} size=${22} tone=${feel.tone} /><span>${feel.line}</span></p>
+      ${calm && html`<${QuietActions} />`}
+    </div>
     ${live && html`<a class="strip bundlestrip" href="#bundles"><span><span aria-hidden="true">${live.icon || '🧳'}</span> <b>${live.name}</b> · day ${S.bundleDays({ from: live.from, to: today })} of ${S.bundleDays(live)}</span><span><b>${F.rupees(S.bundleStats(live).total)}</b> so far</span><${Icon} name="right" size=${16} stroke=${2} /></a>`}
 
     <div class="dash">

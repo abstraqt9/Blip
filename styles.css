@@ -190,6 +190,10 @@ a.more:hover { color: var(--text); }
 
 /* ---- sync status ---- */
 .pillrow { display: flex; }
+/* Under the greeting on a phone: the date and, beside it, where the data stands. */
+.subline { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+.subline .pill { min-height: 24px; padding: 0; background: none; border-radius: 0; gap: 6px; }
+.subline .pill.act { color: var(--text); }
 .pill { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--card); color: var(--muted); font-size: 12px; text-align: left; }
 .pill.act { color: var(--text); background: var(--raised); }
 .pill .dot { width: 8px; height: 8px; }
@@ -378,11 +382,12 @@ button.col.on:hover .colbar i { background: var(--text); }
 .notice.t-warn { --tone: var(--warn); --tone-tint: var(--warn-tint); }
 .notice.t-good { --tone: var(--accent); --tone-tint: var(--accent-tint); }
 .notice.quiet { --tone: var(--accent); }
-.notice.slim { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 16px; background: var(--card); }
-.notice.slim .slimtext { flex: 1; min-width: 12ch; font-size: 13px; color: var(--muted); }
-.notice.slim .slimacts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .askline.bare { padding-top: 0; border-top: 0; }
-.dash > .notice.slim { grid-column: 1 / -1; }
+/* The line under the greeting: how things stand and, when there is nothing to report, the two
+   things the notice card would have offered. */
+.moodrow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; margin-top: -4px; }
+.moodrow .moodline { flex: 1 1 26ch; margin-top: 0; }
+.moodacts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; padding-left: 32px; }
 .notice h3, .goaltitle { font-family: var(--font-display); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
 .notice .body { font-size: 14px; line-height: 1.5; color: var(--muted); max-width: 60ch; }
 .noticebody { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; flex: 1; }
