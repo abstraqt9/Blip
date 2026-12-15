@@ -547,6 +547,20 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('.actmain .chips .chip:has-text("All")');
   await p.setViewportSize({ width: 390, height: 844 });
 
+  // Budgets lists the entries the budget counts, and hands the whole list to Activity.
+  await p.goto(base + '#budgets'); await p.waitForSelector('.counted');
+  const countedAll = await p.evaluate(async () => { const S = await import('./js/store.js'); const m = S.currentMonth(); return S.transactions().filter((t) => S.monthKey(t.ts) === m && (t.type === 'expense' || t.type === 'refund') && S.inBudget(t)).length; });
+  const worthOf = () => p.evaluate(() => [...document.querySelectorAll('.countedlist .row.tx .amt')].map((x) => { const n = (el) => Number(el.textContent.replace(/[^0-9.]/g, '')); const t = x.querySelector('.title'), m = x.querySelector('.meta'); return /\$/.test(t.textContent) && m ? n(m) : n(t); }));
+  const topSix = await worthOf();
+  check(topSix.length === Math.min(6, countedAll) && topSix[0] >= topSix[1] && topSix[1] >= topSix[2], 'Budgets lists the largest entries the budget counts, six at most');
+  check((await p.locator('.countedlist .mark-outside').count()) === 0, 'nothing left out of the budget appears among them');
+  await p.click('#counted-order button:has-text("Latest")');
+  check((await worthOf()).join() !== topSix.join(), 'they can be listed latest first instead');
+  await p.click('#counted-order button:has-text("Largest")');
+  await p.click('#counted-all'); await p.waitForSelector('.listbar');
+  check(/In budget/.test(await p.textContent('.chip.on')) && (await p.getAttribute('#act-sort', 'data-value')) === 'big' && Number((await p.textContent('.listbar .meta')).split(' ')[0]) === countedAll, 'View all opens exactly those entries in Activity, in the same order');
+  await p.click('.chip:has-text("All")'); await p.click('#act-sort'); await p.click('.selectopt:has-text("Newest first")');
+
   // Repeats: entries that add themselves.
   const noted = (note) => p.evaluate(async (n) => (await import('./js/store.js')).transactions().filter((x) => x.note === n).length, note);
   await p.goto(base + '#repeats'); await p.waitForSelector('h1');

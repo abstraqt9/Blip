@@ -65,6 +65,7 @@ function App() {
     showAccount: (id) => { setFilters({ account: id, type: 'all', q: '', category: '', cls: '', tag: '', range: 'month' }); location.hash = 'activity'; },
     showCategory: (category, q = '') => { setFilters({ account: '', type: 'all', q, category, cls: '', tag: '', range: 'month' }); location.hash = 'activity'; },
     showTag: (tag) => { setFilters({ account: '', type: 'all', q: '', category: '', cls: '', tag }); location.hash = 'activity'; },
+    showBudget: (month, sort = 'new') => { setFilters({ account: '', type: 'budget', q: '', category: '', cls: '', tag: '', month: month || S.currentMonth(), range: 'month', sort }); location.hash = 'activity'; },
     showOutside: (month) => { setFilters({ account: '', type: 'outside', q: '', category: '', cls: '', tag: '', month: month || S.currentMonth(), range: 'month' }); location.hash = 'activity'; },
     review: () => { setFilters({ account: '', type: 'review', q: '', category: '', cls: '', tag: '' }); location.hash = 'activity'; },
     search: (q) => { setFilters({ account: '', type: 'all', q, category: '', cls: '', tag: '', month: S.currentMonth(), range: 'month' }); location.hash = 'activity'; },

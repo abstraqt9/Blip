@@ -514,13 +514,15 @@ export function Activity({ ui, filters, setFilters }) {
   const rows = S.transactions().filter((t) => {
     if (filters.type === 'review') return !!t.flag;
     if (!inRange(t)) return false;
-    if (filters.type === 'outside') return (t.type === 'expense' || t.type === 'refund') && !S.inBudget(t);
+    // By the monthly budget: what it counts, or what it leaves out. Either still obeys the other filters.
+    const byBudget = filters.type === 'budget' || filters.type === 'outside';
+    if (byBudget && ((t.type !== 'expense' && t.type !== 'refund') || S.inBudget(t) !== (filters.type === 'budget'))) return false;
     if (filters.account && t.account !== filters.account && t.to_account !== filters.account) return false;
     if (filters.category && t.category !== filters.category) return false;
     if (filters.cls && S.classOf(t) !== filters.cls) return false;
     if (filters.tag && !(t.tags || '').split(',').includes(filters.tag)) return false;
     const kind = t.type === 'transfer' ? S.describe(t).kind : t.type === 'refund' ? 'expense' : t.type;
-    if (filters.type !== 'all' && kind !== filters.type) return false;
+    if (filters.type !== 'all' && !byBudget && kind !== filters.type) return false;
     if (q) {
       const c = S.category(t.category), a = S.account(t.account);
       const sub = t.subcategory && S.subcategory(t.category, t.subcategory);
@@ -557,7 +559,7 @@ export function Activity({ ui, filters, setFilters }) {
   ].filter(Boolean);
   const toCheck = S.flagged().length;
   const chips = [...(toCheck || filters.type === 'review' ? [['review', `To check · ${toCheck}`]] : []), ['all', 'All'], ['expense', 'Expenses'], ['income', 'Income'], ['transfer', 'Transfers'], ['people', 'Lent and borrowed'],
-    ...(stats.outsideCount || filters.type === 'outside' ? [['outside', `Outside budget · ${stats.outsideCount}`]] : [])];
+    ...(stats.outsideCount || filters.type === 'outside' || filters.type === 'budget' ? [['budget', `In budget · ${stats.count - stats.outsideCount}`], ['outside', `Outside budget · ${stats.outsideCount}`]] : [])];
   // What the list on the left adds up to: the entries shown, grouped. Inside one category it goes a level down.
   const sideKind = filters.type === 'income' ? 'income' : 'expense';
   const groups = new Map();
@@ -653,6 +655,7 @@ export function Activity({ ui, filters, setFilters }) {
       ${active.length > 1 && html`<button type="button" class="chip" onClick=${() => setFilters({ account: '', category: '', cls: '', tag: '' })}>Clear all</button>`}
     </div>`}
     ${filtering && html`<${FilterSheet} filters=${filters} setFilters=${setFilters} count=${rows.length} onClose=${() => setFiltering(false)} />`}
+    ${filters.type === 'budget' && html`<p class="meta para">What the monthly budget counts: spending and refunds, less trips and other bundles, one-offs, and categories you left out.</p>`}
     ${filters.type === 'outside' && html`<p class="meta para">Spending the monthly budget leaves out: trips and other bundles, one-offs, and categories you marked. It still counts everywhere else. To change one, open it and use "Monthly budget" under More details.</p>`}
     ${filters.type === 'review' && listed.length > 0 && html`<div class="reviewbar">
       <p class="meta">Entries logged from chat where something was assumed. Tap the tick on a row to approve it, or the row itself to fix it.</p>
@@ -1352,6 +1355,11 @@ function Budgets({ month, ui }) {
   const daysLeft = isNow ? total - dom + 1 : 0;
   const left = overall - spent;
   const projected = isNow ? (spent / dom) * total : spent;
+  // The entries behind the number: what the budget counts this month, largest or latest first.
+  const [order, setOrder] = useState('big');
+  const signed = (t) => S.toInr(t.amount, t.currency, S.dayKey(t.ts)) * (t.type === 'refund' ? -1 : 1);
+  const counted = S.transactions().filter((t) => S.monthKey(t.ts) === month && (t.type === 'expense' || t.type === 'refund') && S.inBudget(t));
+  const countedTop = (order === 'big' ? [...counted].sort((a, b) => signed(b) - signed(a)) : counted).slice(0, 6);
   const limits = I.monthLimits(month);
   // "Left to spend" overstates what is free while known bills are still to come this month.
   const coming = isNow ? S.repeatsBetween(S.addDays(S.today(), 1), `${month}-${String(total).padStart(2, '0')}`).filter((x) => x.rule.type === 'expense') : [];
@@ -1393,6 +1401,12 @@ function Budgets({ month, ui }) {
       <${CardHead} title="Limits inside the month"><button type="button" class="more plain" onClick=${() => setGoalSheet('new')}><${Icon} name="plus" size=${14} stroke=${2.25} />Add a limit</button><//>
       ${limits.length === 0 ? html`<p class="meta">A limit keeps one kind of spending under an amount each month, such as food under ₹14,000. It is a goal: it also shows under Goals on Home, and Blip tells you when it is close.</p>`
         : html`<div class="budgetlist">${limits.map(row)}</div>`}
+    </section>
+    <section class="card span2 counted">
+      <${CardHead} title="Counted toward the budget">${counted.length > 1 && html`<${Seg} small id="counted-order" options=${[['big', 'Largest'], ['new', 'Latest']]} value=${order} onPick=${setOrder} />`}<//>
+      ${counted.length === 0 ? html`<p class="meta">Nothing in ${F.monthLabel(month)} counts toward the budget yet.</p>`
+        : html`<div class="countedlist">${countedTop.map((t) => html`<${TxRow} key=${t.id} t=${t} onOpen=${ui.editTx} day />`)}</div>
+          <button type="button" class="btn wide" id="counted-all" onClick=${() => ui.showBudget(month, order)}>${counted.length > countedTop.length ? `View all ${counted.length} in Activity` : 'Open these in Activity'}</button>`}
     </section>
     ${editing && html`<${BudgetSheet} amount=${overall} onClose=${() => setEditing(false)} />`}
     ${goalSheet && html`<${GoalSheet} goal=${goalSheet === 'new' ? null : goalSheet} preset=${{ kind: 'cap', period: 'month' }} onClose=${() => setGoalSheet(null)} />`}

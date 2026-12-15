@@ -139,6 +139,11 @@ their MoneyThings workflow. Expect large changes.
   net worth, trends) counts all of it, and the left-out amount is always
   shown beside the budget so it cannot be used to hide spending. Do not let
   it leak into other totals.
+- **Budgets shows the entries behind its number:** the six largest (or
+  latest) the budget counts that month, and a button that opens all of them
+  in Activity under an "In budget" filter (the owner asked for a short
+  list with a view-all). "In budget" and "Outside budget" are Activity
+  filters that combine with the others.
 - **Activity is two panes from a medium window up** (940px with the
   sidebar, where each pane is still about a phone's width): the list on the
   left, and on the right what that list adds up to (totals, spending by day
