@@ -76,7 +76,20 @@ export const dayKey = (ts) => ts.slice(0, 10);
 
 // ---- reference tables -------------------------------------------------
 
-export const accounts = () => state.accounts.filter((a) => !a.archived);
+// In the owner's chosen order: numbered accounts first, the rest in the order of their rows.
+const place = (a, i) => (a.sort === '' || a.sort == null ? 1e6 + i : Number(a.sort));
+export const accounts = () => cached('accounts', () => state.accounts.map((a, i) => [place(a, i), a]).sort((x, y) => x[0] - y[0]).map((x) => x[1]).filter((a) => !a.archived));
+
+// Move an account one step up (-1) or down (+1) among `group`, the accounts shown beside it.
+export function moveAccount(a, step, group) {
+  const at = group.indexOf(a), other = group[at + step];
+  if (at < 0 || !other) return;
+  const all = state.accounts.map((x, i) => [place(x, i), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+  const i = all.indexOf(a), j = all.indexOf(other);
+  all[i] = other; all[j] = a;
+  all.forEach((x, n) => { x.sort = n + 1; });
+  dirty('accounts'); changed();
+}
 export const account = (id) => state.accounts.find((a) => a.id === id);
 export const isPerson = (a) => !!a && (a.kind === 'receivable' || a.kind === 'payable');
 export const realAccounts = () => accounts().filter((a) => !isPerson(a));
@@ -186,7 +199,7 @@ const slug = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/
 export function addAccount({ name, kind, currency, opening, icon = '' }) {
   let id = slug(name);
   while (state.accounts.some((a) => a.id === id)) id += '-' + newId().slice(0, 3);
-  const a = { id, name: name.trim(), kind, currency, opening: Number(opening) || 0, archived: false, icon };
+  const a = { id, name: name.trim(), kind, currency, opening: Number(opening) || 0, archived: false, icon, sort: '' };
   state.accounts.push(a);
   dirty('accounts');
   changed();

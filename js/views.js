@@ -557,6 +557,7 @@ export function Wallet({ ui }) {
   const [iconFor, setIconFor] = useState(null);
   const [pot, setPot] = useState(null);   // null, 'new', or a pot
   const [manage, setManage] = useState(null);
+  const [ordering, setOrdering] = useState(false);   // true while accounts are being rearranged
   const bal = S.balances(), moved = S.accountChanges();
   const nw = S.netWorth();
   const real = S.realAccounts();
@@ -589,6 +590,10 @@ export function Wallet({ ui }) {
                   ${S.potted(a.id) > 0 && html`<span class="meta">${F.money(S.potted(a.id), a.currency, { whole: true })} in pots · ${F.money(bal[a.id] - S.potted(a.id), a.currency, { whole: true })} free</span>`}</span>
                 <span class="amt"><span class="title">${F.money(bal[a.id], a.currency)}</span>${a.currency === 'USD' && html`<span class="meta dim">≈ ${F.rupees(S.toInr(bal[a.id], 'USD'))}</span>`}</span>
               </button>
+              ${ordering && html`<span class="mover">
+                <button type="button" class="iconbtn ghost sm" aria-label=${'Move ' + a.name + ' up'} disabled=${list.indexOf(a) === 0} onClick=${() => S.moveAccount(a, -1, list)}><${Icon} name="up" size=${16} stroke=${2} /></button>
+                <button type="button" class="iconbtn ghost sm" aria-label=${'Move ' + a.name + ' down'} disabled=${list.indexOf(a) === list.length - 1} onClick=${() => S.moveAccount(a, 1, list)}><${Icon} name="fall" size=${16} stroke=${2} /></button>
+              </span>`}
             </div>`)}
           </section>
         </div>`;
@@ -609,6 +614,7 @@ export function Wallet({ ui }) {
     </div>`;
   return html`<div class="view">
     <${Header} title="Wallet">
+      ${real.length > 1 && html`<button type="button" class=${'iconbtn' + (ordering ? ' pressed' : '')} aria-label="Reorder accounts" aria-pressed=${ordering} onClick=${() => setOrdering(!ordering)}><${Icon} name=${ordering ? 'check' : 'sort'} /></button>`}
       <button type="button" class="iconbtn" aria-label="Add account" onClick=${() => setAdding(true)}><${Icon} name="plus" /></button>
     <//>
     <section class="card">
@@ -620,6 +626,7 @@ export function Wallet({ ui }) {
       ${mix.length > 0 && html`<${StackBar} parts=${mix} />
         <div class="legend">${mix.map((m) => html`<span><i class="dot" style=${{ background: m.color }}></i>${m.name} ${F.percent(m.value / nw.assets)}</span>`)}</div>`}
     </section>
+    ${ordering && html`<p class="meta pad">Use the arrows to move an account within its group. The order is used everywhere accounts are listed. Press the tick when you are done.</p>`}
     ${groups.length === 0 && html`<p class="empty">No accounts yet. Add your bank account, cash or wallet with the + button, with its balance today.</p>`}
     <div class="cols">
       <div class="stack gap wide-gap">${groups.slice(0, 1).map(groupBlock)}${potsBlock}</div>

@@ -6,7 +6,7 @@ export const TABLES = {
     cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class'],
     numeric: ['amount', 'to_amount'], bool: ['deleted'],
   },
-  accounts: { cols: ['id', 'name', 'kind', 'currency', 'opening', 'archived', 'icon'], numeric: ['opening'], bool: ['archived'] },
+  accounts: { cols: ['id', 'name', 'kind', 'currency', 'opening', 'archived', 'icon', 'sort'], numeric: ['opening', 'sort'], bool: ['archived'] },
   categories: { cols: ['id', 'name', 'parent', 'type', 'color', 'icon', 'class'], numeric: [], bool: [] },
   budgets: { cols: ['category', 'amount'], numeric: ['amount'], bool: [] },
   rates: { cols: ['date', 'usd_inr'], numeric: ['usd_inr'], bool: [] },
@@ -87,6 +87,7 @@ export function problem(tab, r, accountIds) {
     if (!CURRENCIES.includes(r.currency)) return `currency "${r.currency}" is not INR or USD`;
     if (r.opening === '') r.opening = 0;
     if (!Number.isFinite(r.opening)) return 'opening is not a number';
+    if (r.sort !== '' && !Number.isFinite(r.sort)) r.sort = '';
     return '';
   }
   if (tab === 'categories') {
@@ -165,6 +166,7 @@ export const SCHEMA_DOC = [
   ['accounts', 'kind', 'bank | cash | wallet | investment | receivable | payable', 'receivable is a person who owes me. payable is a person I owe.'],
   ['accounts', 'currency', 'INR | USD', "The account's currency."],
   ['accounts', 'opening', 'number', 'Balance before the first ledger row. Balances are never stored: balance is opening plus what the ledger moved in, minus what it moved out.'],
+  ['accounts', 'sort', 'number or blank', 'Where the account sits in lists: lower numbers first. Blank accounts follow the numbered ones, in the order of their rows. The owner sets it by reordering accounts in the app.'],
   ['accounts', 'archived', 'TRUE | FALSE', 'TRUE hides the account. Its history stays.'],
   ['accounts', 'icon', 'emoji or blank', 'Picture shown beside the account, as a single emoji.'],
   ['categories', 'id', 'text', 'Stable lower-case id, such as food or eating-out. Unique within its parent.'],

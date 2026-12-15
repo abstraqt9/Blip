@@ -253,6 +253,22 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(plain !== lively && /\d|Nothing|No /.test(plain), 'the voice can be switched to plain facts');
   await p.goto(base + '#prefs'); await p.click('#voice button:has-text("With character")');
 
+  // Reordering accounts: the new order holds in Wallet, on Home and after a reload.
+  await p.goto(base + '#wallet'); await p.waitForSelector('.pots');
+  const names = () => p.locator('.cols .stack.gap >> nth=0').locator('.rowmain .grow > .title').allTextContents();
+  const order0 = await names();
+  await p.click('[aria-label="Reorder accounts"]');
+  check(await p.locator(`[aria-label="Move ${order0[0]} up"]`).isDisabled(), 'the first account cannot move further up');
+  await p.click(`[aria-label="Move ${order0[1]} up"]`);
+  await p.click('[aria-label="Reorder accounts"]');
+  const order1 = await names();
+  check(order1[0] === order0[1] && order1[1] === order0[0] && (await p.locator('.mover').count()) === 0, 'an account can be moved up within its group');
+  await p.goto(base + '#home'); await p.reload(); await p.waitForSelector('.scroller');
+  check((await p.locator('.scroller >> nth=0').locator('.mini .meta').first().textContent()) === order0[1], 'the new order is used on Home and survives a reload');
+  await p.goto(base + '#wallet'); await p.waitForSelector('.pots');
+  await p.click('[aria-label="Reorder accounts"]'); await p.click(`[aria-label="Move ${order0[0]} up"]`); await p.click('[aria-label="Reorder accounts"]');
+  check((await names())[0] === order0[0], 'and it can be moved back');
+
   // Setting a balance: from that moment the account holds that figure; later entries build on it.
   await p.goto(base + '#wallet'); await p.waitForSelector('.pots');
   const bal0 = await p.evaluate(async () => { const S = await import('./js/store.js'); return { nw: S.netWorth().total, fund: S.balances()['emergency-fund'], spent: S.monthStats(S.currentMonth()).spent, income: S.monthStats(S.currentMonth()).income }; });

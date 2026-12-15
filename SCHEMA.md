@@ -93,6 +93,7 @@ Rows are added, never removed, and an `id` is never changed or reused.
 | `opening` | Balance before the first ledger row. |
 | `archived` | TRUE hides it; history stays. |
 | `icon` | Picture shown beside the account: a single emoji, or blank. |
+| `sort` | Where the account sits in lists: lower numbers first. Blank accounts follow the numbered ones, in row order. |
 
 Balance = `opening` + everything the ledger moved in − everything it moved out.
 Balances are never stored.
