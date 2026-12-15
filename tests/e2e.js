@@ -537,6 +537,16 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('.sheethead button >> nth=0');
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.transactions().filter((x) => /^Marks test/.test(x.note)).forEach((x) => S.deleteTransaction(x.id)); });
 
+  // Activity's two panes begin at a medium window, with the filter chips on one line there.
+  const panes = async (w) => { await p.setViewportSize({ width: w, height: 765 }); await p.goto(base + '#activity'); await p.waitForSelector('.daylist .row.tx'); return p.evaluate(() => { const m = document.querySelector('.actmain').getBoundingClientRect(), s = document.querySelector('.actside').getBoundingClientRect(), c = document.querySelector('.actmain .chips').getBoundingClientRect(); return { side: s.left > m.right - 1, chipsHigh: Math.round(c.height), firstRow: Math.round(document.querySelector('.daylist .row.tx').getBoundingClientRect().y) }; }); };
+  const narrow = await panes(920), medium = await panes(988);
+  check(!narrow.side && medium.side, 'Activity is one column in a narrow window and two panes from a medium one');
+  check(medium.chipsHigh < 60 && medium.firstRow < 260, 'in the medium window the chips stay on one line, so the list starts near the top');
+  await p.click('.actmain .chips .chip:has-text("Lent and borrowed")');
+  check(await p.evaluate(() => { const c = document.querySelector('.actmain .chips'), on = c.querySelector('.chip.on').getBoundingClientRect(), box = c.getBoundingClientRect(); return on.left >= box.left - 1 && on.right <= box.right + 1; }), 'the chosen chip is kept in sight');
+  await p.click('.actmain .chips .chip:has-text("All")');
+  await p.setViewportSize({ width: 390, height: 844 });
+
   // Repeats: entries that add themselves.
   const noted = (note) => p.evaluate(async (n) => (await import('./js/store.js')).transactions().filter((x) => x.note === n).length, note);
   await p.goto(base + '#repeats'); await p.waitForSelector('h1');

@@ -507,6 +507,8 @@ export function Activity({ ui, filters, setFilters }) {
   const rangeName = range === 'month' ? F.monthLabel(month) : range === 'year' ? year : 'all time';
   // A long range can hold thousands of entries: draw them a couple of hundred at a time.
   const [limit, setLimit] = useState(200);
+  // Where the filter chips sit on one scrolling line, keep the chosen one in sight.
+  useEffect(() => { const on = document.querySelector('.actmain .chips .chip.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [filters.type]);
   useEffect(() => { setLimit(200); }, [range, month, filters.type, filters.account, filters.category, filters.cls, filters.tag, filters.q, filters.sort]);
   const q = filters.q.trim().toLowerCase();
   const rows = S.transactions().filter((t) => {

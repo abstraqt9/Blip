@@ -139,20 +139,16 @@ their MoneyThings workflow. Expect large changes.
   net worth, trends) counts all of it, and the left-out amount is always
   shown beside the budget so it cannot be used to hide spending. Do not let
   it leak into other totals.
-- **Activity is two panes on a wide screen:** the list on the left, and on
-  the right what that list adds up to (month totals, spending by day, a
-  breakdown of the entries shown that follows the filters, and repeats
-  coming up). The owner found the full-width list wasteful. The right pane
-  stays in view while the list scrolls. On a phone it is one column with
-  the two summary cards first.
-- **The exchange rate looks after itself** (`js/rates.js`). With a dollar
-  account, the app fetches a reference rate a few times a day, one row per
-  day in `rates` (`source` = `auto`), and fills in missed days. It never
-  overwrites a row typed by hand. No fetch happens on sample data, and the
-  request carries nothing about the owner. A transfer between currencies
-  has its own rate: the owner types either the amount that arrived or the
-  rate (their payout service gives less than the reference rate), the two
-  fields follow each other, and only `to_amount` is stored.
+- **Activity is two panes from a medium window up** (940px with the
+  sidebar, where each pane is still about a phone's width): the list on the
+  left, and on the right what that list adds up to (totals, spending by day
+  or month, a breakdown of the entries shown that follows the filters, and
+  repeats coming up). The owner found the full-width list wasteful. The
+  right pane stays in view while the list scrolls. Between 940px and 1180px
+  the filter chips stay on one scrolling line: measured at the owner's
+  window, wrapped chips cost all the height the two panes saved (6 entries
+  in view either way; 8 with the chips on one line). Narrower than 940px it
+  is one column with the two summary cards first.
 - **Repeats** (the `recurring` tab; "Repeats" in the app, reached from
   Activity and from a new entry's "More details") are entries that add
   themselves. The app is the only writer of their ledger rows. A row's id

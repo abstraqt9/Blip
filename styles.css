@@ -727,15 +727,23 @@ input::placeholder { color: var(--dim); opacity: 1; }
   .card.list > .row:not(.static):hover::before, .card.list > .row:has(> .rowmain):hover::before, .daylist .row:hover::before, .picker .row:hover::before, button.budgetrow:hover::before { opacity: 1; }
 }
 
-/* Wide screens: transactions on the left, their summary on the right. The summary stays in view
-   while the list scrolls, and scrolls on its own if it is taller than the window. */
-@media (min-width: 900px) and (max-width: 1179px) {
+/* Activity in two panes: transactions on the left, their summary on the right. The summary stays in
+   view while the list scrolls, and scrolls on its own if it is taller than the window. It starts
+   where each pane is still about as wide as a phone (940px, with the sidebar); narrower than that
+   the two summary cards sit side by side above the list. */
+@media (min-width: 900px) and (max-width: 939px) {
   .actside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 }
-@media (min-width: 1180px) {
-  .actgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (min-width: 940px) {
+  .actgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
   .actmain { order: 1; }
   .actside { order: 2; display: flex; position: sticky; top: 0; max-height: calc(100vh - 28px); overflow-y: auto; scrollbar-width: none; padding: 4px 10px 14px; margin: -4px -10px -14px; }
   .actside .wideonly { display: flex; }
-  .actmain .chips { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; }
+  /* In a narrow pane the filter chips stay on one line and scroll sideways, as on a phone: wrapped,
+     they took three lines and pushed the list down by as much as the layout had saved. */
+  .actmain .chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: 0; padding-inline: 0 28px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+}
+@media (min-width: 1180px) {
+  .actgrid { gap: 28px; }
+  .actmain .chips { flex-wrap: wrap; overflow: visible; padding-inline: 0; -webkit-mask-image: none; mask-image: none; }
 }
