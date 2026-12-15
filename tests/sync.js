@@ -288,7 +288,35 @@ const text = (p) => p.textContent('main');
   check(ledgerRows().length === 3 && google.tab('accounts').length === 3 && google.tab('categories').length === 3, 'connecting afterwards uploads the imported data and adds no starter categories');
   check(col(ledgerRows()[0], 'ts') === '2026-11-02T00:00' && col(ledgerRows()[2], 'flag') === 'refund: which category?' && d.errors.length === 0, 'imported rows arrive in the Sheet unchanged');
 
-  check(a.errors.length + b.errors.length + c.errors.length + d.errors.length === 0, 'no errors in any device' + ([...a.errors, ...b.errors, ...c.errors].length ? ': ' + [...a.errors, ...b.errors, ...c.errors].join(' | ') : ''));
+  // 11. Every screen draws data shaped like a real import: a loan written off, balances set by hand,
+  //     a refund, an archived account, dollars, and a person who has been repaid in full.
+  const e = await device(browser, base);
+  const acc = (id, name, kind, currency = 'INR', extra = {}) => ({ id, name, kind, currency, opening: 0, archived: false, icon: '', ...extra });
+  const rich = { blip_import: 1, budgets: [], goals: [], pots: [], notes: [], rates: [{ date: '2026-05-01', usd_inr: 96.5 }, { date: '2026-12-01', usd_inr: 92.4 }],
+    accounts: [acc('bank', 'Bank', 'bank', 'INR', { opening: 5000 }), acc('usd', 'Dollar wallet', 'wallet', 'USD'), acc('stocks', 'US stocks', 'investment', 'USD'), acc('funds', 'Funds', 'investment'), acc('old', 'Old bank', 'bank', 'INR', { archived: true }),
+      acc('p-rtj', 'Rtj', 'receivable'), acc('p-sayan', 'Sayan', 'receivable')],
+    categories: [{ id: 'food', name: 'Food', parent: '', type: 'expense', color: '#FF9153', icon: '🥘', class: '' }, { id: 'others', name: 'Others', parent: '', type: 'expense', color: '#8B9199', icon: '🔔', class: '' },
+      { id: 'written-off', name: 'Written off', parent: 'others', type: 'expense', color: '', icon: '', class: '' }, { id: 'freelance', name: 'Freelance', parent: '', type: 'income', color: '#C8F250', icon: '💰', class: '' }],
+    ledger: [row('r0000001', '2026-11-01T10:00', 'income', 400, 'usd', { currency: 'USD', category: 'freelance' }), row('r0000002', '2026-11-02T10:00', 'transfer', 300, 'usd', { currency: 'USD', to_account: 'bank', to_amount: 27900 }),
+      row('r0000003', '2026-11-03T00:00', 'expense', 250, 'bank', { category: 'food', note: 'chocolate' }), row('r0000004', '2026-11-04T10:00', 'transfer', 2000, 'bank', { to_account: 'p-rtj', note: 'Lent for a trip' }),
+      row('r0000005', '2026-11-04T10:01', 'expense', 2000, 'p-rtj', { category: 'others', subcategory: 'written-off', note: 'Written off: trip', flag: 'written off in MoneyThings: the date is assumed' }),
+      row('r0000006', '2026-11-05T10:00', 'transfer', 1000, 'bank', { to_account: 'p-sayan' }), row('r0000007', '2026-11-20T10:00', 'transfer', 1000, 'p-sayan', { to_account: 'bank' }),
+      row('r0000008', '2026-11-06T10:00', 'set', 9000, 'funds', { note: 'Balance set in MoneyThings' }), row('r0000009', '2026-11-07T10:00', 'set', -665, 'bank'), row('r000000a', '2026-11-08T10:00', 'refund', 120, 'bank', { category: 'others' }),
+      row('r000000b', '2026-12-02T10:00', 'set', 55.5, 'stocks', { currency: 'USD' }), row('r000000c', '2026-10-01T10:00', 'expense', 10, 'old', { category: 'food' })] };
+  await e.setInputFiles('#import-file', { name: 'rich.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rich)) });
+  await e.waitForFunction(() => /Imported 12 transactions/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+  const broken = [];
+  for (const route of ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs']) {
+    await e.goto(base + '#' + route); await e.waitForSelector('h1'); await e.waitForTimeout(150);
+    if (/hit a problem/.test(await text(e))) broken.push(route);
+  }
+  check(broken.length === 0 && e.errors.length === 0, 'every screen draws import-shaped data' + (broken.length || e.errors.length ? ': ' + [...broken, ...e.errors].join(' | ') : ''));
+  await e.goto(base + '#people');
+  check(/written off/.test(await text(e)) && /settled|closed/.test(await text(e)), 'written-off and repaid loans both show on Lent and borrowed');
+  await e.goto(base + '#wallet');
+  check((await text(e)).includes('₹455') && (await text(e)).includes('₹9,000') && !(await text(e)).includes('Old bank'), 'balances set by hand are honoured (−665, then +120 and +1,000), and an archived account is hidden');
+
+  check(a.errors.length + b.errors.length + c.errors.length + d.errors.length + e.errors.length === 0, 'no errors in any device' + ([...a.errors, ...b.errors, ...c.errors].length ? ': ' + [...a.errors, ...b.errors, ...c.errors].join(' | ') : ''));
   await browser.close();
   server.close();
   console.log(failed ? `${failed} check(s) failed` : 'All checks passed');

@@ -1,6 +1,6 @@
 // App shell: routing by #hash, navigation, and the transaction sheet.
 
-import { html, render, useState, useEffect } from '../vendor/htm-preact.js';
+import { html, render, useState, useEffect, useErrorBoundary, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import { Icon, Mark, NavIcon } from './components.js';
 import { Toasts } from './motion.js';
@@ -14,6 +14,27 @@ const routeNow = () => { const h = location.hash.slice(1); return ROUTES.include
 const TABS = [['home', 'Home', 'home'], ['activity', 'Activity', 'activity'], ['insights', 'Insights', 'insights'], ['wallet', 'Wallet', 'wallet']];
 const SIDE = [...TABS, ['people', 'Lent and borrowed', 'people'], ['categories', 'Categories', 'categories'], ['prefs', 'Preferences', 'prefs']];
 const section = (route) => (route === 'budgets' || route === 'networth' ? 'insights' : route === 'people' ? 'wallet' : route);
+
+// If a screen fails while drawing, say so and offer a way out. Without this, one broken screen
+// leaves the whole app looking alive but answering no taps.
+function Screen({ children }) {
+  const [error] = useErrorBoundary();
+  const box = useRef(null);
+  // A screen that failed half-way leaves its remains on the page; clear everything but this message.
+  useEffect(() => {
+    if (!error || !box.current) return;
+    for (const el of [...box.current.parentNode.children]) if (el !== box.current) el.remove();
+  });
+  if (!error) return children;
+  const leave = (hash) => { location.hash = hash; location.reload(); };
+  return html`<div class="view narrow" ref=${box}><section class="card">
+    <h2>This screen hit a problem</h2>
+    <p class="meta para">The rest of Blip still works and your data is untouched. If it keeps happening, tell Claude what it says below.</p>
+    <p class="error">${String((error && error.message) || error)}</p>
+    <button type="button" class="btn primary wide" onClick=${() => leave('home')}>Go to Home</button>
+    <button type="button" class="btn wide" onClick=${() => location.reload()}>Try this screen again</button>
+  </section></div>`;
+}
 
 function App() {
   const [route, setRoute] = useState(routeNow());
@@ -53,6 +74,7 @@ function App() {
     </nav>
 
     <main>
+      <${Screen} key=${here === 'insights' ? 'insights' : route}>
       ${route === 'home' && html`<${Home} ui=${ui} />`}
       ${route === 'activity' && html`<${Activity} ui=${ui} filters=${filters} setFilters=${setFilters} />`}
       ${here === 'insights' && html`<${Insights} tab=${route} />`}
@@ -60,6 +82,7 @@ function App() {
       ${route === 'people' && html`<${People} ui=${ui} />`}
       ${route === 'categories' && html`<${Categories} />`}
       ${route === 'prefs' && html`<${Prefs} />`}
+      <//>
     </main>
 
     <nav class="tabs" aria-label="Main">

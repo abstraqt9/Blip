@@ -253,6 +253,17 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(plain !== lively && /\d|Nothing|No /.test(plain), 'the voice can be switched to plain facts');
   await p.goto(base + '#prefs'); await p.click('#voice button:has-text("With character")');
 
+  // A loan written off shows on the person's card, and a screen that fails does not freeze the app.
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.saveTransaction({ ts: S.isoLocal(new Date()), type: 'expense', amount: 400, currency: 'INR', account: 'zoya', category: 'other', note: 'Written off: cab share' }); });
+  await p.goto(base + '#people'); await p.waitForSelector('h1');
+  check(/₹400 written off/.test(await p.textContent('main')) && /Written off/.test(await p.textContent('.card:has-text("Zoya") .timeline')), 'a loan written off shows on the person without breaking the screen');
+  await p.evaluate(async () => { const S = await import('./js/store.js'); const z = S.account('zoya'); window.__name = z.name; z.name = null; S.touch(); });
+  await p.waitForFunction(() => /This screen hit a problem/.test(document.querySelector('main').textContent), null, { timeout: 5000 });
+  errors.length = 0;   // the failure above was provoked on purpose
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.account('zoya').name = window.__name; });
+  await p.click('.tabs a[href="#wallet"]'); await p.waitForSelector('.pots');
+  check((await p.locator('.rowmain').count()) > 3, 'a screen that fails says so, and the rest of the app keeps answering');
+
   // Reordering accounts: the new order holds in Wallet, on Home and after a reload.
   await p.goto(base + '#wallet'); await p.waitForSelector('.pots');
   const names = () => p.locator('.cols .stack.gap >> nth=0').locator('.rowmain .grow > .title').allTextContents();

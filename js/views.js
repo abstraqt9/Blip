@@ -736,8 +736,12 @@ export function People({ ui }) {
     const mine = txs.filter((t) => t.account === p.id || t.to_account === p.id);
     const owes = p.kind === 'receivable';
     const outstanding = owes ? bal[p.id] : -bal[p.id];
-    const given = mine.filter((t) => (owes ? t.to_account === p.id : t.account === p.id)).reduce((s, t) => s + t.amount, 0);
-    const back = mine.filter((t) => (owes ? t.account === p.id : t.to_account === p.id));
+    // Only transfers are lending and repaying. An expense "from" a person is a loan written off.
+    const moves = mine.filter((t) => t.type === 'transfer');
+    const lost = mine.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    const given = moves.filter((t) => (owes ? t.to_account === p.id : t.account === p.id)).reduce((s, t) => s + t.amount, 0);
+    const back = moves.filter((t) => (owes ? t.account === p.id : t.to_account === p.id));
+    const say = (t) => { const d = S.describe(t); return d ? d.label : t.type === 'expense' ? 'Written off' : t.type === 'set' ? 'Balance set' : t.type === 'refund' ? 'Refund' : 'Entry'; };
     const returned = back.reduce((s, t) => s + (owes ? t.amount : Number(t.to_amount === '' ? t.amount : t.to_amount)), 0);
     const first = mine[mine.length - 1];
     const settled = outstanding < 0.005;
@@ -745,11 +749,11 @@ export function People({ ui }) {
       <div class="row static">
         <span class=${'avatar' + (owes ? '' : ' owe')} aria-hidden="true">${p.name.slice(0, 1).toUpperCase()}</span>
         <span class="grow"><span class="title">${p.name}</span><span class="meta">${first ? `${owes ? 'Lent' : 'Borrowed'} ${F.rupees(given)} · since ${F.shortDate(first.ts)}` : 'Nothing recorded yet'}</span></span>
-        <span class="amt"><span class=${'strong lg' + (owes || settled ? '' : ' warn')}>${F.money(outstanding, p.currency)}</span><span class="meta">${settled ? 'settled' : 'left'}</span></span>
+        <span class="amt"><span class=${'strong lg' + (owes || settled ? '' : ' warn')}>${F.money(outstanding, p.currency)}</span><span class="meta">${settled ? (lost > 0 ? 'closed' : 'settled') : 'left'}</span></span>
       </div>
-      ${returned > 0 && html`<div class="stack"><${Bar} used=${returned} total=${given} /><span class="meta">${F.rupees(returned)} repaid in ${F.count(back.length, 'payment')}</span></div>`}
+      ${(returned > 0 || lost > 0) && html`<div class="stack"><${Bar} used=${returned} total=${given} /><span class="meta">${[returned > 0 && `${F.rupees(returned)} repaid in ${F.count(back.length, 'payment')}`, lost > 0 && `${F.rupees(lost)} written off`].filter(Boolean).join(' · ')}</span></div>`}
       ${mine.length > 0 && html`<div class="timeline">
-        ${mine.slice(0, 3).map((t) => html`<button type="button" class="tl" onClick=${() => ui.editTx(t)}><span class="meta">${F.shortDate(t.ts)}</span><span class="grow tlt">${S.describe(t).label}${t.note ? ' · ' + t.note : ''}</span><span>${F.money(t.amount, t.currency)}</span></button>`)}
+        ${mine.slice(0, 3).map((t) => html`<button type="button" class="tl" onClick=${() => ui.editTx(t)}><span class="meta">${F.shortDate(t.ts)}</span><span class="grow tlt">${say(t)}${t.note ? ' · ' + t.note : ''}</span><span>${F.money(t.amount, t.currency)}</span></button>`)}
       </div>`}
       ${!settled && html`<button type="button" class=${'btn wide' + (owes ? '' : ' primary')}
         onClick=${() => ui.openTx(newDraft({ mode: 'people', dir: owes ? 'repaid' : 'repay', person: p.id, expr: String(outstanding) }))}>${owes ? 'Record repayment' : 'Repay'}</button>`}
