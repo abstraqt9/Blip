@@ -43,7 +43,7 @@ export function starterCategories() {
 }
 
 // Raise this when the sample data changes, so devices still on sample data pick up the new set.
-export const SAMPLE_VERSION = 5;
+export const SAMPLE_VERSION = 6;
 
 export function seed(today) {
   const r = rng(20261212);
@@ -103,7 +103,7 @@ export function seed(today) {
     ledger.push({
       id: 's' + (n++).toString(36).padStart(5, '0'), ts, type, amount, currency: acc.currency, account,
       to_account: '', to_amount: '', category: '', subcategory: '', note: '', tags: '', source: 'sample',
-      updated_at: ts, deleted: false, place: '', flag: '', class: '', ...extra,
+      updated_at: ts, deleted: false, place: '', flag: '', class: '', bundle: '', ...extra,
     });
   };
   // Pocket accounts are refilled from savings just before they would run dry.
@@ -145,7 +145,7 @@ export function seed(today) {
     const dow = d.getDay();
     const weekend = dow === 0 || dow === 6;
     const trip = i >= tripStart && i <= tripEnd;
-    const tag = trip ? 'goa-trip' : '';
+    const tag = '';   // the trip is a bundle (below): its days are enough, nothing is tagged
     const pocket = () => (chance(0.72) ? 'upi-wallet' : 'cash');
 
     if (chance(weekend ? 0.3 : 0.55) && ok(9)) spend(d, between(8, 9), between(0, 59), round10(between(110, 220)), 'upi-wallet', 'food', 'coffee', pick(coffees), tag);
@@ -186,9 +186,9 @@ export function seed(today) {
     if (dom === 28 && d.getMonth() % 3 === 2 && ok(6)) add(iso(d, 6, 0), 'income', between(420, 560), 'main-savings', { category: 'interest', note: 'Savings interest' });
     if (dom === 25 && i % 61 < 31 && ok(7)) spend(d, 7, 20, 650, 'main-savings', 'travel', 'trains', 'Train home');
 
-    if (i === tripStart && ok(6)) { spend(d, 6, 10, 1840, 'main-savings', 'travel', 'trains', 'Train to Goa', 'goa-trip'); spend(d, 15, 0, 4200, 'main-savings', 'travel', 'stays', 'Hostel, 4 nights', 'goa-trip'); }
-    if (i === tripStart + 2 && ok(11)) spend(d, 11, 0, 1500, 'upi-wallet', 'entertainment', 'events', 'Scuba session', 'goa-trip');
-    if (i === tripEnd && ok(20)) spend(d, 20, 30, 1840, 'main-savings', 'travel', 'trains', 'Train back', 'goa-trip');
+    if (i === tripStart && ok(6)) { spend(d, 6, 10, 1840, 'main-savings', 'travel', 'trains', 'Train to Goa'); spend(d, 15, 0, 4200, 'main-savings', 'travel', 'stays', 'Hostel, 4 nights'); }
+    if (i === tripStart + 2 && ok(11)) spend(d, 11, 0, 1500, 'upi-wallet', 'entertainment', 'events', 'Scuba session');
+    if (i === tripEnd && ok(20)) spend(d, 20, 30, 1840, 'main-savings', 'travel', 'trains', 'Train back');
     if (i === festival && ok(11)) add(iso(d, 11, 0), 'income', 5000, 'main-savings', { category: 'gifts', note: 'Festival gift from family' });
     if (i === festival + 1 && ok(13)) spend(d, 13, 0, 1200, 'main-savings', 'gifts-given', '', 'Gifts for family');
     if (i === Math.max(0, total - 170) && ok(12)) spend(d, 12, 0, 4500, 'main-savings', 'shopping', 'gadgets', 'Mechanical keyboard');
@@ -259,5 +259,7 @@ export function seed(today) {
     { id: 'p-guitar', name: 'Guitar', icon: '🎸', account: 'main-savings', saved: 12000, target: 20000, archived: false },
     { id: 'p-laptop', name: 'New laptop', icon: '💻', account: 'main-savings', saved: 30000, target: 90000, archived: false },
   ];
-  return { schema: 1, sample: SAMPLE_VERSION, accounts, categories, budgets, rates, goals, pots, notes, ledger };
+  const dayOf = (k) => iso(daysBack(k), 0, 0).slice(0, 10);
+  const bundles = total >= 100 ? [{ id: 'goa-trip', name: 'Goa trip', icon: '🏖️', from: dayOf(total - tripStart), to: dayOf(total - tripEnd), archived: false }] : [];
+  return { schema: 1, sample: SAMPLE_VERSION, accounts, categories, budgets, rates, goals, pots, bundles, notes, ledger };
 }

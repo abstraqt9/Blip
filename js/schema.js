@@ -3,7 +3,7 @@
 
 export const TABLES = {
   ledger: {
-    cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class'],
+    cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class', 'bundle'],
     numeric: ['amount', 'to_amount'], bool: ['deleted'],
   },
   accounts: { cols: ['id', 'name', 'kind', 'currency', 'opening', 'archived', 'icon', 'sort'], numeric: ['opening', 'sort'], bool: ['archived'] },
@@ -12,10 +12,11 @@ export const TABLES = {
   rates: { cols: ['date', 'usd_inr'], numeric: ['usd_inr'], bool: [] },
   goals: { cols: ['id', 'text', 'kind', 'category', 'subcategory', 'word', 'period', 'limit', 'days', 'created', 'archived'], numeric: ['limit'], bool: ['archived'] },
   pots: { cols: ['id', 'name', 'icon', 'account', 'saved', 'target', 'archived'], numeric: ['saved', 'target'], bool: ['archived'] },
+  bundles: { cols: ['id', 'name', 'icon', 'from', 'to', 'archived'], numeric: [], bool: ['archived'] },
   notes: { cols: ['id', 'created', 'from', 'tone', 'tag', 'title', 'body', 'facts', 'q', 'expires', 'seen'], numeric: [], bool: [] },
 };
 export const DATA_TABS = Object.keys(TABLES);
-export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals', 'pots', 'notes'];
+export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals', 'pots', 'bundles', 'notes'];
 const lastCol = (tab) => String.fromCharCode(64 + TABLES[tab].cols.length);
 export const dataRange = (tab) => `${tab}!A2:${lastCol(tab)}`;
 
@@ -33,6 +34,7 @@ export const KEY = {
   goals: (r) => r.id,
   notes: (r) => r.id,
   pots: (r) => r.id,
+  bundles: (r) => r.id,
 };
 
 export function toCells(tab, row) {
@@ -122,6 +124,14 @@ export function problem(tab, r, accountIds) {
     if (r.target !== '' && !(Number.isFinite(r.target) && r.target >= 0)) return 'target is not a number';
     return '';
   }
+  if (tab === 'bundles') {
+    if (!r.id) return 'no id';
+    if (!r.name) return 'no name';
+    r.from = r.from.slice(0, 10); r.to = r.to.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.from) || !/^\d{4}-\d{2}-\d{2}$/.test(r.to)) return 'from or to is not YYYY-MM-DD';
+    if (r.to < r.from) return 'to is before from';
+    return '';
+  }
   if (tab === 'notes') {
     if (!r.id) return 'no id';
     if (!r.title) return 'no title';
@@ -159,6 +169,7 @@ export const SCHEMA_DOC = [
   ['ledger', 'place', 'text or blank', 'Where the money was spent (shop, cafe, site). Fill it only when the owner actually said where; never guess.'],
   ['ledger', 'flag', 'text or blank', 'Why this row needs the owner to look at it, in a few words, such as "guessed category" or "assumed IDFC: more than the HDFC balance". The app lists flagged rows for review and clears the flag when the owner confirms or edits the row. Blank means nothing to check.'],
   ['ledger', 'class', 'need | want | blank', 'Leave blank to follow the category\'s default. Fill it only to overrule the default for this one expense.'],
+  ['ledger', 'bundle', 'bundle id, - or blank', 'Blank: the entry belongs to whichever bundle covers its date, if any. A bundle id: it belongs to that bundle whatever its date. A single minus sign: it belongs to no bundle although its date falls inside one.'],
   ['ledger', '(rule)', 'lending and borrowing', 'A person is an account with kind receivable (owes me) or payable (I owe). I lent: my account to person. They repaid: person to my account. I borrowed: person to my account. I repaid: my account to person. All are type transfer, never expense.'],
   ['accounts', '(rule)', 'edited in place', 'One row per account. Add a row to add an account. Never reuse or change an id.'],
   ['accounts', 'id', 'text', 'Stable lower-case id used in the ledger, such as main-savings.'],
@@ -201,6 +212,13 @@ export const SCHEMA_DOC = [
   ['pots', 'saved', 'number', 'How much is set aside now, in the account\'s currency.'],
   ['pots', 'target', 'number or blank', 'How much the pot is meant to reach.'],
   ['pots', 'archived', 'TRUE | FALSE', 'TRUE closes the pot and frees its money.'],
+  ['bundles', '(rule)', 'a stretch of days with a name', 'A bundle gathers the spending of a trip, an event or any stretch of days. Every expense dated from its first day to its last belongs to it, unless the ledger row says otherwise in its bundle column. A bundle is not a tag: it has dates, it ends, and nothing needs labelling by hand.'],
+  ['bundles', 'id', 'text', 'Stable lower-case id, such as goa-trip.'],
+  ['bundles', 'name', 'text', 'What it is called.'],
+  ['bundles', 'icon', 'emoji or blank', 'Picture shown beside it.'],
+  ['bundles', 'from', 'YYYY-MM-DD', 'First day.'],
+  ['bundles', 'to', 'YYYY-MM-DD', 'Last day, on or after from.'],
+  ['bundles', 'archived', 'TRUE | FALSE', 'TRUE removes the bundle; its entries go back to being ordinary spending.'],
   ['notes', '(rule)', 'messages between Claude and the owner', 'Claude writes what it found in the data (from = claude); the app shows it in the top card on Home. The owner asks for a fresh look or asks a question from the app (from = app). Each side marks the other side\'s rows as seen and changes nothing else in them.'],
   ['notes', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
   ['notes', 'created', 'YYYY-MM-DD', 'When the row was written.'],
@@ -215,7 +233,7 @@ export const SCHEMA_DOC = [
   ['notes', 'seen', 'YYYY-MM-DD or blank', 'For from = claude: the day the owner pressed "Got it" (written by the app). For from = app: the day Claude dealt with the request (written by Claude).'],
 ];
 
-const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, pots: 6, notes: 7, schema: 8 };
+const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, pots: 6, bundles: 7, notes: 8, schema: 9 };
 const cell = (text, bold) => ({ userEnteredValue: { stringValue: text }, ...(bold ? { userEnteredFormat: { textFormat: { bold: true } } } : {}) });
 
 // Body for spreadsheets.create: one tab per table plus the schema tab, bold frozen header rows, the schema tab filled in.

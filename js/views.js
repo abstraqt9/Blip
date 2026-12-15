@@ -5,7 +5,7 @@ import * as S from './store.js';
 import * as F from './format.js';
 import { Icon, NavIcon, Glyph, Mark, TxRow, txView, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
 import { Num, reduced, toast } from './motion.js';
-import { newDraft } from './txsheet.js';
+import { newDraft, WhenPicker } from './txsheet.js';
 import * as Sync from './sync.js';
 import * as I from './insights.js';
 import * as V from './voice.js';
@@ -267,6 +267,7 @@ function GoalSheet({ goal, onClose }) {
 export function Home({ ui }) {
   const cols = useCols();
   const feel = V.mood();
+  const live = S.bundles().find((x) => x.from <= S.today() && S.today() <= x.to);   // a bundle happening today
   const today = S.today();
   const [weekDay, setWeekDay] = useState(today);
   const [heatDay, setHeatDay] = useState(today);
@@ -353,6 +354,7 @@ export function Home({ ui }) {
     <//>
     <p class=${'moodline ' + feel.tone} key=${feel.line}><${Mark} size=${22} tone=${feel.tone} /><span>${feel.line}</span></p>
     <div class="pillrow"><${SyncPill} /></div>
+    ${live && html`<a class="strip bundlestrip" href="#bundles"><span><span aria-hidden="true">${live.icon || '🧳'}</span> <b>${live.name}</b> · day ${S.bundleDays({ from: live.from, to: today })} of ${S.bundleDays(live)}</span><span><b>${F.rupees(S.bundleStats(live).total)}</b> so far</span><${Icon} name="right" size=${16} stroke=${2} /></a>`}
 
     <div class="dash">
       ${!empty && html`<${NoticeCard} ui=${ui} />`}
@@ -789,16 +791,131 @@ function useCols() {
 
 // ---- Insights -----------------------------------------------------------
 
-export function Insights({ tab }) {
+export function Insights({ tab, ui }) {
   const [month, setMonth] = useState(S.currentMonth());
-  const tabs = [['insights', 'Spending', '#insights'], ['budgets', 'Budgets', '#budgets'], ['networth', 'Net worth', '#networth']];
+  const tabs = [['insights', 'Spending', '#insights'], ['budgets', 'Budgets', '#budgets'], ['networth', 'Net worth', '#networth'], ['bundles', 'Bundles', '#bundles']];
   return html`<div class="view">
     <${Header} title="Insights" />
-    <div class="toolbar"><${Seg} options=${tabs} value=${tab} />${tab !== 'networth' && html`<${MonthNav} month=${month} onChange=${setMonth} />`}</div>
+    <div class="toolbar"><${Seg} options=${tabs} value=${tab} />${(tab === 'insights' || tab === 'budgets') && html`<${MonthNav} month=${month} onChange=${setMonth} />`}</div>
     ${tab === 'insights' && html`<${Spending} month=${month} setMonth=${setMonth} />`}
     ${tab === 'budgets' && html`<${Budgets} month=${month} />`}
     ${tab === 'networth' && html`<${NetWorthTab} />`}
+    ${tab === 'bundles' && html`<${BundlesTab} ui=${ui} />`}
   </div>`;
+}
+
+// "20 to 24 Oct 2026", "28 Oct to 2 Nov 2026", or one day.
+function spanLabel(b) {
+  const y = b.to.slice(0, 4);
+  if (b.from === b.to) return `${F.shortDate(b.from)} ${y}`;
+  return b.from.slice(0, 7) === b.to.slice(0, 7) ? `${Number(b.from.slice(8))} to ${F.shortDate(b.to)} ${y}` : `${F.shortDate(b.from)} to ${F.shortDate(b.to)} ${y}`;
+}
+const BUNDLE_ICONS = ['🧳', '✈️', '🏖️', '🏔️', '🚆', '🎉', '🎓', '🏠', '💼', '🎁'];
+
+// Trips, events and other stretches of days: what each cost, and on what.
+function BundlesTab({ ui }) {
+  const [openId, setOpenId] = useState('');
+  const [edit, setEdit] = useState(null);   // null, 'new', or a bundle
+  const [showLeft, setShowLeft] = useState(false);
+  const [dayAt, setDayAt] = useState(null);
+  const list = S.bundles();
+  const today = S.today();
+  const b = openId && S.bundle(openId);
+  const sheet = edit && html`<${BundleSheet} bundle=${edit === 'new' ? null : edit} onClose=${() => setEdit(null)} onSaved=${(x) => setOpenId(x.id)} onRemoved=${() => setOpenId('')} />`;
+
+  if (!b) {
+    return html`<div class="stack gap">
+      <div class="between"><p class="meta para">A bundle gathers everything you spend over a stretch of days: a trip, a festival, moving house. Nothing needs tagging; the dates do the work.</p>
+        <button type="button" class="btn primary nowrap" onClick=${() => setEdit('new')}><${Icon} name="plus" size=${16} stroke=${2.25} />New bundle</button></div>
+      ${list.length === 0 && html`<section class="card"><h2>No bundles yet</h2><p class="meta para">Make one for your next trip, or tell Claude the dates in chat. Past entries inside those dates join it at once.</p></section>`}
+      <div class="catcols">
+        ${list.map((x) => { const st = S.bundleStats(x); const state = today < x.from ? 'Upcoming' : today <= x.to ? `Day ${S.bundleDays({ from: x.from, to: today })} of ${st.days}` : ''; return html`<button type="button" class="card bundlecard" aria-label=${'Open ' + x.name} onClick=${() => { setOpenId(x.id); setDayAt(null); setShowLeft(false); }}>
+          <span class="cathead"><span class="cattile" aria-hidden="true">${x.icon || '🧳'}</span>
+            <span class="grow"><span class="title">${x.name}</span><span class="meta">${spanLabel(x)} · ${F.count(st.days, 'day')}</span></span>
+            ${state && html`<span class="classchip need">${state}</span>`}
+            <span class="amt"><span class="num">${F.rupees(st.total)}</span></span></span>
+          ${st.byCat.length > 0 && html`<${StackBar} parts=${st.byCat.map((p) => ({ name: p.c.name, value: p.value, color: p.c.color || 'var(--muted)' }))} />`}
+          <span class="meta">${st.count ? `${F.count(st.count, 'expense')} · ${F.rupees(st.total / st.days)} a day${st.byCat[0] ? ` · mostly ${st.byCat[0].c.name.toLowerCase()}` : ''}` : 'Nothing spent in it yet'}</span>
+        </button>`; })}
+      </div>
+      ${sheet}
+    </div>`;
+  }
+
+  const st = S.bundleStats(b);
+  const perDay = st.total / st.days, extra = perDay - st.usualPerDay;
+  const at = dayAt == null ? st.byDay.reduce((best, d, i) => (d.spent > st.byDay[best].spent ? i : best), 0) : Math.min(dayAt, st.byDay.length - 1);
+  return html`<div class="dash" style=${{ '--cat': 'var(--accent)' }}>
+    <section class="card big span2 bundlehead">
+      <div class="between"><button type="button" class="more plain" onClick=${() => setOpenId('')}><${Icon} name="left" size=${14} stroke=${2} />All bundles</button>
+        <button type="button" class="btn sm" onClick=${() => setEdit(b)}><${Icon} name="pencil" size=${14} />Edit</button></div>
+      <div class="cathead static"><span class="cattile lg" aria-hidden="true">${b.icon || '🧳'}</span>
+        <span class="grow"><h2 class="bundlename">${b.name}</h2><span class="meta">${spanLabel(b)} · ${F.count(st.days, 'day')}${today < b.from ? ' · upcoming' : today <= b.to ? ' · happening now' : ''}</span></span></div>
+      <div class="stats3 wide3">
+        <div class="stack"><span class="meta">Spent</span><${Num} cls="num xl" value=${st.total} fmt=${F.rupees} /><span class="tiny dim">${F.count(st.count, 'expense')}</span></div>
+        <div class="stack"><span class="meta">A day</span><span class="num xl">${F.rupees(perDay)}</span><span class="tiny dim">over ${F.count(st.days, 'day')}</span></div>
+        <div class="stack"><span class="meta">Against ordinary days</span><span class=${'num xl ' + (extra > 0 ? 'warn' : 'pos')}>${st.usualPerDay > 0 ? F.rupees(extra, { sign: 'always' }) : '–'}</span><span class="tiny dim">${st.usualPerDay > 0 ? `a day; you usually spend ${F.rupees(st.usualPerDay)}` : 'no earlier spending to compare'}</span></div>
+      </div>
+    </section>
+
+    ${st.byDay.length > 1 && html`<section class="card">
+      <${CardHead} title="Day by day" />
+      <${Columns} fill items=${st.byDay.map((d, i) => ({ label: st.byDay.length > 10 && i % 2 ? '' : String(Number(d.day.slice(8))), name: F.dayLong(d.day), value: d.spent }))} on=${at} pick=${setDayAt} height=${96} />
+      <p class="readline"><span class="strong">${F.dayLong(st.byDay[at].day)}</span><span>${F.rupees(st.byDay[at].spent)}</span></p>
+    </section>`}
+
+    <section class="card">
+      <${CardHead} title="Where it went" />
+      ${st.byCat.length === 0 && html`<p class="meta">Nothing spent in it yet.</p>`}
+      <div class="rows spread">
+        ${st.byCat.slice(0, 6).map((p) => html`<div class="meter"><span class="between"><span class="title">${p.c.icon ? p.c.icon + ' ' : ''}${p.c.name}</span><span class="title">${F.rupees(p.value)}</span></span>
+          <${Bar} used=${p.value} total=${st.byCat[0].value} color=${p.c.color || 'var(--text)'} /><span class="meta">${F.percent(p.value / st.total)} of the bundle</span></div>`)}
+      </div>
+    </section>
+
+    <section class="span2 recent">
+      <${CardHead} title=${`In this bundle · ${st.rows.length}`}><span class="meta">Open an entry to take it out</span><//>
+      ${st.rows.length ? html`<div class="card list">${st.rows.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} time />`)}</div>` : html`<p class="empty">No entries on these days yet.</p>`}
+      ${st.left.length > 0 && html`<button type="button" class="strip quiet plainbtn" aria-expanded=${showLeft} onClick=${() => setShowLeft(!showLeft)}><span>${st.left.length} on these days ${st.left.length === 1 ? 'was' : 'were'} kept out</span><b>${showLeft ? 'Hide' : 'Show'}</b></button>`}
+      ${showLeft && html`<div class="card list">${st.left.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} time />`)}</div>`}
+    </section>
+    ${sheet}
+  </div>`;
+}
+
+// Name a stretch of days.
+function BundleSheet({ bundle, onClose, onSaved, onRemoved }) {
+  const today = S.today();
+  const [f, setF] = useState(bundle ? { name: bundle.name, icon: bundle.icon || '', from: bundle.from, to: bundle.to } : { name: '', icon: '🧳', from: today, to: today });
+  const [picking, setPicking] = useState('');   // '', 'from' or 'to'
+  const [error, setError] = useState('');
+  if (picking) return html`<${Sheet} title=${picking === 'from' ? 'First day' : 'Last day'} onClose=${() => setPicking('')}>
+    <${WhenPicker} dayOnly allowFuture value=${f[picking] + 'T12:00'} onDone=${(day) => { setF((x) => (picking === 'from' ? { ...x, from: day, to: x.to < day ? day : x.to } : { ...x, to: day, from: x.from > day ? day : x.from })); setPicking(''); }} /><//>`;
+  const preview = { type: 'expense', bundle: '' };
+  const inside = S.transactions().filter((t) => t.type === 'expense' && t.bundle !== '-' && !t.bundle && S.dayKey(t.ts) >= f.from && S.dayKey(t.ts) <= f.to).length;
+  const save = (e) => {
+    e.preventDefault();
+    if (!f.name.trim()) return setError('Give the bundle a name.');
+    const saved = S.saveBundle(bundle, f); toast(bundle ? 'Bundle saved' : `${saved.name} created`); onSaved(saved); onClose();
+  };
+  return html`<${Sheet} title=${bundle ? 'Bundle' : 'New bundle'} onClose=${onClose}>
+    <form class="form catform" onSubmit=${save} style=${{ '--cat': 'var(--accent)' }}>
+      <div class="catpreview"><span class="cattile lg" aria-hidden="true">${f.icon || '🧳'}</span>
+        <div class="grow"><label class="sr" for="bundle-name">Name</label>
+          <input id="bundle-name" class="nameinput" type="text" value=${f.name} placeholder="e.g. Shangarh trip" onInput=${(e) => { setError(''); setF({ ...f, name: e.target.value }); }} />
+          <span class="meta">${spanLabel(f)} · ${F.count(S.bundleDays(f), 'day')}</span></div></div>
+      <span class="formlabel">Icon</span>
+      <div class="chips wrap">${BUNDLE_ICONS.map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => setF({ ...f, icon: e })}>${e}</button>`)}</div>
+      <div class="pair">
+        <div class="stack"><span class="formlabel">First day</span><button type="button" id="bundle-from" class="selectbtn" onClick=${() => setPicking('from')}><span>${F.dayLong(f.from)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
+        <div class="stack"><span class="formlabel">Last day</span><button type="button" id="bundle-to" class="selectbtn" onClick=${() => setPicking('to')}><span>${F.dayLong(f.to)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
+      </div>
+      <p class="meta">${inside ? `${F.count(inside, 'expense')} already recorded on these days will join it.` : 'No expenses are recorded on these days yet.'} Later you can take any entry out, or put one in from outside the dates, from that entry's "More details".</p>
+      ${error && html`<p class="error" role="alert">${error}</p>`}
+      <button type="submit" class="btn primary wide">${bundle ? 'Save' : 'Create bundle'}</button>
+      ${bundle && html`<${ConfirmButton} label="Remove this bundle" confirmLabel="Tap again: its entries become ordinary spending" onConfirm=${() => { S.archiveBundle(bundle); toast('Bundle removed. Its entries are untouched.'); onRemoved(); onClose(); }} />`}
+    </form>
+  <//>`;
 }
 
 function Spending({ month, setMonth }) {

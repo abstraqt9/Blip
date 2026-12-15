@@ -8,12 +8,12 @@ import { TxSheet, BalanceSheet, newDraft, draftFrom } from './txsheet.js';
 import { Home, Activity, Wallet, People, Insights, Categories, Prefs, SyncPill } from './views.js';
 import * as Sync from './sync.js';
 
-const ROUTES = ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs'];
+const ROUTES = ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs', 'bundles'];
 const routeNow = () => { const h = location.hash.slice(1); return ROUTES.includes(h) ? h : 'home'; };
 
 const TABS = [['home', 'Home', 'home'], ['activity', 'Activity', 'activity'], ['insights', 'Insights', 'insights'], ['wallet', 'Wallet', 'wallet']];
 const SIDE = [...TABS, ['people', 'Lent and borrowed', 'people'], ['categories', 'Categories', 'categories'], ['prefs', 'Preferences', 'prefs']];
-const section = (route) => (route === 'budgets' || route === 'networth' ? 'insights' : route === 'people' ? 'wallet' : route);
+const section = (route) => (route === 'budgets' || route === 'networth' || route === 'bundles' ? 'insights' : route === 'people' ? 'wallet' : route);
 
 // If a screen fails while drawing, say so and offer a way out. Without this, one broken screen
 // leaves the whole app looking alive but answering no taps.
@@ -79,7 +79,7 @@ function App() {
       <${Screen} key=${here === 'insights' ? 'insights' : route}>
       ${route === 'home' && html`<${Home} ui=${ui} />`}
       ${route === 'activity' && html`<${Activity} ui=${ui} filters=${filters} setFilters=${setFilters} />`}
-      ${here === 'insights' && html`<${Insights} tab=${route} />`}
+      ${here === 'insights' && html`<${Insights} tab=${route} ui=${ui} />`}
       ${route === 'wallet' && html`<${Wallet} ui=${ui} />`}
       ${route === 'people' && html`<${People} ui=${ui} />`}
       ${route === 'categories' && html`<${Categories} ui=${ui} />`}

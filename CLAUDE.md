@@ -93,6 +93,11 @@ their MoneyThings workflow. Expect large changes.
   and net worth is unchanged; the account shows a free balance. A pot is one
   row edited in place, with no history, by the owner's choice of a "virtual"
   feature. The app warns when an account holds less than its pots.
+- **Bundles** are stretches of days with a name (`bundles` tab; Insights >
+  Bundles). The owner chose them over tags for trips: an expense belongs by
+  its date, with a per-entry override in the ledger's `bundle` column, so a
+  finished trip needs no tidying away. Tags remain for labels that cut across
+  time (a client, "monthly"). MoneyThings scenes are imported as bundles.
 - **Categories** are cards: tapping one opens its editor (name, icon,
   colour, need or want, its sub-categories), and sub-categories are chips on
   the card. A category is never deleted, only hidden (`archived`): it leaves
@@ -213,8 +218,7 @@ Agreed with the owner, in rough order (features first, connection later):
    need and want.
 2. An in-app list of what happened (the owner calls it a notification
    centre), which belongs with recurring entries that add themselves.
-3. Bundles (a name and a set of days).
-4. The logging routine for chat (the connection and the MoneyThings import
+3. The logging routine for chat (the connection and the MoneyThings import
    are built; the owner has yet to run them for real).
 
 ## Working with the owner

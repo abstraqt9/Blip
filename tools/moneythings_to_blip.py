@@ -15,7 +15,9 @@ What it does with MoneyThings' ideas:
   A loan marked unrecoverable becomes an expense from that person (a write-off), flagged.
 - "Recovery" income that is not a loan repayment becomes a refund, flagged, because
   MoneyThings does not record which expense it reverses.
-- Scenes (trips) become tags. The Needs and Wants tags become the need/want class.
+- Scenes (trips) become bundles, dated from their first entry to their last. Entries on
+  those days that MoneyThings kept in the everyday scene are marked as outside the bundle.
+  The Needs and Wants tags become the need/want class.
 - Category trees repeated per scene are merged by name into one tree.
 - MoneyThings keeps a list of moments when a balance was set by hand ("at this time the
   balance is X"). The first becomes the opening balance; each later one becomes a row of type
@@ -152,7 +154,8 @@ def main(db_path, out_path):
 
     # ---- tags, scenes -----------------------------------------------------
     tag_name = {r["ZTAGID"]: re.sub(r"[^a-z]", "", (r["ZTAGNAME"] or "").lower()) for r in q("select ZTAGID, ZTAGNAME from ZMTTAG")}
-    scene_tag = {r["Z_PK"]: slug(re.sub(r"[^\x00-\x7f]", "", r["ZSCENENAME"] or "")) for r in q("select Z_PK, ZSCENENAME from ZMTSCENE")}
+    scene_name = {r["Z_PK"]: (r["ZSCENENAME"] or "").strip() for r in q("select Z_PK, ZSCENENAME from ZMTSCENE")}
+    scene_id = {pk: slug(re.sub(r"[^\x00-\x7f]", "", name)) for pk, name in scene_name.items()}
 
     # ---- lending ----------------------------------------------------------
     tx_rows = q("""select Z_PK, ZTRANSACTIONID, ZTRANSACTIONTYPE, ZPENDING, ZFLOWTIME, ZINSERTTIME, ZSUBACCOUNTID, ZCATEGORYID, ZSCENE,
@@ -209,15 +212,16 @@ def main(db_path, out_path):
     def row(t, type_, amount, account, **extra):
         when = local(t["ZFLOWTIME"])
         written = local(t["ZINSERTTIME"] or t["ZFLOWTIME"])
-        tags = [scene_tag[t["ZSCENE"]]] if t["ZSCENE"] in scene_tag and t["ZSCENE"] != home and scene_tag.get(t["ZSCENE"]) else []
+        tags = []
         tag_ids = [x for x in (t["ZTAGIDS"] or "").split(",") if x]
         names = [tag_name.get(x, "") for x in tag_ids]
         if "monthly" in names:
             tags.append("monthly")
         r = {"id": new_id(t["ZTRANSACTIONID"]), "ts": when.strftime("%Y-%m-%dT%H:%M"), "type": type_, "amount": round(abs(amount), 2), "currency": acc.get(account, people.get(account))["currency"],
              "account": account, "to_account": "", "to_amount": "", "category": "", "subcategory": "", "note": (t["ZREMARK"] or "").strip(), "tags": ",".join(tags),
-             "source": "import", "updated_at": written.strftime("%Y-%m-%dT%H:%M:%S"), "deleted": False, "place": "", "flag": "", "class": ""}
+             "source": "import", "updated_at": written.strftime("%Y-%m-%dT%H:%M:%S"), "deleted": False, "place": "", "flag": "", "class": "", "bundle": ""}
         r.update(extra)
+        r["_scene"] = t["ZSCENE"]
         r["_tagclass"] = "want" if "wants" in names else "need" if "needs" in names else ""
         ledger.append(r)
         return r
@@ -287,7 +291,7 @@ def main(db_path, out_path):
         top = ensure("expense", "Others", "🔔")
         ledger.append({"id": new_id(s["ZSUBACCOUNTID"]), "ts": when.strftime("%Y-%m-%dT%H:%M"), "type": "expense", "amount": round(abs(s["ZCURRENCYAMOUNT"]), 2), "currency": people[pid]["currency"],
                        "account": pid, "to_account": "", "to_amount": "", "category": top, "subcategory": ensure("expense", "Written off", "🕊️", top), "note": ("Written off: " + remark).strip(": "),
-                       "tags": "", "source": "import", "updated_at": when.strftime("%Y-%m-%dT%H:%M:%S"), "deleted": False, "place": "", "flag": "written off in MoneyThings: the date is assumed", "class": "", "_tagclass": ""})
+                       "tags": "", "source": "import", "updated_at": when.strftime("%Y-%m-%dT%H:%M:%S"), "deleted": False, "place": "", "flag": "written off in MoneyThings: the date is assumed", "class": "", "bundle": "", "_tagclass": "", "_scene": home})
 
     # ---- need or want -----------------------------------------------------
     by_id = {(c["parent"], c["id"]): c for c in out_cats}
@@ -327,15 +331,32 @@ def main(db_path, out_path):
             when = local(t)
             ledger.append({"id": new_id("5e7" + hashlib.md5(f"{a['id']}|{round(t)}".encode()).hexdigest()[:12]), "ts": when.strftime("%Y-%m-%dT%H:%M"), "type": "set", "amount": round(v, 2), "currency": a["currency"],
                            "account": a["id"], "to_account": "", "to_amount": "", "category": "", "subcategory": "", "note": "Balance set in MoneyThings", "tags": "", "source": "import",
-                           "updated_at": when.strftime("%Y-%m-%dT%H:%M:%S"), "deleted": False, "place": "", "flag": "", "class": "", "_tagclass": "", "_at": t})
+                           "updated_at": when.strftime("%Y-%m-%dT%H:%M:%S"), "deleted": False, "place": "", "flag": "", "class": "", "bundle": "", "_tagclass": "", "_at": t})
         last_t, last_v = moments[-1] if moments else (START, 0)
         sub_id = sub_of[a["id"]]["ZSUBACCOUNTID"]
         mt_now[a["id"]] = last_v + sum((t["ZACCOUNTCURRENCYAMOUNT"] or 0) for t in tx_rows if t["ZSUBACCOUNTID"] == sub_id and not t["ZPENDING"] and local(t["ZFLOWTIME"]) <= now and t["ZFLOWTIME"] > last_t)
+
+    # ---- bundles: one for each scene other than the everyday one ------------
+    bundles = []
+    spending = [r for r in ledger if r["type"] in ("expense", "refund")]
+    for pk, name in scene_name.items():
+        mine = [r for r in spending if r.get("_scene") == pk]
+        if pk == home or not mine or not scene_id[pk]:
+            continue
+        lead = re.match(r"^[^\x00-\x7f\s]+", name)
+        bundles.append({"id": scene_id[pk], "name": re.sub(r"^[^\x00-\x7f\s]+\s*", "", name) or name, "icon": lead.group(0) if lead else "🧳",
+                        "from": min(r["ts"] for r in mine)[:10], "to": max(r["ts"] for r in mine)[:10], "archived": False})
+        for r in mine:
+            r["bundle"] = scene_id[pk]
+    for r in spending:   # everyday entries that fall on a trip's days stay out of it, as they were in MoneyThings
+        if not r["bundle"] and any(b["from"] <= r["ts"][:10] <= b["to"] for b in bundles):
+            r["bundle"] = "-"
 
     # What Blip will show: rows in time order; within one minute a set comes after the other entries.
     for r in ledger:
         r.pop("_tagclass", None)
         r.pop("_at", None)
+        r.pop("_scene", None)
     blip_now = {a["id"]: a["opening"] for a in accounts}
     blip_now.update({p: 0 for p in people})
     for r in sorted(ledger, key=lambda r: (r["ts"], r["type"] == "set")):
@@ -365,7 +386,7 @@ def main(db_path, out_path):
 
     ledger.sort(key=lambda r: r["ts"])
     out = {"blip_import": 1, "made": now.strftime("%Y-%m-%dT%H:%M"), "accounts": accounts + list(people.values()), "categories": out_cats, "budgets": [], "rates": rate_rows,
-           "goals": [], "pots": [], "notes": [], "ledger": ledger}
+           "goals": [], "pots": [], "bundles": bundles, "notes": [], "ledger": ledger}
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
 
@@ -398,6 +419,12 @@ def main(db_path, out_path):
             by_month[r["ts"][:7]][1] += v if r["type"] == "expense" else -v
     for m in sorted(by_month):
         say(f"  {m}  {by_month[m][0]:>4} expenses  {by_month[m][1]:>12,.0f}")
+    say("")
+    say("Bundles (from MoneyThings scenes):")
+    for b in bundles:
+        inside = [r for r in ledger if r.get("bundle") == b["id"]]
+        say(f"  {b['icon']} {b['name']:<28} {b['from']} to {b['to']}  {len(inside):>3} entries  {sum(r['amount'] if r['type'] == 'expense' else -r['amount'] for r in inside):>10,.0f}")
+    say(f"  Everyday entries on those days, kept out: {sum(1 for r in ledger if r.get('bundle') == '-')}")
     say("")
     say(f"Flagged for the owner to check: {sum(1 for r in ledger if r['flag'])}")
     for r in ledger:

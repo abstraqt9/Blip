@@ -14,7 +14,7 @@ let state = null;
 let version = 0;
 const memo = new Map();
 
-const blankSync = () => ({ link: null, sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, notes: 0 }, skipped: [] });
+const blankSync = () => ({ link: null, sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, bundles: 0, notes: 0 }, skipped: [] });
 
 function load() {
   try {
@@ -28,6 +28,7 @@ function load() {
         if (!Array.isArray(s.goals)) s.goals = [];
         if (!Array.isArray(s.notes)) s.notes = [];
         if (!Array.isArray(s.pots)) s.pots = [];
+        if (!Array.isArray(s.bundles)) s.bundles = [];
         if (!s.prefs) s.prefs = {};
         if (!s.seen) s.seen = {};
         // Sample data is not the owner's: when a newer sample set ships, replace it.
@@ -171,6 +172,7 @@ export function saveTransaction(tx) {
     category: tx.category || '', subcategory: tx.subcategory || '', note: tx.note || '',
     tags: tx.tags || '', source: 'app', updated_at: stamp(), deleted: false,
     class: tx.class === 'need' || tx.class === 'want' ? tx.class : '',
+    bundle: tx.bundle || '',
     place: (tx.place || '').trim(), flag: '',   // a row saved here has been seen by the owner, so any flag is cleared
   });
 }
@@ -234,6 +236,67 @@ export function defaultClass(catId, subId) {
   return (sub && sub.class) || (c && c.class) || '';
 }
 export const classOf = (t) => (t.type !== 'expense' && t.type !== 'refund' ? '' : t.class || defaultClass(t.category, t.subcategory));
+
+// ---- bundles: a stretch of days with a name (a trip, an event) -----------
+
+export const bundles = () => state.bundles.filter((b) => !b.archived).sort((a, b) => (a.from < b.from ? 1 : -1));
+export const bundle = (id) => state.bundles.find((b) => b.id === id && !b.archived);
+export const bundleDays = (b) => Math.round((dateOf(b.to) - dateOf(b.from)) / 86400000) + 1;
+// The bundle an entry belongs to: the one it names, else the one covering its date (the shortest, if two overlap).
+export function bundleOf(t) {
+  if (t.type !== 'expense' && t.type !== 'refund') return null;
+  if (t.bundle === '-') return null;
+  if (t.bundle) return bundle(t.bundle) || null;
+  const day = dayKey(t.ts);
+  let best = null;
+  for (const b of state.bundles) if (!b.archived && b.from <= day && day <= b.to && (!best || bundleDays(b) < bundleDays(best))) best = b;
+  return best;
+}
+export function saveBundle(b, f) {
+  const values = { name: f.name.trim(), icon: f.icon || '', from: f.from, to: f.to };
+  if (b) Object.assign(b, values);
+  else {
+    let id = slug(f.name);
+    while (state.bundles.some((x) => x.id === id)) id += '-' + newId().slice(0, 3);
+    b = { id, ...values, archived: false };
+    state.bundles.push(b);
+  }
+  dirty('bundles'); changed();
+  return b;
+}
+export function archiveBundle(b) { b.archived = true; dirty('bundles'); changed(); }
+// Put one entry into a bundle (its id), take it out of every bundle ('-'), or go back to deciding by date ('').
+export function setBundle(id, value) {
+  const cur = transactions().find((t) => t.id === id);
+  if (!cur || (cur.bundle || '') === value) return;
+  const { _p, ...row } = cur;
+  append({ ...row, bundle: value, updated_at: stamp() });
+}
+// Everything a bundle's page shows: its entries, the total, the split by category and by day,
+// and what the same number of ordinary days usually costs (from the 90 days before it began).
+export function bundleStats(b) {
+  return cached('bundle:' + b.id, () => {
+    const rows = [], left = [], cats = new Map(), days = new Map();
+    let total = 0, count = 0, usual = 0;
+    const before = addDays(b.from, -90);
+    for (const t of transactions()) {
+      if (t.type !== 'expense' && t.type !== 'refund') continue;
+      const day = dayKey(t.ts), v = toInr(t.amount, t.currency, day) * (t.type === 'refund' ? -1 : 1);
+      const mine = bundleOf(t);
+      if (mine === b) {
+        rows.push(t); total += v; if (t.type === 'expense') count++;
+        cats.set(t.category, (cats.get(t.category) || 0) + v);
+        days.set(day, (days.get(day) || 0) + v);
+      } else if (day >= b.from && day <= b.to && t.bundle === '-') left.push(t);
+      else if (!mine && day >= before && day < b.from) usual += v;
+    }
+    const n = bundleDays(b);
+    const byDay = [];
+    for (let i = 0; i < Math.min(n, 60); i++) { const day = addDays(b.from, i); byDay.push({ day, spent: Math.max(0, days.get(day) || 0) }); }
+    const byCat = [...cats.entries()].map(([id, value]) => ({ c: category(id) || { id, name: 'Other', color: '', icon: '' }, value })).filter((x) => x.value > 0).sort((x, y) => y.value - x.value);
+    return { rows, left, total, count, byCat, byDay, days: n, usualPerDay: usual / 90 };
+  });
+}
 
 // ---- pots: money set aside inside a real account ------------------------
 
@@ -322,7 +385,7 @@ export function setLink(v) { state.sync.link = v; save(); }
 // Rows are checked like rows read from the Sheet, added to what is here, and queued for upload.
 export function importFile(file) {
   if (!file || file.blip_import !== 1 || !Array.isArray(file.ledger)) throw new Error('That is not a Blip import file.');
-  if (state.mode !== 'real') state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], notes: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: blankSync() };
+  if (state.mode !== 'real') state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: blankSync() };
   const result = { added: 0, already: 0, skipped: [] };
   for (const tab of REFERENCE_TABS) {
     const byKey = new Map(state[tab].map((r) => [KEY[tab](r), r]));
@@ -353,7 +416,7 @@ export function importFile(file) {
 
 // Leave sample mode: empty tables, ready for the first pull or an import.
 export function enterRealMode(sheetId = '') {
-  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], notes: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
+  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
   changed();
 }
 
@@ -549,7 +612,7 @@ export function allTags() {
 
 // The ledger tab as CSV text, columns in schema order.
 export function ledgerCsv() {
-  const cols = ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class'];
+  const cols = ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class', 'bundle'];
   const esc = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   return [cols.join(','), ...state.ledger.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
 }

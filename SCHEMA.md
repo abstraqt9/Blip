@@ -38,6 +38,7 @@ are equal, the lower one in the tab).
 | `place` | text or blank | Where the money was spent (shop, cafe, site). Filled only when the owner said where; never guessed. |
 | `flag` | text or blank | Why the row needs the owner to look at it, in a few words ("guessed category"). Blank means nothing to check. |
 | `class` | `need` \| `want` \| blank | Blank follows the category's default. Fill it only to overrule the default for this one expense. |
+| `bundle` | bundle id \| `-` \| blank | Blank: the entry belongs to whichever bundle covers its date. An id: it belongs to that bundle whatever its date. `-`: it belongs to none. |
 
 ### How each type moves money
 
@@ -184,6 +185,25 @@ a ledger entry, so pots have no history.
 Free balance of an account = its balance minus the `saved` of its open pots.
 When a writer has to guess which account paid for something, it compares the
 amount with the free balance, not the full one.
+
+## `bundles`
+
+A bundle is a stretch of days with a name: a trip, an event. Every expense
+dated from `from` to `to` belongs to it without being labelled. One ledger row
+can overrule that in its `bundle` column. If two bundles overlap, the shorter
+one wins. A bundle is not a tag: it has dates and it ends.
+
+| Column | Meaning |
+|---|---|
+| `id` | Stable lower-case id (`goa-trip`). |
+| `name` | What it is called. |
+| `icon` | A single emoji, or blank. |
+| `from` | First day, `YYYY-MM-DD`. |
+| `to` | Last day, on or after `from`. |
+| `archived` | TRUE removes the bundle; its entries go back to being ordinary spending. |
+
+When the owner says in chat "I'm in Shangarh from the 20th to the 24th", add
+one row here. Do not tag or mark the individual expenses.
 
 ## `notes`
 

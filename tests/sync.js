@@ -112,7 +112,7 @@ const text = (p) => p.textContent('main');
   google.reset();
   const a = await device(browser, base);
   await connect(a);
-  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,notes,schema', 'connecting sets up the nine tabs in the Sheet');
+  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,bundles,notes,schema', 'connecting sets up the ten tabs in the Sheet');
   check(google.tab('schema').length > 30, 'the schema tab is filled in');
   check(ledgerRows().length === 0, 'no sample transaction reaches the Sheet');
   check(google.tab('accounts').length === 1, 'no sample account reaches the Sheet');
@@ -292,7 +292,7 @@ const text = (p) => p.textContent('main');
   //     a refund, an archived account, dollars, and a person who has been repaid in full.
   const e = await device(browser, base);
   const acc = (id, name, kind, currency = 'INR', extra = {}) => ({ id, name, kind, currency, opening: 0, archived: false, icon: '', ...extra });
-  const rich = { blip_import: 1, budgets: [], goals: [], pots: [], notes: [], rates: [{ date: '2026-05-01', usd_inr: 96.5 }, { date: '2026-12-01', usd_inr: 92.4 }],
+  const rich = { blip_import: 1, budgets: [], goals: [], pots: [], notes: [], bundles: [{ id: 'trip', name: 'Hill trip', icon: '🏔️', from: '2026-11-02', to: '2026-11-04', archived: false }], rates: [{ date: '2026-05-01', usd_inr: 96.5 }, { date: '2026-12-01', usd_inr: 92.4 }],
     accounts: [acc('bank', 'Bank', 'bank', 'INR', { opening: 5000 }), acc('usd', 'Dollar wallet', 'wallet', 'USD'), acc('stocks', 'US stocks', 'investment', 'USD'), acc('funds', 'Funds', 'investment'), acc('old', 'Old bank', 'bank', 'INR', { archived: true }),
       acc('p-rtj', 'Rtj', 'receivable'), acc('p-sayan', 'Sayan', 'receivable')],
     categories: [{ id: 'food', name: 'Food', parent: '', type: 'expense', color: '#FF9153', icon: '🥘', class: '' }, { id: 'others', name: 'Others', parent: '', type: 'expense', color: '#8B9199', icon: '🔔', class: '' },
@@ -306,13 +306,15 @@ const text = (p) => p.textContent('main');
   await e.setInputFiles('#import-file', { name: 'rich.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rich)) });
   await e.waitForFunction(() => /Imported 12 transactions/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
   const broken = [];
-  for (const route of ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs']) {
+  for (const route of ['home', 'activity', 'insights', 'budgets', 'networth', 'bundles', 'wallet', 'people', 'categories', 'prefs']) {
     await e.goto(base + '#' + route); await e.waitForSelector('h1'); await e.waitForTimeout(150);
     if (/hit a problem/.test(await text(e))) broken.push(route);
   }
   check(broken.length === 0 && e.errors.length === 0, 'every screen draws import-shaped data' + (broken.length || e.errors.length ? ': ' + [...broken, ...e.errors].join(' | ') : ''));
   await e.goto(base + '#people');
   check(/written off/.test(await text(e)) && /settled|closed/.test(await text(e)), 'written-off and repaid loans both show on Lent and borrowed');
+  await e.goto(base + '#bundles'); await e.waitForSelector('.bundlecard');
+  check(/Hill trip/.test(await text(e)) && /₹2,250/.test(await e.textContent('.bundlecard')), 'an imported bundle gathers the spending on its days (250 + the 2,000 written off)');
   await e.goto(base + '#wallet');
   check((await text(e)).includes('₹455') && (await text(e)).includes('₹9,000') && !(await text(e)).includes('Old bank'), 'balances set by hand are honoured (−665, then +120 and +1,000), and an archived account is hidden');
 

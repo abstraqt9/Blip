@@ -106,7 +106,7 @@ export function txView(t) {
     const back = t.type === 'refund';
     return {
       title: t.note || (back ? 'Refund' : sub ? sub.name : c ? c.name : 'Transaction'),
-      meta: [back ? 'Refund' : '', path, t.place, accName].filter(Boolean).join(' · '),
+      meta: [back ? 'Refund' : '', path, t.place, accName, (() => { const b = S.bundleOf(t); return b ? `${b.icon || ''} ${b.name}`.trim() : ''; })()].filter(Boolean).join(' · '),
       amount: F.money(t.type === 'expense' ? -t.amount : t.amount, t.currency, { sign: 'always' }),
       sub: approx,
       positive: t.type !== 'expense',

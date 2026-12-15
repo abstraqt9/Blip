@@ -36,7 +36,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   const save = async () => { await p.click('.sheethead .btn.primary'); await p.waitForTimeout(150); };
   const hero = () => p.textContent('.hero');
 
-  for (const route of ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs']) {
+  for (const route of ['home', 'activity', 'insights', 'budgets', 'networth', 'bundles', 'wallet', 'people', 'categories', 'prefs']) {
     await p.goto(base + '#' + route);
     await p.waitForSelector('h1');
   }
@@ -278,6 +278,46 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.account('zoya').name = window.__name; });
   await p.click('.tabs a[href="#wallet"]'); await p.waitForSelector('.pots');
   check((await p.locator('.rowmain').count()) > 3, 'a screen that fails says so, and the rest of the app keeps answering');
+
+  // Bundles: a stretch of days gathers its spending; one entry can be taken out or put in by hand.
+  await p.goto(base + '#bundles'); await p.waitForSelector('.bundlecard');
+  check(/Goa trip/.test(await p.textContent('.bundlecard')) && /5 days/.test(await p.textContent('.bundlecard')), 'the sample trip is a bundle with its dates');
+  await p.click('button:has-text("New bundle")');
+  await p.click('.sheet button[type="submit"]');
+  check(/Give the bundle a name/.test(await p.textContent('.sheet .error')), 'a bundle needs a name');
+  await p.fill('#bundle-name', 'Exam week');
+  await p.click('#bundle-from'); await p.click('.when .chip:has-text("Yesterday")'); await p.click('.when .btn.primary');
+  check(/2 days/.test(await p.textContent('.catpreview')), 'its first and last day are picked from a calendar');
+  await p.click('.sheet button[type="submit"]');
+  await p.waitForSelector('.bundlehead');
+  const inBundle = () => p.evaluate(async () => { const S = await import('./js/store.js'); const b = S.bundles().find((x) => x.name === 'Exam week'); const st = S.bundleStats(b); return { total: Math.round(st.total), rows: st.rows.length, left: st.left.length }; });
+  const b0 = await inBundle();
+  check(b0.rows > 0 && /Exam week/.test(await p.textContent('.bundlehead')) && (await p.locator('.recent .row.tx').count()) === b0.rows, 'a new bundle takes in what was already spent on its days');
+  await p.click('.fab');
+  for (const k of ['2', '5', '0']) await key(k);
+  await p.fill('#tx-note', 'Bundle test');
+  await save();
+  const b1 = await inBundle();
+  check(b1.total - b0.total === 250 && b1.rows === b0.rows + 1, 'a new expense dated inside a bundle joins it without being told to');
+  await p.click('.recent .row.tx:has-text("Bundle test")');
+  await p.click('.morebtn');
+  check(/Exam week · from the date/.test(await p.textContent('#tx-bundle')), 'the entry shows which bundle its date puts it in');
+  await p.click('#tx-bundle'); await p.click('.picker .row:has-text("No bundle")');
+  await save();
+  const b2 = await inBundle();
+  check(b2.total === b0.total && b2.left === 1 && /1 on these days was kept out/.test(await p.textContent('main')), 'an entry can be taken out of a bundle, and the bundle says so');
+  await p.goto(base + '#home'); await p.waitForSelector('.bundlestrip');
+  check(/Exam week/.test(await p.textContent('.bundlestrip')) && /day 2 of 2/.test(await p.textContent('.bundlestrip')), 'Home shows a bundle that is happening now');
+  await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
+  await p.click('.row.tx:has-text("Bundle test")');
+  check((await p.locator('#tx-bundle').count()) === 1, 'an entry with a bundle set by hand opens with its details showing');
+  await p.click('#tx-bundle'); await p.click('.picker .row:has-text("Goa trip")');
+  await save();
+  check(/Goa trip/.test(await p.textContent('.row.tx:has-text("Bundle test")')), 'an entry can be put into a bundle from outside its dates');
+  await p.goto(base + '#bundles'); await p.waitForSelector('.bundlecard');
+  await p.click('[aria-label="Open Exam week"]'); await p.click('.bundlehead button:has-text("Edit")');
+  await p.click('.sheet button:has-text("Remove this bundle")'); await p.click('.sheet button:has-text("Tap again")');
+  check(!/Exam week/.test(await p.textContent('main')) && (await p.locator('.bundlecard').count()) === 1, 'a bundle can be removed, leaving its entries as ordinary spending');
 
   // Reordering accounts: the new order holds in Wallet, on Home and after a reload.
   await p.goto(base + '#wallet'); await p.waitForSelector('.pots');
