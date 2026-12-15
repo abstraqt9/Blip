@@ -81,25 +81,56 @@ function highlights(month) {
   return out;
 }
 
-// A row of small tiles. On a phone it scrolls sideways. On a wide screen the tiles share the width
-// evenly and, when they cannot fit in one row, split into rows of equal length (six become three
-// and three, never five and one). `min` is the narrowest a tile may get.
-function Tiles({ count, min = 150, children }) {
+// Where to break a line of tiles into rows. `needs` is the width each tile's text needs. Uses as few
+// rows as will hold every tile at that width, and of the ways to do that, the one whose fullest row
+// is least full, so the rows come out as even as the text allows. Returns the indexes that start a new row.
+function tileRows(needs, room, gap) {
+  const n = needs.length;
+  const upto = [0];
+  for (const w of needs) upto.push(upto[upto.length - 1] + w);
+  const span = (i, j) => upto[j] - upto[i] + gap * (j - i - 1);   // width of tiles i..j-1 side by side
+  let best = [null, Array.from({ length: n + 1 }, (_, j) => ({ w: j ? span(0, j) : 0, cut: [] }))];
+  for (let rows = 1; rows <= n; rows++) {
+    const now = best[rows];
+    if (now[n].w <= room || rows === n) return now[n].cut;
+    const next = Array.from({ length: n + 1 }, () => ({ w: Infinity, cut: [] }));
+    for (let j = rows + 1; j <= n; j++) {
+      for (let i = rows; i < j; i++) {                              // the last row holds tiles i..j-1
+        const w = Math.max(now[i].w, span(i, j));
+        if (w < next[j].w) next[j] = { w, cut: [...now[i].cut, i] };
+      }
+    }
+    best[rows + 1] = next;
+  }
+  return [];
+}
+
+// A row of small tiles. On a phone it scrolls sideways. On a wide screen it stays on one row for as
+// long as every tile's text fits; when it cannot, it takes a second row and shares the tiles between
+// the rows as evenly as their text allows. Each tile is as narrow as its text, and the tiles of a row
+// share what is left over, so no single tile is stretched to fill the row.
+function Tiles({ children }) {
   const box = useRef(null);
-  const [per, setPer] = useState(count);
+  const [cuts, setCuts] = useState('');
+  const tiles = [].concat(children).flat(Infinity).filter(Boolean);
   useEffect(() => {
     const el = box.current;
-    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    if (!el) return undefined;
     const fit = () => {
-      const most = Math.max(1, Math.floor((el.clientWidth + 10) / (min + 10)));   // how many fit side by side
-      setPer(Math.ceil(count / Math.ceil(count / most)));                          // spread evenly over the rows needed
+      const kids = [...el.querySelectorAll(':scope > .mini')];
+      if (!kids.length || getComputedStyle(el).flexWrap !== 'wrap') return;     // the phone layout scrolls instead
+      const needs = kids.map((k) => { const keep = k.style.cssText; k.style.flex = '0 0 auto'; k.style.width = 'max-content'; const w = Math.ceil(k.getBoundingClientRect().width); k.style.cssText = keep; return w; });
+      const next = tileRows(needs, el.clientWidth, 10).join(',');
+      setCuts((old) => (old === next ? old : next));
     };
     fit();
-    const watch = new ResizeObserver(fit);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [count, min]);
-  return html`<div class="scroller" ref=${box} style=${{ '--per': per }}>${children}</div>`;
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    if (watch) watch.observe(el);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);   // widths change once the typeface arrives
+    return () => { if (watch) watch.disconnect(); };
+  });
+  const starts = new Set(cuts ? cuts.split(',').map(Number) : []);
+  return html`<div class="scroller" ref=${box}>${tiles.map((t, i) => (starts.has(i) ? [html`<i class="rowbreak" aria-hidden="true"></i>`, t] : t))}</div>`;
 }
 
 // ---- Home: what Blip noticed, the budget, goals ---------------------------
@@ -411,7 +442,7 @@ export function Home({ ui }) {
 
       ${S.realAccounts().length > 0 && html`<section class="wide">
         <${CardHead} title="Accounts" href="#wallet" link="Wallet" />
-        <${Tiles} count=${S.realAccounts().length} min=${146}>
+        <${Tiles}>
           ${S.realAccounts().map((a) => html`<button type="button" class="mini" onClick=${() => ui.showAccount(a.id)}>
             <${Glyph} row=${a} fallback="wallet" size=${32} />
             <span class="meta">${a.name}</span>
@@ -424,7 +455,7 @@ export function Home({ ui }) {
 
       ${facts.length > 0 && html`<section class="wide">
         <${CardHead} title="Highlights" href="#insights" link="Insights" />
-        <${Tiles} count=${facts.length} min=${158}>
+        <${Tiles}>
           ${facts.map((f) => html`<div class="mini fact"><span class="meta">${f.k}</span><span class="num">${f.v}</span><span class="tiny dim">${f.d}</span></div>`)}
         <//>
       </section>`}

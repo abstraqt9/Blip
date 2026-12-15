@@ -254,6 +254,7 @@ a.more:hover { color: var(--text); }
 .avatar.sm { width: 32px; height: 32px; border-radius: 16px; font-size: 13px; }
 .tiles .card { gap: 4px; padding: 14px 16px; }
 .scroller { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px; }
+.rowbreak { display: none; }
 .mini { flex: none; width: 148px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; border: 0; border-radius: 18px; background: var(--card); text-align: left; box-shadow: var(--card-shadow); }
 .mini .tile { margin-bottom: 4px; }
 .mini .strong { font-size: 16px; }
@@ -596,8 +597,11 @@ input::placeholder { color: var(--dim); opacity: 1; }
   .sheet { border-radius: 24px; border-bottom: 1px solid var(--line); max-height: calc(100% - 48px); }
   .chips { margin-inline: 0; padding-inline: 0; flex-wrap: wrap; overflow: visible; }
   .scroller { margin-inline: 0; padding-inline: 0; overflow: visible; flex-wrap: wrap; }
-  /* --per is set by the Tiles component: how many tiles share each row. */
-  .scroller .mini, .scroller .mini.fact { width: auto; min-width: 0; flex: 1 1 calc((100% - (var(--per, 6) - 1) * 10px) / var(--per, 6) - 0.5px); }
+  /* Each tile is as wide as its text needs; the tiles of a row share the space left over. The Tiles
+     component decides where a new row starts and marks it with .rowbreak. */
+  .scroller .mini, .scroller .mini.fact { width: auto; min-width: 0; flex: 1 1 auto; }
+  .scroller .mini > * { white-space: nowrap; }
+  .scroller .rowbreak { display: block; flex-basis: 100%; height: 0; margin-bottom: -10px; }
   .toasts { bottom: 28px; }
   .pillrow { display: none; }
 }
