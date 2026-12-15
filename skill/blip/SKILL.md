@@ -41,13 +41,22 @@ Do this once per conversation, before the first write or answer.
 3. **Read the `claude` tab if there is one** (`claude!A:B`). It holds the owner's standing
    instructions to you in plain words: default account, habits, things they have corrected
    before. They outrank the defaults in this skill. See "Standing instructions" below.
-4. **Read the ledger's header row** (`ledger!1:1`). Build every row by column name from this
-   header, not from a remembered order: the app adds columns over time, always at the end.
-   Leave any column you do not recognise blank.
+4. **Read the ledger's header row and its last 150 rows or so.** To reach the end without
+   reading everything: the spreadsheet's properties give the `ledger` tab's row count; read
+   `ledger!A1:Z1`, then the last 150 rows up to that count (if they come back empty, the tab has
+   spare rows at the bottom: step further up). Build every row by column name from the header,
+   not from a remembered order: the app adds columns over time, always at the end. Leave any
+   column you do not recognise blank.
 
-The Sheet's own `schema` tab is the full, current contract (one line per column, written by the
-app). This skill summarises it; if the two disagree, the `schema` tab is right. Read it before
-writing to a tab you have not used in this conversation.
+   The recent rows are worth their cost. They show how the owner files things (the best guide
+   to a category or an account), they are where corrections land, and they are how you notice
+   that something is already logged.
+5. **Read `budgets!A:B`** (one row): the monthly budget, for judging what is a large one-off.
+
+The Sheet's own `schema` tab (`schema!A:D`, one line per column, written by the app) is the
+full, current contract. This skill summarises it. You do not need to read it routinely; read
+the lines for a tab when something does not match what this skill says, such as a column you do
+not recognise, and trust the `schema` tab over the skill.
 
 ## Logging a transaction
 
@@ -55,7 +64,7 @@ Append one row to `ledger`. The columns:
 
 | Column | What to write |
 |---|---|
-| `id` | 8 random lower-case letters and digits, starting with a letter (a digits-only id can be turned into a number by Sheets). New for every transaction. |
+| `id` | 8 random lower-case letters and digits, starting with a letter. New for every transaction. (This goes for every id you make in any tab: one that is all digits, or looks like `12e45678`, can be turned into a number by Sheets.) |
 | `ts` | When it happened, the owner's local time, `YYYY-MM-DDTHH:MM`. See "When" below. |
 | `type` | `expense`, `income`, `transfer`, `refund` or `set`. See "Which type". |
 | `amount` | A number above zero, in the currency of `account`. Never negative: direction comes from `type`. |
@@ -63,9 +72,9 @@ Append one row to `ledger`. The columns:
 | `account` | Account id. Expense: paid from. Income, refund: received into. Transfer: sent from. |
 | `to_account` | Transfer only: the account id it went to. Else blank. |
 | `to_amount` | Transfer between currencies only: what arrived, in the receiving account's currency. Else blank. |
-| `category` | Top-level category id. Blank for transfers. |
+| `category` | Top-level category id: one of type `expense` for an expense or refund, of type `income` for income. Blank for transfers. |
 | `subcategory` | Sub-category id under that category, or blank. |
-| `note` | The thing itself in the owner's words, short: `brownie`, `auto to station`. Their notes are items, not shops. |
+| `note` | The thing itself in the owner's words, short: `brownie`, `auto to station`. Their notes are items, not shops. For what is not a purchase, what it was: `lent to Rohan`, `Upwork withdrawal`, `client payment`; for a refund, the item that came back (`tshirt`). |
 | `tags` | Comma-separated, no `#`, only if the owner gives a tag. |
 | `source` | `claude` |
 | `updated_at` | Now, `YYYY-MM-DDTHH:MM:SS`. |
@@ -76,15 +85,19 @@ Append one row to `ledger`. The columns:
 | `bundle` | Blank (a trip is recognised by its dates). |
 | `budget` | Blank, unless the owner says to leave this one out of the monthly budget (`out`), or to count it (`in`). |
 
-Write numbers as numbers and FALSE as a boolean, not as text.
+Write numbers as numbers and FALSE as a boolean, not as text. If your Sheets tool offers a
+choice of input mode, use raw (store exactly what is sent): it is the mode that cannot turn a
+`ts` into a date.
 
 ### Which type
 
 - **Spent money** → `expense`.
 - **Earned or received money that is theirs** (salary, stipend, client payment, interest) → `income`.
 - **Money back for something they bought** → `refund`, with the category of the original
-  purchase. It lowers spending there and is not income. The test: was the original outflow
-  logged as an expense here? If not (a tax refund on tax never logged), it is `income`.
+  purchase, into the account that paid for it unless they say otherwise. It lowers spending
+  there and is not income. The test: was the original outflow logged as an expense here? Look
+  for it in the recent rows; if it is not there and they do not say it was logged, ask. If it
+  never was (a tax refund on tax never logged), it is `income`.
 - **Money moved between their own accounts** (bank to wallet, bank to investments, a payout
   service to the bank) → `transfer`. It never counts as spending.
 - **Lending and borrowing** → `transfer` too, with the person as one side. This matters: money
@@ -109,11 +122,36 @@ A transfer between a dollar and a rupee account needs `to_amount`: what actually
 the owner gave only one side, ask for the other only if it matters to them; otherwise convert at
 the latest rate in the `rates` tab and flag it ("amount arriving estimated at 92.05").
 
+### Is it already there?
+
+Before writing, look through the recent rows (latest version of each `id`, see "Correcting and
+deleting") for the same thing: the same amount, the same day, the same kind of entry. The owner
+also logs in the app, and sometimes tells you about something they have just entered there.
+
+- **A match on amount, day and what it was** → do not write. Show them the entry that is there
+  and ask whether this is a second one.
+- **The same thing on another day** (a brownie yesterday, a brownie today) is a habit, not a
+  duplicate: write it. If the earlier one was within the last day or so and their message does
+  not say when this one happened, add a clause naming the earlier one ("there is also one from
+  yesterday 2:06 am; say if this is the same"), since a late-night purchase is often reported
+  the next morning.
+
+A double entry is worse than a question here: it inflates the month and the owner will not know.
+
 ### Which account
 
 Use the account the owner names (match loosely: "hdfc", "from IDFC", "cash", "gpay"). When
 they name none, follow their standing instructions in the `claude` tab. If those say nothing,
 use the account of their most recent similar entry and flag that you assumed it.
+
+A standing instruction can depend on a balance ("if it is more than HDFC holds, use IDFC").
+Working a balance out means reading the whole ledger (see `references/reading.md`), which is
+far too much for every chai. So check only when the amount could plausibly be more than the
+account holds: as a guide, when it is large against their usual entries or against the monthly
+budget. Below that, use the default without checking. What an account can afford is its free
+balance: its balance minus the `saved` of its pots that are not archived (`pots` tab). Once you have a balance in a
+conversation, keep it and adjust it by what you write; do not read again. Such rules are about
+money going out.
 
 ### Which category
 
@@ -123,6 +161,8 @@ sub-category). Use ids, not names, and only ones that are not `archived`. Their 
 are the best guide: if "momos" was logged under Food › Snacks before, it goes there again.
 
 Do not invent a category. If nothing fits, use the nearest one, or their catch-all, and flag it.
+If the category is clear and only the sub-category is not (tea, and there is Coffee but no Tea),
+leave the sub-category blank; that is not a guess and needs no flag.
 If they are clearly asking for a new category ("put it under Gym"), add it (see
 `references/tabs.md`) and then use it.
 
@@ -130,10 +170,10 @@ If they are clearly asking for a new category ("put it under Gym"), add it (see
 
 - A time they state ("at 2am", "last night around 11") → that time. "Last night at 1am" means
   the early hours of today's date.
-- No time stated, and you know the current time → now. The app looks for habits by time of day
-  (late-night snacking), so a real time is worth having.
-- No time stated and you do not know the current time → the date with `T00:00`. Exactly
-  midnight means "time unknown" to the app. Never invent a time.
+- No time stated, it happened today, and you know the current time → now. The app looks for
+  habits by time of day (late-night snacking), so a real time is worth having.
+- No time stated and either you do not know the current time, or it was on another day → the
+  date with `T00:00`. Exactly midnight means "time unknown" to the app. Never invent a time.
 
 The owner lives in India; all times are India time.
 
@@ -150,7 +190,13 @@ The policy the owner chose:
   whether it was spending or a transfer, or a large amount where the account changes the
   picture.
 
-Following a standing instruction is not a guess and needs no flag.
+Following a standing instruction is not a guess and needs no flag, unless the instruction
+itself says to flag.
+
+**A large one-off.** The monthly budget is for ordinary spending. If an expense is large against
+it (more than about a quarter of the month's budget) and is not something that recurs (a
+repair, a fee, a device), log it as usual and ask in your reply whether to leave it out of the
+monthly budget. Do not set `budget` to `out` unasked: that is the owner's call.
 
 ### After writing
 
@@ -159,22 +205,37 @@ Reply with one line per entry, in the shape the app shows it, and say plainly wh
 ```
 Logged: −₹93 brownie · Food › Sweets · HDFC Bank · today 2:06 am
 Logged: −₹450 auto to station · Commute › Auto · Cash · yesterday 11:00 pm (assumed Commute; flagged to check)
+Logged: +$150 client payment · Freelance › Client projects · Upwork · today 10:30 am
+Logged: ₹2,000 lent to Rohan · IDFC First → Rohan · today 10:30 am (a transfer, not spending)
+Logged: $100 → ₹8,960 Upwork withdrawal · Upwork → HDFC Bank · today 10:30 am
+Logged: +₹899 refund · tshirt · Shopping › Clothes · HDFC Bank · today (takes it off Shopping; not income)
+Logged: −₹12,000 laptop repair · Life › Repairs · IDFC First · today 10:30 am (HDFC has ₹4,138 free, so IDFC as your rule says; flagged to check)
+Corrected: −₹39 brownie · Food › Sweets · HDFC Bank · yesterday 2:06 am (was ₹93)
+Deleted: −₹450 auto to station · Commute › Auto · Cash · yesterday 11:05 pm
+Added a repeat: −₹119 Spotify · Subscriptions › Music · HDFC Bank · every month, first on 5 Jan
 ```
 
-For the first write of a conversation, read the row back (the last row of `ledger`) and check
-that `ts` and `updated_at` came back as the same text you wrote and `amount` as a number. If
-Sheets turned a date into something else, tell the owner; do not carry on writing.
+Keep it to that. Add a sentence only for something they need to know or decide: what you
+assumed, a possible duplicate, a large one-off, an account you know would go below zero.
+
+For the first write to any tab in a conversation, read your row back before you reply (find it
+by its `id`, not by position: the app may append at the same moment) and check that dates and times came back as
+the same text you wrote, amounts as numbers, and TRUE or FALSE as booleans. If Sheets changed
+something, tell the owner; do not carry on writing.
 
 Several entries in one message: build all the rows and append them in one call.
 
 ## Correcting and deleting
 
-Find the entry: read the ledger's last 60 to 100 rows (read `ledger!A:A` for the row count, then
-the range) and match on what they describe. If it is not there, read further back. Then append:
+The ledger keeps every version of an entry. To see what is really there, group rows by `id`,
+keep the one with the latest `updated_at` in each group, and ignore the group if that row has
+`deleted` TRUE. Match what the owner describes against those, in the recent rows you already
+have; if it is not there, read further back. Then append:
 
-- **A correction:** the same `id`, every field as it was except what changed, `updated_at` now,
-  `source` `claude`. Clear `flag` if the correction settles what was flagged.
-- **A deletion:** the same row with `deleted` TRUE and `updated_at` now.
+- **A correction:** the same `id`, every field as in its latest version except what changed,
+  `updated_at` now, `source` `claude`. Clear `flag` if the correction settles what was flagged.
+- **A deletion:** the latest version again with `deleted` TRUE, `updated_at` now, `source`
+  `claude`.
 
 If two entries could be the one they mean, show both and ask which.
 
@@ -186,7 +247,9 @@ across chats and can be changed by telling you. Two columns: `rule` (plain words
 
 - Read it at the start. Follow it.
 - When the owner tells you something that should hold from now on ("always put Uber under
-  Commute › Cab", "HDFC is my default"), append a row. Say that you have noted it.
+  Commute › Cab", "HDFC is my default"), append a row in their words, naming accounts and
+  categories as the app shows them. Say that you have noted it. If it changes how past entries
+  would be filed, offer to refile them; do not do it unasked.
 - If the tab does not exist and they give you such a rule, create it with the header row
   `rule`, `since`, then add the rule.
 - Do not store amounts, balances or anything derived there. Rules only.

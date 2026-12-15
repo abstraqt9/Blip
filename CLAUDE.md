@@ -325,8 +325,9 @@ Agreed with the owner, in rough order (features first, connection later):
 1. Budgets rethought with the owner (the old numbers are stale), possibly a
    split of the month's total by need and want. Category limits are settled:
    they are goals.
-2. Chat logging for real: the skill is drafted (its first dry run was
-   still in progress when this was written), but the
+2. Chat logging for real: the skill has been through two dry runs by
+   fresh agents on an invented Sheet (every row valid; the one wrong
+   decision, a double entry, led to the "is it already there?" step), but the
    owner's live Sheet is not yet visible to the assistant's Google tools
    (it is not in either connected Google account), so nothing has been
    written to it from chat. Once it is shared: seed the `claude` tab with

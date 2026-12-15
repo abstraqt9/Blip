@@ -39,7 +39,8 @@ in `ts` order:
 - `transfer` out of it: subtract `amount`. Into it: add `to_amount` if set, else `amount`.
 - `set`: the balance becomes `amount`. (Within the same minute, a `set` applies last.)
 
-Free balance = balance minus `saved` of the account's open pots.
+Free balance = balance minus `saved` of the account's open pots. When they ask what an account
+holds, give the balance, and the free balance too if it has pots.
 
 **What a person owes.** A person is an account, and its balance follows the same sums. A
 `receivable` person with a positive balance owes the owner that much. A `payable` person's

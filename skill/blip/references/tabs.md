@@ -4,8 +4,12 @@ Everything except the ledger is an ordinary table: one row per thing, edited in 
 never removed; it is retired with `archived` TRUE. An `id` is never changed or reused, because
 ledger rows point at it.
 
-Before writing to one of these tabs, read its header row and build the row by column name. Read
-the matching lines of the `schema` tab if anything here seems out of date.
+Before writing to one of these tabs, read its header row and build the row by column name. If a
+header has a column this page does not mention, read that tab's lines in `schema!A:D` and trust
+them over this page.
+
+Every `id` you make starts with a letter (see SKILL.md). After your first write to a tab in a
+conversation, read the row back by its `id` and check it arrived as you wrote it.
 
 **To add:** append a row. **To change:** find the row (read the tab; it is small), then update
 that one cell or row. Do not rewrite the whole tab: a phone that has not synced yet may hold
@@ -80,7 +84,11 @@ is the judgement you are here for.
     `days` = `weekdays` counts Monday to Friday only; it is met when 7 days in 10 stay under.
   - `earn`: income of at least `limit` in the month (`period` = `month`).
 - Scope, all optional: `category`, `subcategory` (ids), and `word` (only expenses whose note
-  contains it, such as `chocolate`). All blank means all spending.
+  contains it, such as `chocolate`). All blank means all spending. A `subcategory` needs its
+  `category` filled too, since sub-category ids are only unique inside their parent.
+- Sub-category or word? Use the sub-category when the owner files the thing there consistently
+  (check the recent rows). Use `word` when it turns up across categories (a chocolate bought
+  with groceries and another as a snack). Tell them which you chose and what it will miss.
 
 "Keep food under 14,000 a month" is `cap`, `month`, `category` food. It shows on the app's
 Budgets screen as a limit and on Home as a goal: one object, two places.
@@ -100,8 +108,9 @@ on each day it falls due. You never add those rows.**
 - `note`: its name ("Spotify"). Each added entry carries it.
 - `every`: `week`, `month` or `year`. `step`: how many apart (month with 3 = quarterly). Usually 1.
 - `start`: `YYYY-MM-DD`, the first day it falls due. Monthly repeats keep that day of the month.
-  A `start` in the past makes the app add the missed ones, so for "from next month" give next
-  month's date.
+  A `start` in the past makes the app add every missed one at once. So by default give the
+  next day it falls due: if this month's day has already passed, that is next month. Say which
+  date you chose, and if this month's payment is not in the ledger, offer to log it.
 - `until`: optional last day. `check`: TRUE if the amount varies (a power bill), so each entry is
   added flagged for the owner to correct. `archived`: TRUE stops it.
 
@@ -123,8 +132,10 @@ When you have to work out which account can afford something, compare with the f
 Columns: `id`, `name`, `icon`, `from`, `to`, `archived`, `budget`.
 
 A stretch of days with a name. Every expense dated inside it belongs to it without being marked.
-When the owner says "I'm in Shangarh from the 20th to the 24th", append one row (`id` like
-`shangarh-trip`, dates `YYYY-MM-DD`). Do not tag the individual expenses.
+When the owner says "I'm in Shangarh from the 20th to the 24th", append one row: `id` like
+`shangarh-trip`, `name` as they would call it (`Shangarh`), `icon` one fitting emoji or blank,
+dates `YYYY-MM-DD`. Do not tag the individual expenses. Tell them that what they spend on those
+days will stay out of the monthly budget unless they want this one counted.
 
 - `budget` blank: what is spent in the bundle is left out of the monthly budget, the owner's
   choice for trips. `in`: it counts like any other spending.
