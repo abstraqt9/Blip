@@ -188,7 +188,7 @@ export const SCHEMA_DOC = [
   ['categories', 'icon', 'emoji or blank', 'Picture shown beside the category or sub-category, as a single emoji.'],
   ['categories', 'class', 'need | want | blank', 'Whether spending here is a need or a want by default. A sub-category left blank follows its parent. Expense categories only.'],
   ['categories', 'archived', 'TRUE | FALSE', 'TRUE hides the category or sub-category from the lists you choose from. Its past entries keep it and still count.'],
-  ['budgets', 'category', 'category id or *', 'The category this limit applies to. * means the whole month.'],
+  ['budgets', 'category', '*', 'Always *: the budget for the whole month. A limit on one category is a goal (kind cap, period month) in the goals tab; a category id written here is turned into that goal by the app and its amount set to 0.'],
   ['budgets', 'amount', 'number', 'Rupees per month.'],
   ['rates', 'date', 'YYYY-MM-DD', 'The day this rate applies from.'],
   ['rates', 'usd_inr', 'number', 'Rupees per dollar. Dollar spending is converted at the rate in force on its date. Dollar balances are valued at the latest rate.'],

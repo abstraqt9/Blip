@@ -119,8 +119,14 @@ category's, else none.
 
 | Column | Meaning |
 |---|---|
-| `category` | Category `id`, or `*` for the whole month. |
+| `category` | Always `*`: the whole month. |
 | `amount` | Rupees per month. |
+
+One row: the month's budget for all spending. A limit on one kind of spending
+("food under ₹14,000 a month") is a goal: `kind` `cap`, `period` `month`, in
+the `goals` tab, and nowhere else. A row here with a category `id` and an
+amount (an older version of the app, or another writer) is turned into that
+goal by the app, and the row's amount is set to 0.
 
 ## `rates`
 

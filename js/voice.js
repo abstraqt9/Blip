@@ -4,6 +4,7 @@
 
 import * as S from './store.js';
 import * as F from './format.js';
+import * as I from './insights.js';
 
 const hash = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
 // The same choice all day, a different one tomorrow.
@@ -53,8 +54,8 @@ export function afterSave(row) {
   const stats = S.monthStats(month);
   const cat = S.category(row.category), sub = row.subcategory && S.subcategory(row.category, row.subcategory);
   const name = (sub || cat || { name: 'that' }).name.toLowerCase();
-  const budget = cat ? S.budgetFor(cat.id) : 0, spent = cat ? stats.byCat[cat.id] || 0 : 0;
-  if (budget > 0 && spent >= budget && spent - value < budget) return `That finishes the ${cat.name.toLowerCase()} budget.`;
+  const crossed = I.monthLimits(month).find((l) => S.inScope(row, l.goal) && l.spent >= l.limit && l.spent - value < l.limit);
+  if (crossed) return `That takes ${crossed.label.toLowerCase()} past its limit for the month.`;
   const whole = S.budgetFor('*');
   if (whole > 0 && stats.spent >= whole && stats.spent - value < whole) return 'And that is the month\'s budget gone.';
   const same = S.transactions().filter((t) => t.type === 'expense' && S.monthKey(t.ts) === month && t.category === row.category && t.subcategory === row.subcategory).length;

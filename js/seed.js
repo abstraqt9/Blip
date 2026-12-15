@@ -43,7 +43,7 @@ export function starterCategories() {
 }
 
 // Raise this when the sample data changes, so devices still on sample data pick up the new set.
-export const SAMPLE_VERSION = 6;
+export const SAMPLE_VERSION = 7;
 
 export function seed(today) {
   const r = rng(20261212);
@@ -71,14 +71,6 @@ export function seed(today) {
   const categories = starterCategories();
   const budgets = [
     { category: '*', amount: 36000 },
-    { category: 'food', amount: 14000 },
-    { category: 'transport', amount: 3000 },
-    { category: 'shopping', amount: 4000 },
-    { category: 'bills', amount: 1500 },
-    { category: 'subscriptions', amount: 1500 },
-    { category: 'entertainment', amount: 1500 },
-    { category: 'health', amount: 2000 },
-    { category: 'education', amount: 1500 },
   ];
 
   const MONTHS = 12;
@@ -239,6 +231,8 @@ export function seed(today) {
     goal('g-weekday', 'Under ₹1,200 on most weekdays', 'cap', { period: 'day', limit: 1200, days: 'weekdays' }),
     goal('g-cabs', 'Keep cabs under ₹1,500 a month', 'cap', { category: 'transport', subcategory: 'cabs', period: 'month', limit: 1500 }),
     goal('g-earn', 'Earn ₹60,000 a month', 'earn', { period: 'month', limit: 60000 }),
+    goal('g-food', 'Keep food under ₹14,000 a month', 'cap', { category: 'food', period: 'month', limit: 14000 }),
+    goal('g-shopping', 'Shopping under ₹4,000 a month', 'cap', { category: 'shopping', period: 'month', limit: 4000 }),
   ];
 
   ledger.sort((a, b) => (a.ts < b.ts ? -1 : 1));

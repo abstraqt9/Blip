@@ -56,6 +56,25 @@ const sample = () => ({ ...seed(new Date()), mode: 'sample', seen: {}, prefs: (s
 export function init() {
   state = load();
   if (!state) { state = sample(); save(); }
+  else if (foldBudgets()) save();
+}
+
+// A limit on one category ("keep Food under ₹14,000 a month") is a goal, and goals are the one
+// place it is kept. The budgets tab holds the month's total only. A category row with an amount,
+// left by an older version of the app or written by someone else, is turned into a goal here and
+// its amount set to 0 (rows are merged with the Sheet by key, so a row cannot simply vanish).
+function foldBudgets() {
+  let folded = false;
+  for (const b of state.budgets) {
+    if (b.category === '*' || !(b.amount > 0)) continue;
+    const c = state.categories.find((x) => !x.parent && x.id === b.category);
+    const has = state.goals.some((g) => !g.archived && g.kind === 'cap' && g.period === 'month' && g.category === b.category && !g.subcategory && !g.word);
+    if (c && !has) state.goals.push({ id: newId(), text: `Keep ${c.name} under ₹${Number(b.amount).toLocaleString('en-IN')} a month`, kind: 'cap', category: b.category, subcategory: '', word: '', period: 'month', limit: b.amount, days: '', created: today(), archived: false });
+    b.amount = 0;
+    folded = true;
+  }
+  if (folded) { dirty('budgets'); dirty('goals'); }
+  return folded;
 }
 
 export function resetToSample() { state = sample(); changed(); }
@@ -341,6 +360,13 @@ export function addGoal(g) {
   return row;
 }
 export function archiveGoal(goal) { goal.archived = true; dirty('goals'); changed(); }
+// Change a goal's limit. Where the sentence spells out the old amount, it is brought up to date.
+export function setGoalLimit(goal, limit) {
+  const was = '₹' + Number(goal.limit).toLocaleString('en-IN'), now = '₹' + Number(limit).toLocaleString('en-IN');
+  if (goal.text.includes(was)) goal.text = goal.text.replace(was, now);
+  goal.limit = Number(limit);
+  dirty('goals'); changed();
+}
 
 // ---- notes: what Claude found, and what the owner asked ------------------
 
@@ -422,6 +448,7 @@ export function importFile(file) {
     else state.ledger.push({ ...row, updated_at: stamp(), _p: true });
     result.updated++;
   });
+  foldBudgets();
   changed();
   return result;
 }
@@ -451,7 +478,8 @@ const sameRows = (tab, a, b) => a.length === b.length && a.every((r, i) => JSON.
 // be read are skipped and listed, never altered.
 export function applyPull(raw) {
   const skipped = [];
-  const writes = [];
+  let writes = [];
+  const unreadable = new Set();
   for (const tab of REFERENCE_TABS) {
     const remote = [];
     let bad = 0;
@@ -461,6 +489,7 @@ export function applyPull(raw) {
       const why = problem(tab, row);
       if (why) { bad++; skipped.push({ tab, row: i + 2, reason: why }); } else remote.push(row);
     });
+    if (bad) unreadable.add(tab);
     let merged = remote;
     if (state.sync.dirty[tab] > 0) {
       const byKey = new Map(remote.map((r) => [KEY[tab](r), r]));
@@ -471,6 +500,11 @@ export function applyPull(raw) {
     }
     if (tab === 'rates') merged.sort((a, b) => (a.date < b.date ? -1 : 1));
     state[tab] = merged;
+  }
+  // Category budgets found in the Sheet become goals; both tabs are then written back as they now stand.
+  if (foldBudgets()) {
+    writes = writes.filter((w) => w.tab !== 'budgets' && w.tab !== 'goals');
+    for (const tab of ['budgets', 'goals']) if (!unreadable.has(tab)) writes.push({ tab, values: state[tab].map((r) => toCells(tab, r)) });
   }
 
   const ids = new Set(state.accounts.map((a) => a.id));

@@ -89,7 +89,17 @@ their MoneyThings workflow. Expect large changes.
   second kind is the more valuable; the first kind are its instruments. The
   owner asks for a look from the card, which writes a row Claude reads on its
   next run. None of this flows until the Sheet is connected.
+- **A budget is the month's total; a limit on a category is a goal.** The
+  owner asked whether budgets and goals overlap, and chose to merge: a
+  category budget was the same object as a goal that caps that category for
+  a month. The `budgets` tab now holds one row (`*`). Insights > Budgets
+  shows the month's plan and, under it, the goals that cap a month ("Limits
+  inside the month"), which are the same rows Home lists under Goals. Do not
+  bring back a second place to store a category limit. Old category rows
+  are folded into goals by `foldBudgets` in `store.js`.
 - **Goals** are a sentence plus a checkable rule (`goals` tab in `SCHEMA.md`).
+  The sentence is optional when the owner sets the rule directly: the app
+  words it (`goalText` in `insights.js`).
   "Got it" on a notice is remembered on the device only (`seen` in the store).
 - **Habits** (something clustering late at night or on one weekday) are found
   with an exact binomial test against all spending, and the bar is divided by
@@ -220,11 +230,9 @@ next sync. The script refuses a tab whose existing header disagrees.
 
 Agreed with the owner, in rough order (features first, connection later):
 
-1. Budgets rethought with the owner (the old numbers are stale), possibly by
-   need and want. Open question put to the owner: a category budget and a
-   goal of kind `cap` for that category over a month are the same object in
-   two places; the proposal is to keep Budgets for the month's plan and move
-   category caps into goals. Not decided.
+1. Budgets rethought with the owner (the old numbers are stale), possibly a
+   split of the month's total by need and want. Category limits are settled:
+   they are goals.
 2. An in-app list of what happened (the owner calls it a notification
    centre), which belongs with recurring entries that add themselves.
 3. The logging routine for chat (the connection and the MoneyThings import

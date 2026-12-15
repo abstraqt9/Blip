@@ -100,6 +100,35 @@ export function goalStatus(g) {
     line: `${F.rupees(total)} of ${F.rupees(g.limit)} this ${g.period}${total > g.limit ? `, ${F.rupees(total - g.limit)} over` : ''}` };
 }
 
+// The limits that sit inside a month: goals that cap one kind of spending per month. For each,
+// what was spent in that month. A cap on all spending is the month's budget itself, so it is left out.
+export function monthLimits(month) {
+  const to = month === S.currentMonth() ? S.today() : `${month}-${pad(S.daysInMonth(month))}`;
+  return S.goals().filter((g) => g.kind === 'cap' && g.period === 'month' && g.limit > 0 && (g.category || g.word)).map((g) => {
+    let spent = 0;
+    S.scopedByDay({ category: g.category, subcategory: g.subcategory, word: g.word }, monthStart(month), to).forEach((v) => { spent += v; });
+    const c = g.category && S.category(g.category), sub = g.subcategory && S.subcategory(g.category, g.subcategory);
+    return { goal: g, label: scopeLabel(g), icon: (sub && sub.icon) || (c && c.icon) || '', spent, limit: g.limit };
+  });
+}
+
+// What a scope usually costs in a month: the average of the last three whole months.
+export function usualMonth(scope) {
+  let total = 0;
+  for (let k = 1; k <= 3; k++) { const m = S.shiftMonth(S.currentMonth(), -k); S.scopedByDay(scope, monthStart(m), `${m}-${pad(S.daysInMonth(m))}`).forEach((v) => { total += v; }); }
+  return total / 3;
+}
+
+// A goal said in words, for when the owner sets the rule and writes no sentence.
+export function goalText(g) {
+  const money = F.rupees(Number(g.limit) || 0);
+  if (g.kind === 'earn') return `Earn ${money} a month`;
+  const what = scopeLabel(g), all = what === 'All spending';
+  if (g.kind === 'less') return all ? 'Spend less than usual' : `Spend less on ${what}`;
+  if (g.period === 'day') return `${all ? 'Spend' : what} under ${money} on most ${g.days === 'weekdays' ? 'weekdays' : 'days'}`;
+  return `Keep ${all ? 'spending' : what} under ${money} a ${g.period}`;
+}
+
 // ---- notices --------------------------------------------------------------
 
 // Each notice: { id, tone: 'warn' | 'good' | 'note', tag, icon, title, body, facts: [[label, value]], q, href, weight }
@@ -186,22 +215,15 @@ export function notices() {
         facts: [['Spent', F.rupees(stats.spent)], ['Even pace', F.rupees(budget * share)], ['Left', F.rupees(left)]] });
     }
   }
-  for (const b of S.budgets()) {
-    if (b.category === '*' || !(b.amount > 0)) continue;
-    const c = S.category(b.category);
-    const spent = stats.byCat[b.category] || 0;
-    if (!c || spent < 0.85 * b.amount || dom / daysIn > 0.9) continue;
-    out.push({ id: `cat:${b.category}:${month}:${spent >= b.amount ? 'over' : 'near'}`, tone: 'warn', tag: 'Budget', icon: c.icon, href: '#budgets', weight: 3.5e6 + spent - b.amount,
-      title: spent >= b.amount ? `${c.name} budget is used up` : `${c.name} budget is nearly gone`,
-      body: `${F.rupees(spent)} of ${F.rupees(b.amount)} with ${F.count(daysIn - dom + 1, 'day')} left in the month.`,
-      facts: [['Spent', F.rupees(spent)], ['Budget', F.rupees(b.amount)], [spent >= b.amount ? 'Over' : 'Left', F.rupees(Math.abs(b.amount - spent))]] });
-  }
 
   // Goals that are slipping, and goals going well.
   for (const g of S.goals()) {
     const st = goalStatus(g);
     if (st.state === 'behind') out.push({ id: `goal:${g.id}:${month}:behind:${bucket(st.amount, 500)}`, tone: 'warn', tag: 'Goal', icon: '', href: '#home', weight: 3.2e6 + st.amount,
       title: st.earn ? `Behind on “${g.text}”` : `Slipping on “${g.text}”`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
+    // A month's limit nearly used while still running ahead of an even pace.
+    else if (g.kind === 'cap' && g.period === 'month' && st.state === 'level' && st.share >= 0.85 && dom / daysIn <= 0.9) out.push({ id: `goal:${g.id}:${month}:near`, tone: 'warn', tag: 'Goal', icon: '', href: '#budgets', weight: 3.4e6 + st.share,
+      title: `Nearly at the limit on “${g.text}”`, body: `${st.line.charAt(0).toUpperCase() + st.line.slice(1)}, with ${F.count(daysIn - dom + 1, 'day')} left in the month.`, facts: [] });
     else if (st.state === 'ahead' && dom >= 7) out.push({ id: `goal:${g.id}:${month}:ahead`, tone: 'good', tag: 'Goal', icon: '', href: '#home', weight: 500,
       title: st.earn ? `Reached: “${g.text}”` : `On track with “${g.text}”`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
   }

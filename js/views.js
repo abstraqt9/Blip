@@ -207,7 +207,7 @@ function NoticeCard({ ui }) {
   </section>`;
 }
 
-// This month's budget: what is left, the pace, and the category budgets closest to their limit.
+// This month's budget: what is left, the pace, and the limits (goals that cap a month) closest to being used up.
 function BudgetCard({ month, stats }) {
   const monthName = F.monthLabel(month).split(' ')[0];
   const budget = S.budgetFor('*');
@@ -215,9 +215,7 @@ function BudgetCard({ month, stats }) {
   const dom = new Date().getDate();
   const daysLeft = S.daysInMonth(month) - dom + 1;
   const left = budget - stats.spent;
-  const tight = S.budgets().filter((b) => b.category !== '*' && b.amount > 0 && S.category(b.category))
-    .map((b) => ({ c: S.category(b.category), amount: b.amount, spent: stats.byCat[b.category] || 0 }))
-    .sort((a, b) => b.spent / b.amount - a.spent / a.amount).slice(0, 3);
+  const tight = I.monthLimits(month).sort((a, b) => b.spent / b.limit - a.spent / a.limit).slice(0, 3);
   return html`<a class="card budgetcard" href="#budgets">
     <${CardHead} title=${monthName + ' budget'}><span class="more">Budgets<${Icon} name="right" size=${14} stroke=${2} /></span><//>
     ${budget > 0 ? html`
@@ -228,9 +226,9 @@ function BudgetCard({ month, stats }) {
       <${Bar} used=${stats.spent} total=${budget} pace=${p && p.share} warn=${left < 0} />
       <div class="between"><span class="meta">${F.rupees(stats.spent)} spent</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>
       ${tight.length > 0 && html`<div class="tightrows">${tight.map((t) => html`<div class="tightrow">
-        <span class="tname"><span aria-hidden="true">${t.c.icon}</span>${t.c.name}</span>
-        <${Bar} used=${t.spent} total=${t.amount} warn=${t.spent > t.amount} />
-        <span class=${'tval' + (t.spent > t.amount ? ' warn' : '')}>${F.percent(t.spent / t.amount)}</span>
+        <span class="tname"><span aria-hidden="true">${t.icon}</span>${t.label}</span>
+        <${Bar} used=${t.spent} total=${t.limit} warn=${t.spent > t.limit} />
+        <span class=${'tval' + (t.spent > t.limit ? ' warn' : '')}>${F.percent(t.spent / t.limit)}</span>
       </div>`)}</div>`}`
     : html`<p class="meta">No monthly budget yet. Set one to see what is left to spend and how much a day keeps you inside it.</p><span class="strip quiet"><span>Set a budget</span><${Icon} name="right" size=${16} stroke=${2} /></span>`}
   </a>`;
@@ -259,16 +257,25 @@ function GoalsCard({ onAdd, onOpen }) {
 const BLANK_GOAL = { text: '', kind: 'less', category: '', subcategory: '', word: '', period: 'month', limit: '', days: '' };
 
 // Write a goal, or look at one. Typing the sentence fills in the rule; every field can be corrected.
-function GoalSheet({ goal, onClose }) {
-  const [f, setF] = useState(BLANK_GOAL);
-  const [own, setOwn] = useState(false);   // true once the owner edits the rule by hand: stop guessing
+// `preset` starts a new goal from a rule instead of a sentence (the Budgets screen adds a month's limit this way).
+function GoalSheet({ goal, preset, onClose }) {
+  const [f, setF] = useState({ ...BLANK_GOAL, ...(preset || {}) });
+  const [own, setOwn] = useState(!!preset);   // true once the owner edits the rule by hand: stop guessing
   const [error, setError] = useState('');
+  const [limit, setLimit] = useState(goal && goal.kind !== 'less' ? String(goal.limit) : '');
   if (goal) {
     const st = I.goalStatus(goal);
+    const saveLimit = (e) => { e.preventDefault(); if (!(Number(limit) > 0)) return setError('Enter an amount above zero.'); S.setGoalLimit(goal, Number(limit)); onClose(); };
     return html`<${Sheet} title="Goal" onClose=${onClose}>
       <div class="form">
         <h3 class="goaltitle">${goal.text}</h3>
         <div class=${'strip quiet goalstate ' + st.state}><span>${stateWord(st)}</span><b>${st.line}</b></div>
+        ${goal.kind !== 'less' && html`<form class="pair limitform" onSubmit=${saveLimit}>
+          <div class="stack"><label for="goal-newlimit">${goal.kind === 'earn' ? 'Amount a month (₹)' : `Limit a ${goal.period} (₹)`}</label>
+            <input id="goal-newlimit" type="number" inputmode="decimal" min="1" step="any" value=${limit} onInput=${(e) => { setError(''); setLimit(e.target.value); }} /></div>
+          <button type="submit" class="btn" disabled=${Number(limit) === Number(goal.limit)}>Save amount</button>
+        </form>`}
+        ${error && html`<p class="error" role="alert">${error}</p>`}
         <p class="meta">${goal.kind === 'earn' ? `Met when income recorded in the month reaches ${F.rupees(goal.limit)}. Refunds and transfers between your own accounts do not count.`
           : goal.kind === 'less' ? 'Counts as on track when you spend at least 10% less than your usual by this day of the month.'
           : goal.period === 'day' ? `Counts as on track when at least 7 in 10 ${goal.days === 'weekdays' ? 'weekdays' : 'days'} stay under ${F.rupees(goal.limit)}.`
@@ -281,19 +288,24 @@ function GoalSheet({ goal, onClose }) {
   const subs = f.category ? S.subcategories(f.category) : [];
   const save = (e) => {
     e.preventDefault();
-    if (!f.text.trim()) return setError('Write the goal in a few words.');
+    if (!f.text.trim() && !own) return setError('Write the goal in a few words.');
     if (f.kind !== 'less' && !(Number(f.limit) > 0)) return setError(f.kind === 'earn' ? 'Enter the amount to earn in a month.' : 'Enter the limit in rupees.');
-    S.addGoal(f); onClose();
+    S.addGoal({ ...f, text: f.text.trim() || I.goalText(f) }); onClose();
   };
-  return html`<${Sheet} title="New goal" onClose=${onClose}>
+  const scope = { category: f.category, subcategory: f.subcategory, word: f.word.trim() };
+  const usual = f.kind === 'cap' && f.period === 'month' && (f.category || scope.word) ? I.usualMonth(scope) : null;
+  const wholeMonth = f.kind === 'cap' && f.period === 'month' && !f.category && !scope.word;
+  return html`<${Sheet} title=${preset ? 'New limit' : 'New goal'} onClose=${onClose}>
     <form class="form" onSubmit=${save}>
-      <label for="goal-text">Your goal, in your own words</label>
-      <input id="goal-text" type="text" value=${f.text} placeholder="e.g. Spend less on coffee" onInput=${(e) => { const text = e.target.value; setF((x) => (own ? { ...x, text } : { ...I.guessGoal(text), text })); }} />
-      <span class="formlabel">How Blip should check it</span>
-      <${Seg} small options=${[['less', 'Spend less than usual'], ['cap', 'Stay under a limit'], ['earn', 'Earn at least']]} value=${f.kind} onPick=${(kind) => set({ kind })} />
+      <label for="goal-text">${preset ? 'In your own words (optional)' : 'Your goal, in your own words'}</label>
+      <input id="goal-text" type="text" value=${f.text} placeholder=${!preset ? 'e.g. Spend less on coffee' : Number(f.limit) > 0 ? I.goalText(f) : 'Leave empty and Blip words it'} onInput=${(e) => { const text = e.target.value; setF((x) => (own ? { ...x, text } : { ...I.guessGoal(text), text })); }} />
+      ${!preset && html`<span class="formlabel">How Blip should check it</span>
+      <${Seg} small options=${[['less', 'Spend less than usual'], ['cap', 'Stay under a limit'], ['earn', 'Earn at least']]} value=${f.kind} onPick=${(kind) => set({ kind })} />`}
       ${f.kind === 'earn' && html`<label for="goal-earn">Income in a month (₹)</label>
         <input id="goal-earn" type="number" inputmode="decimal" min="1" step="any" value=${f.limit} onInput=${(e) => set({ limit: e.target.value })} placeholder="100000" />`}
-      ${f.kind === 'cap' && html`<div class="pair">
+      ${f.kind === 'cap' && preset && html`<label for="goal-limit">Limit for a month (₹)</label>
+        <input id="goal-limit" type="number" inputmode="decimal" min="1" step="any" value=${f.limit} onInput=${(e) => set({ limit: e.target.value })} placeholder="3000" />`}
+      ${f.kind === 'cap' && !preset && html`<div class="pair">
         <div class="stack"><label for="goal-limit">Limit (₹)</label><input id="goal-limit" type="number" inputmode="decimal" min="1" step="any" value=${f.limit} onInput=${(e) => set({ limit: e.target.value })} placeholder="150" /></div>
         <div class="stack"><span class="formlabel">For each</span><${Seg} small id="goal-period" options=${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']]} value=${f.period} onPick=${(period) => set({ period })} /></div>
       </div>`}
@@ -307,9 +319,9 @@ function GoalSheet({ goal, onClose }) {
       <label for="goal-word">Only expenses whose note contains (optional)</label>
       <input id="goal-word" type="text" value=${f.word} placeholder="e.g. chocolate" onInput=${(e) => set({ word: e.target.value })} />`}
       <p class="meta">${f.kind === 'earn' ? 'Counts income entries in the month. It is only called slipping late in the month, because income arrives in lumps.' : f.kind === 'less' ? 'Compared with what you usually spend on this by the same day of the month, over the last three months.'
-        : f.period === 'day' ? '"Most days" means at least 7 in 10.' : 'Checked against the running total.'}</p>
+        : f.period === 'day' ? '"Most days" means at least 7 in 10.' : 'Checked against the running total.'}${usual != null ? (usual > 0 ? ` You have spent about ${F.rupees(usual)} a month on this over the last three months.` : ' Nothing was spent on this in the last three months.') : ''}${wholeMonth ? ' A limit on all spending for a month is the monthly budget itself: set that in Insights > Budgets instead.' : ''}</p>
       ${error && html`<p class="error" role="alert">${error}</p>`}
-      <button type="submit" class="btn primary wide">Add goal</button>
+      <button type="submit" class="btn primary wide">${preset ? 'Add limit' : 'Add goal'}</button>
     </form>
   <//>`;
 }
@@ -1104,8 +1116,12 @@ function Spending({ month, setMonth }) {
   return html`<${Stack} cols=${cols} cards=${[['chart', chartCard, 380], ['list', listCard, 450], ['needs', needsCard, 200], ['day', dayCard, 320], ['weekday', weekdayCard, 215], ['time', timeCard, 330], ['notes', notesCard, 330]]} />`;
 }
 
+// The month's plan: one total, the pace against it, and the limits set inside it. A limit on one
+// kind of spending is a goal (kept in goals, shown on Home too); this screen is where it is read
+// against the month.
 function Budgets({ month }) {
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [goalSheet, setGoalSheet] = useState(null);   // null, 'new', or a goal
   const stats = S.monthStats(month);
   const overall = S.budgetFor('*');
   const p = pace(month, stats.spent, overall);
@@ -1115,71 +1131,56 @@ function Budgets({ month }) {
   const daysLeft = isNow ? total - dom + 1 : 0;
   const left = overall - stats.spent;
   const projected = isNow ? (stats.spent / dom) * total : stats.spent;
-  const cats = S.categories('expense').map((c) => ({ c, budget: S.budgetFor(c.id), spent: stats.byCat[c.id] || 0 }));
-  const withBudget = cats.filter((x) => x.budget > 0);
-  const without = cats.filter((x) => !x.budget);
-  const restBudget = Math.max(0, overall - withBudget.reduce((s, x) => s + x.budget, 0));
-  const restSpent = without.reduce((s, x) => s + x.spent, 0);
-  const row = (label, icon, spent, budget, onEdit) => {
-    const near = budget > 0 && spent / budget >= 0.85;
-    return html`<${onEdit ? 'button' : 'div'} type=${onEdit ? 'button' : null} class=${'budgetrow' + (onEdit ? '' : ' static')} onClick=${onEdit}>
-      <span class="between baseline"><span class="title">${icon && html`<span class="inlineicon" aria-hidden="true">${icon}</span>`}${label}${near && html` <span class="warn small">${spent > budget ? F.rupees(spent - budget) + ' over' : F.rupees(budget - spent) + ' left'}</span>`}</span>
-        <span><span class="title">${F.rupees(spent)}</span> <span class="meta">of ${F.rupees(budget)}</span></span></span>
-      <${Bar} used=${spent} total=${budget} pace=${isNow ? dom / total : null} warn=${near} />
-    <//>`;
+  const limits = I.monthLimits(month);
+  const row = (l) => {
+    const near = l.spent / l.limit >= 0.85;
+    return html`<button type="button" class="budgetrow" onClick=${() => setGoalSheet(l.goal)}>
+      <span class="between baseline"><span class="title">${l.icon && html`<span class="inlineicon" aria-hidden="true">${l.icon}</span>`}${l.label}${near && html` <span class="warn small">${l.spent > l.limit ? F.rupees(l.spent - l.limit) + ' over' : F.rupees(l.limit - l.spent) + ' left'}</span>`}</span>
+        <span><span class="title">${F.rupees(l.spent)}</span> <span class="meta">of ${F.rupees(l.limit)}</span></span></span>
+      <${Bar} used=${l.spent} total=${l.limit} pace=${isNow ? dom / total : null} warn=${near} />
+    </button>`;
   };
   return html`<div class="dash budgets">
     <section class="card">
-      <div class="between end">
+      ${overall > 0 ? html`<div class="between end">
         <div class="stack"><span class="meta">${left >= 0 ? 'Left to spend' : 'Over budget by'}</span><${Num} cls="num xxl" value=${Math.abs(left)} fmt=${F.rupees} /></div>
         ${isNow && left > 0 && html`<div class="stack right"><span class="strong pos">${F.rupees(left / daysLeft)} a day</span><span class="meta">for ${F.count(daysLeft, 'day')}</span></div>`}
       </div>
       <${Bar} used=${stats.spent} total=${overall} pace=${p && p.share} warn=${left < 0} />
-      <div class="between"><span class="meta">${F.rupees(stats.spent)} of ${F.rupees(overall)}</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>
+      <div class="between"><span class="meta">${F.rupees(stats.spent)} of ${F.rupees(overall)}</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>`
+      : html`<div class="stack"><span class="meta">Spent in ${F.monthLabel(month)}</span><${Num} cls="num xxl" value=${stats.spent} fmt=${F.rupees} /></div>
+      <p class="meta">No monthly budget yet. Set one and this screen shows what is left and how much a day keeps you inside it.</p>`}
       <div class="statgrid fill">
         <div class="stack"><span class="meta">Spent so far</span><span class="strong lg">${F.rupees(stats.spent)}</span><span class="tiny dim">${F.count(stats.count, 'expense')}</span></div>
-        <div class="stack"><span class="meta">${isNow ? 'An even pace by today' : 'Budget'}</span><span class="strong lg">${F.rupees(isNow ? overall * dom / total : overall)}</span><span class="tiny dim">${isNow ? `day ${dom} of ${total}` : F.monthLabel(month)}</span></div>
+        <div class="stack"><span class="meta">${isNow ? 'An even pace by today' : 'Budget'}</span><span class="strong lg">${overall > 0 ? F.rupees(isNow ? overall * dom / total : overall) : '–'}</span><span class="tiny dim">${isNow ? `day ${dom} of ${total}` : F.monthLabel(month)}</span></div>
         <div class="stack"><span class="meta">${isNow ? 'At this rate, month end' : 'Ended at'}</span><span class=${'strong lg ' + (projected > overall && overall > 0 ? 'warn' : 'pos')}>${F.rupees(projected)}</span><span class="tiny dim">${overall > 0 ? (projected > overall ? F.rupees(projected - overall) + ' over' : F.rupees(overall - projected) + ' under') : 'no budget set'}</span></div>
         <div class="stack"><span class="meta">Needs · wants</span><span class="strong lg">${stats.spent > 0 ? `${F.percent(stats.byClass.need / stats.spent)} · ${F.percent(stats.byClass.want / stats.spent)}` : '–'}</span><span class="tiny dim">of what was spent</span></div>
       </div>
-      <button type="button" class="btn wide" onClick=${() => setEditing({ id: '*', name: 'Whole month', amount: overall })}>Change monthly budget</button>
+      <button type="button" class="btn wide" onClick=${() => setEditing(true)}>${overall > 0 ? 'Change monthly budget' : 'Set a monthly budget'}</button>
     </section>
     <section class="card">
       <${CardHead} title="Spending against an even pace" />
       <${PaceChart} days=${S.monthDays(month)} budget=${overall} />
       <div class="legend"><span><i class="dash solid"></i>Spent so far</span><span><i class="dash dotted"></i>Even pace to budget</span></div>
     </section>
-    <section class="card list span2 budgetlist">
-      ${withBudget.map((x) => row(x.c.name, x.c.icon, x.spent, x.budget, () => setEditing({ id: x.c.id, name: x.c.name, amount: x.budget })))}
-      ${overall > 0 && withBudget.length > 0 && row('Everything else', '', restSpent, restBudget, null)}
-      ${withBudget.length === 0 && html`<p class="meta para budgetnote">No category has a budget of its own yet. A category budget is a slice of the month's budget kept for one kind of spending.</p>`}
-      ${without.length > 0 && html`<div class="budgetadd"><button type="button" class="btn" onClick=${() => setEditing({ pick: true, name: 'a category', amount: 0 })}><${Icon} name="plus" size=${16} stroke=${2.25} />Add a category budget</button></div>`}
+    <section class="card span2 limits">
+      <${CardHead} title="Limits inside the month"><button type="button" class="more plain" onClick=${() => setGoalSheet('new')}><${Icon} name="plus" size=${14} stroke=${2.25} />Add a limit</button><//>
+      ${limits.length === 0 ? html`<p class="meta">A limit keeps one kind of spending under an amount each month, such as food under ₹14,000. It is a goal: it also shows under Goals on Home, and Blip tells you when it is close.</p>`
+        : html`<div class="budgetlist">${limits.map(row)}</div>`}
     </section>
-    ${editing && html`<${BudgetSheet} item=${editing} onClose=${() => setEditing(null)} />`}
+    ${editing && html`<${BudgetSheet} amount=${overall} onClose=${() => setEditing(false)} />`}
+    ${goalSheet && html`<${GoalSheet} goal=${goalSheet === 'new' ? null : goalSheet} preset=${{ kind: 'cap', period: 'month' }} onClose=${() => setGoalSheet(null)} />`}
   </div>`;
 }
 
-function BudgetSheet({ item, onClose }) {
-  const [v, setV] = useState(item.amount ? String(item.amount) : '');
-  const [cat, setCat] = useState('');
-  const [error, setError] = useState('');
-  const free = item.pick ? S.categories('expense').filter((c) => !c.archived && !S.budgetFor(c.id)) : [];
-  const usual = cat ? [1, 2, 3].reduce((sum, k) => sum + (S.monthStats(S.shiftMonth(S.currentMonth(), -k)).byCat[cat] || 0), 0) / 3 : 0;
-  const save = (e) => {
-    e.preventDefault();
-    if (item.pick && !cat) return setError('Choose the category this budget is for.');
-    if (item.pick && !(Number(v) > 0)) return setError('Enter the amount for a month.');
-    S.setBudget(item.pick ? cat : item.id, Math.max(0, Number(v) || 0)); onClose();
-  };
-  return html`<${Sheet} title=${item.pick ? 'New category budget' : 'Budget · ' + item.name} onClose=${onClose}>
+function BudgetSheet({ amount, onClose }) {
+  const [v, setV] = useState(amount ? String(amount) : '');
+  const save = (e) => { e.preventDefault(); S.setBudget('*', Math.max(0, Number(v) || 0)); onClose(); };
+  return html`<${Sheet} title="Monthly budget" onClose=${onClose}>
     <form class="form" onSubmit=${save}>
-      ${item.pick && html`<span class="formlabel">Category</span>
-        <${Select} id="budget-cat" label="Category" value=${cat} onChange=${(c) => { setError(''); setCat(c); }} placeholder="Choose a category" options=${free.map((c) => [c.id, `${c.icon || ''} ${c.name}`.trim()])} />`}
-      <label for="budget-amount">Rupees per month</label>
-      <input id="budget-amount" type="number" inputmode="numeric" step="100" min="0" value=${v} onInput=${(e) => { setError(''); setV(e.target.value); }} placeholder=${item.pick ? 'e.g. 3000' : '0 removes the budget'} />
-      ${item.pick && cat && html`<p class="meta">${usual > 0 ? `You have spent about ${F.rupees(usual)} a month here over the last three months.` : 'Nothing was spent here in the last three months.'}</p>`}
-      ${error && html`<p class="error" role="alert">${error}</p>`}
-      <button type="submit" class="btn primary wide">${item.pick ? 'Add budget' : 'Save budget'}</button>
+      <label for="budget-amount">Rupees per month, for all spending</label>
+      <input id="budget-amount" type="number" inputmode="numeric" step="100" min="0" value=${v} onInput=${(e) => setV(e.target.value)} placeholder="0 removes the budget" />
+      <button type="submit" class="btn primary wide">Save budget</button>
     </form>
   <//>`;
 }

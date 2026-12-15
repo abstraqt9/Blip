@@ -196,6 +196,17 @@ const text = (p) => p.textContent('main');
   check(potRows.length === 1 && potRows[0][1] === 'Guitar' && potRows[0][3] === 'main-savings' && potRows[0][4] === 5000 && potRows[0][6] === false, 'a pot is written to the pots tab');
   check(google.tab('categories')[0].includes('class') && google.tab('categories').some((r) => r[0] === 'groceries') && google.tab('ledger')[0].includes('class'), 'categories and the ledger carry the need/want column');
 
+  // 3b. A category budget written into the Sheet becomes a goal there, once, and its amount is cleared.
+  google.tab('budgets').push(['food', 14000]);
+  await syncNow(a);
+  const capRows = () => google.tab('goals').slice(1).filter((r) => r[2] === 'cap' && r[3] === 'food' && r[6] === 'month' && r[7] === 14000);
+  check(capRows().length === 1 && /Keep Food under ₹14,000 a month/.test(capRows()[0][1]), 'a category budget in the Sheet is written back as a goal');
+  check(google.tab('budgets').slice(1).some((r) => r[0] === 'food' && r[1] === 0) && !google.tab('budgets').slice(1).some((r) => r[0] === 'food' && r[1] > 0), 'and its amount in the budgets tab is set to 0');
+  await syncNow(a); await syncNow(a);
+  check(capRows().length === 1, 'syncing again does not make the goal twice');
+  await a.goto(base + '#budgets');
+  check(/Food/.test(await a.textContent('.limits')) && /of ₹14,000/.test(await a.textContent('.limits')), 'the limit shows on the Budgets screen');
+
   // 4. A second device is set up from a link copied on the first, with nothing typed.
   const deviceLink = await a.evaluate(async () => (await import('./js/sync.js')).deviceLink());
   const b = await device(browser, base);
