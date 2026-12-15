@@ -39,6 +39,7 @@ are equal, the lower one in the tab).
 | `flag` | text or blank | Why the row needs the owner to look at it, in a few words ("guessed category"). Blank means nothing to check. |
 | `class` | `need` \| `want` \| blank | Blank follows the category's default. Fill it only to overrule the default for this one expense. |
 | `bundle` | bundle id \| `-` \| blank | Blank: the entry belongs to whichever bundle covers its date. An id: it belongs to that bundle whatever its date. `-`: it belongs to none. |
+| `budget` | `out` \| `in` \| blank | Whether an expense counts toward the monthly budget. Blank follows its category (most count). `out`: leave this one out, for a one-off such as an exam fee or a laptop. `in`: count it although its category is left out. |
 
 ### How each type moves money
 
@@ -112,8 +113,16 @@ Balances are never stored.
 | `archived` | TRUE hides the category or sub-category from the lists you choose from. Past entries keep it and still count. |
 | `class` | `need`, `want` or blank: the default for spending here. A sub-category left blank follows its parent. Expense categories only. |
 
+| `budget` | `out` or blank. `out`: spending here is left out of the monthly budget. A sub-category left blank follows its parent. Expense categories only. |
+
 An expense's class is its own `class` if set, else its sub-category's, else its
 category's, else none.
+
+Whether the monthly budget counts an expense is decided the same way: its own
+`budget` (`out` or `in`) if set, else `out` if its sub-category or category is
+`out`, else it counts. Being left out changes nothing but the budget: the
+expense still lowers its account and shows in every total, chart and goal. The
+order of columns in the Sheet is `…, class, archived, budget`.
 
 ## `budgets`
 

@@ -193,7 +193,7 @@ export function saveTransaction(tx) {
     category: tx.category || '', subcategory: tx.subcategory || '', note: tx.note || '',
     tags: tx.tags || '', source: 'app', updated_at: stamp(), deleted: false,
     class: tx.class === 'need' || tx.class === 'want' ? tx.class : '',
-    bundle: tx.bundle || '',
+    bundle: tx.bundle || '', budget: tx.budget === 'in' || tx.budget === 'out' ? tx.budget : '',
     place: (tx.place || '').trim(), flag: '',   // a row saved here has been seen by the owner, so any flag is cleared
   });
 }
@@ -229,11 +229,11 @@ export function addAccount({ name, kind, currency, opening, icon = '' }) {
   return a;
 }
 
-export function addCategory({ name, parent, type, icon = '', color = '', class: cls = '' }) {
+export function addCategory({ name, parent, type, icon = '', color = '', class: cls = '', budget = '' }) {
   let id = slug(name);
   while (state.categories.some((c) => c.id === id && (c.parent || '') === (parent || ''))) id += '-' + newId().slice(0, 3);
   const palette = ['#FF9153', '#4FD1C5', '#7DB0FF', '#B79CFF', '#F78FB3', '#E5C852', '#8FD694', '#F2A6FF'];
-  const c = { id, name: name.trim(), parent: parent || '', type, color: parent ? '' : color || palette[categories().length % palette.length], icon, class: cls, archived: false };
+  const c = { id, name: name.trim(), parent: parent || '', type, color: parent ? '' : color || palette[categories().length % palette.length], icon, class: cls, archived: false, budget: budget === 'out' ? 'out' : '' };
   state.categories.push(c);
   dirty('categories');
   changed();
@@ -241,8 +241,8 @@ export function addCategory({ name, parent, type, icon = '', color = '', class: 
 }
 
 export function renameCategory(cat, name) { cat.name = name.trim(); dirty('categories'); changed(); }
-export function updateCategory(cat, { name, icon, color, class: cls }) {
-  cat.name = name.trim(); cat.icon = icon || ''; cat.class = cls || '';
+export function updateCategory(cat, { name, icon, color, class: cls, budget }) {
+  cat.name = name.trim(); cat.icon = icon || ''; cat.class = cls || ''; cat.budget = budget === 'out' ? 'out' : '';
   if (!cat.parent && color) cat.color = color;
   dirty('categories'); changed();
 }
@@ -257,6 +257,23 @@ export function defaultClass(catId, subId) {
   return (sub && sub.class) || (c && c.class) || '';
 }
 export const classOf = (t) => (t.type !== 'expense' && t.type !== 'refund' ? '' : t.class || defaultClass(t.category, t.subcategory));
+
+// ---- inside or outside the monthly budget ---------------------------------
+// A one-off (an exam fee, a laptop) is spending like any other: it lowers the account and shows in
+// every total. It is only the monthly budget that can leave it out, because that budget steers the
+// month's ordinary spending. A category can be left out as a whole; one expense can say otherwise.
+export function defaultBudget(catId, subId) {
+  const sub = subId && subcategory(catId, subId), c = category(catId);
+  return (sub && sub.budget === 'out') || (c && c.budget === 'out') ? 'out' : '';
+}
+export const inBudget = (t) => (t.budget === 'in' ? true : t.budget === 'out' ? false : defaultBudget(t.category, t.subcategory) !== 'out');
+// Put one entry inside or outside the budget ('' goes back to what its category says).
+export function setInBudget(id, value) {
+  const cur = transactions().find((t) => t.id === id);
+  if (!cur) return;
+  const { _p, ...row } = cur;
+  append({ ...row, budget: value === 'in' || value === 'out' ? value : '', updated_at: stamp() });
+}
 
 // ---- bundles: a stretch of days with a name (a trip, an event) -----------
 
@@ -444,7 +461,7 @@ export function runRepeats() {
       if (have.has(id)) continue;
       const row = { id, ts: `${day}T00:00`, type: r.type, amount: Number(r.amount), currency: from.currency, account: r.account, to_account: to ? to.id : '', to_amount: '',
         category: r.category || '', subcategory: r.subcategory || '', note: r.note || '', tags: r.tags || '', source: 'repeat', updated_at: `${day}T00:00:00`, deleted: false,
-        place: '', flag: r.check ? 'added by a repeat: check the amount' : '', class: '', bundle: '' };
+        place: '', flag: r.check ? 'added by a repeat: check the amount' : '', class: '', bundle: '', budget: '' };
       if (state.mode === 'real') row._p = true;
       state.ledger.push(row); have.add(id); added++;
     }
@@ -495,7 +512,7 @@ export function setLink(v) { state.sync.link = v; save(); }
 // Bring in a file made by tools/moneythings_to_blip.py (or any file laid out like Blip's tables).
 // Rows are checked like rows read from the Sheet, added to what is here, and queued for upload.
 // What the owner may have changed in the app since an earlier import; a later import leaves these alone.
-const OWNERS = { accounts: ['name', 'icon', 'sort', 'archived'], categories: ['name', 'icon', 'color', 'class', 'archived'] };
+const OWNERS = { accounts: ['name', 'icon', 'sort', 'archived'], categories: ['name', 'icon', 'color', 'class', 'archived', 'budget'] };
 
 export function importFile(file) {
   if (!file || file.blip_import !== 1 || !Array.isArray(file.ledger)) throw new Error('That is not a Blip import file.');
@@ -676,11 +693,16 @@ export function netWorth(until) {
 // Spending and income for one month, in INR at each day's rate.
 export function monthStats(month) {
   return cached('month:' + month, () => {
-    const out = { spent: 0, income: 0, byCat: {}, bySub: {}, byClass: { need: 0, want: 0, '': 0 }, count: 0 };
+    // budgeted: the part of `spent` the monthly budget counts. outside: the part it leaves out.
+    const out = { spent: 0, income: 0, byCat: {}, bySub: {}, byClass: { need: 0, want: 0, '': 0 }, count: 0, budgeted: 0, outside: 0, outsideCount: 0 };
     for (const t of transactions()) {
       if (monthKey(t.ts) !== month) continue;
       const v = toInr(t.amount, t.currency, dayKey(t.ts));
-      if (t.type === 'expense' || t.type === 'refund') out.byClass[classOf(t)] += t.type === 'refund' ? -v : v;
+      if (t.type === 'expense' || t.type === 'refund') {
+        out.byClass[classOf(t)] += t.type === 'refund' ? -v : v;
+        if (inBudget(t)) out.budgeted += t.type === 'refund' ? -v : v;
+        else { out.outside += t.type === 'refund' ? -v : v; if (t.type === 'expense') out.outsideCount++; }
+      }
       if (t.type === 'expense') {
         out.spent += v; out.count++;
         out.byCat[t.category] = (out.byCat[t.category] || 0) + v;
@@ -760,16 +782,18 @@ function spendingByDay() {
   return cached('days', () => {
     const m = new Map();
     for (const t of transactions()) {
-      if (t.type !== 'expense') continue;
+      if (t.type !== 'expense' && t.type !== 'refund') continue;
       const k = dayKey(t.ts);
-      const e = m.get(k) || { spent: 0, count: 0 };
-      e.spent += toInr(t.amount, t.currency, k); e.count++;
+      const e = m.get(k) || { spent: 0, count: 0, budgeted: 0 };
+      const v = toInr(t.amount, t.currency, k);
+      if (inBudget(t)) e.budgeted += t.type === 'refund' ? -v : v;   // what the budget's pace line follows
+      if (t.type === 'expense') { e.spent += v; e.count++; }
       m.set(k, e);
     }
     return m;
   });
 }
-export const dayStats = (day) => spendingByDay().get(day) || { spent: 0, count: 0 };
+export const dayStats = (day) => spendingByDay().get(day) || { spent: 0, count: 0, budgeted: 0 };
 
 // The last `n` days, oldest first, ending today.
 export function recentDays(n) {

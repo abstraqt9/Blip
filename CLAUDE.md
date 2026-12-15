@@ -97,6 +97,22 @@ their MoneyThings workflow. Expect large changes.
   inside the month"), which are the same rows Home lists under Goals. Do not
   bring back a second place to store a category limit. Old category rows
   are folded into goals by `foldBudgets` in `store.js`.
+- **The monthly budget steers ordinary spending, so one-offs can be left
+  out of it.** The owner's case: an ₹18,000 exam registration made "left to
+  spend" and the month-end projection meaningless. An expense has a `budget`
+  column (`out`, `in` or blank) and a category can be `out` as a whole;
+  `inBudget` in `store.js` decides. Only budget figures use the counted
+  part (`monthStats().budgeted`): left to spend, pace, projection, the pace
+  chart, budget notices, the voice. Everything else (spending totals, goals,
+  net worth, trends) counts all of it, and the left-out amount is always
+  shown beside the budget so it cannot be used to hide spending. Do not let
+  it leak into other totals.
+- **Activity is two panes on a wide screen:** the list on the left, and on
+  the right what that list adds up to (month totals, spending by day, a
+  breakdown of the entries shown that follows the filters, and repeats
+  coming up). The owner found the full-width list wasteful. The right pane
+  stays in view while the list scrolls. On a phone it is one column with
+  the two summary cards first.
 - **Repeats** (the `recurring` tab; "Repeats" in the app, reached from
   Activity and from a new entry's "More details") are entries that add
   themselves. The app is the only writer of their ledger rows. A row's id

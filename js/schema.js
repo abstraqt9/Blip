@@ -3,11 +3,11 @@
 
 export const TABLES = {
   ledger: {
-    cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class', 'bundle'],
+    cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class', 'bundle', 'budget'],
     numeric: ['amount', 'to_amount'], bool: ['deleted'],
   },
   accounts: { cols: ['id', 'name', 'kind', 'currency', 'opening', 'archived', 'icon', 'sort'], numeric: ['opening', 'sort'], bool: ['archived'] },
-  categories: { cols: ['id', 'name', 'parent', 'type', 'color', 'icon', 'class', 'archived'], numeric: [], bool: ['archived'] },
+  categories: { cols: ['id', 'name', 'parent', 'type', 'color', 'icon', 'class', 'archived', 'budget'], numeric: [], bool: ['archived'] },
   budgets: { cols: ['category', 'amount'], numeric: ['amount'], bool: [] },
   rates: { cols: ['date', 'usd_inr'], numeric: ['usd_inr'], bool: [] },
   goals: { cols: ['id', 'text', 'kind', 'category', 'subcategory', 'word', 'period', 'limit', 'days', 'created', 'archived'], numeric: ['limit'], bool: ['archived'] },
@@ -80,6 +80,7 @@ export function problem(tab, r, accountIds) {
       if (r.to_amount !== '' && !(Number.isFinite(r.to_amount) && r.to_amount > 0)) return 'to_amount is not a number above zero';
     } else { r.to_account = ''; r.to_amount = ''; }
     if (r.class !== 'need' && r.class !== 'want') r.class = '';
+    if (r.budget !== 'in' && r.budget !== 'out') r.budget = '';
     if (!r.updated_at) r.updated_at = r.ts;
     if (!r.source) r.source = 'import';
     return '';
@@ -99,6 +100,7 @@ export function problem(tab, r, accountIds) {
     if (!r.name) return 'no name';
     if (r.type !== 'expense' && r.type !== 'income') return `type "${r.type}" is not expense or income`;
     if (r.class !== 'need' && r.class !== 'want') r.class = '';
+    if (r.budget !== 'out') r.budget = '';
     return '';
   }
   if (tab === 'budgets') {
@@ -185,6 +187,7 @@ export const SCHEMA_DOC = [
   ['ledger', 'flag', 'text or blank', 'Why this row needs the owner to look at it, in a few words, such as "guessed category" or "assumed IDFC: more than the HDFC balance". The app lists flagged rows for review and clears the flag when the owner confirms or edits the row. Blank means nothing to check.'],
   ['ledger', 'class', 'need | want | blank', 'Leave blank to follow the category\'s default. Fill it only to overrule the default for this one expense.'],
   ['ledger', 'bundle', 'bundle id, - or blank', 'Blank: the entry belongs to whichever bundle covers its date, if any. A bundle id: it belongs to that bundle whatever its date. A single minus sign: it belongs to no bundle although its date falls inside one.'],
+  ['ledger', 'budget', 'out | in | blank', 'Whether an expense counts toward the monthly budget. Blank follows its category (most count). out: leave this one out, for a one-off such as an exam fee or a laptop. in: count it although its category is left out. It is spending either way: only the budget ignores it.'],
   ['ledger', '(rule)', 'lending and borrowing', 'A person is an account with kind receivable (owes me) or payable (I owe). I lent: my account to person. They repaid: person to my account. I borrowed: person to my account. I repaid: my account to person. All are type transfer, never expense.'],
   ['accounts', '(rule)', 'edited in place', 'One row per account. Add a row to add an account. Never reuse or change an id.'],
   ['accounts', 'id', 'text', 'Stable lower-case id used in the ledger, such as main-savings.'],
@@ -203,6 +206,7 @@ export const SCHEMA_DOC = [
   ['categories', 'icon', 'emoji or blank', 'Picture shown beside the category or sub-category, as a single emoji.'],
   ['categories', 'class', 'need | want | blank', 'Whether spending here is a need or a want by default. A sub-category left blank follows its parent. Expense categories only.'],
   ['categories', 'archived', 'TRUE | FALSE', 'TRUE hides the category or sub-category from the lists you choose from. Its past entries keep it and still count.'],
+  ['categories', 'budget', 'out or blank', 'out: expenses in this category are left out of the monthly budget unless one says otherwise. A sub-category left blank follows its category.'],
   ['budgets', 'category', '*', 'Always *: the budget for the whole month. A limit on one category is a goal (kind cap, period month) in the goals tab; a category id written here is turned into that goal by the app and its amount set to 0.'],
   ['budgets', 'amount', 'number', 'Rupees per month.'],
   ['rates', 'date', 'YYYY-MM-DD', 'The day this rate applies from.'],

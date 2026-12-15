@@ -194,25 +194,25 @@ export function notices() {
   }
 
   // The month's budget against an even pace, and category budgets close to their limit.
-  const budget = S.budgetFor('*');
+  const budget = S.budgetFor('*'), counted = stats.budgeted;
   if (budget > 0) {
-    const share = dom / daysIn, over = stats.spent - budget * share, left = budget - stats.spent, daysLeft = daysIn - dom + 1;
+    const share = dom / daysIn, over = counted - budget * share, left = budget - counted, daysLeft = daysIn - dom + 1;
     const why = driver && labelFor(driver.key);
     if (left < 0) {
       out.push({ id: `budget:over:${month}:${bucket(left, 1000)}`, tone: 'warn', tag: 'Budget', icon: '', href: '#budgets', weight: 5e6 - left,
         title: `Over this month's budget by ${F.rupees(-left)}`,
-        body: `${F.rupees(stats.spent)} spent against ${F.rupees(budget)}, with ${F.count(daysLeft, 'day')} to go.${why ? ` ${why.name} is the biggest reason.` : ''}`,
-        facts: [['Spent', F.rupees(stats.spent)], ['Budget', F.rupees(budget)], ['Over', F.rupees(-left)]] });
+        body: `${F.rupees(counted)} spent against ${F.rupees(budget)}, with ${F.count(daysLeft, 'day')} to go.${why ? ` ${why.name} is the biggest reason.` : ''}`,
+        facts: [['Spent', F.rupees(counted)], ['Budget', F.rupees(budget)], ['Over', F.rupees(-left)]] });
     } else if (over > 0.08 * budget) {
       out.push({ id: `budget:pace:${month}:${bucket(over, 1000)}`, tone: 'warn', tag: 'Budget', icon: '', href: '#budgets', weight: 4e6 + over,
         title: `${F.rupees(over)} ahead of an even pace this month`,
         body: `${F.rupees(left)} is left for ${F.count(daysLeft, 'day')}: about ${F.rupees(left / daysLeft)} a day keeps you inside the budget.${why ? ` ${why.name} is ${F.rupees(driver.diff)} above its usual, the largest jump.` : ''}`,
-        facts: [['Spent', F.rupees(stats.spent)], ['Even pace', F.rupees(budget * share)], ['A day from here', F.rupees(left / daysLeft)]] });
+        facts: [['Spent', F.rupees(counted)], ['Even pace', F.rupees(budget * share)], ['A day from here', F.rupees(left / daysLeft)]] });
     } else if (dom >= 10 && -over > 0.1 * budget) {
       out.push({ id: `budget:under:${month}:${bucket(over, 1000)}`, tone: 'good', tag: 'Budget', icon: '', href: '#budgets', weight: -over,
         title: `${F.rupees(-over)} under an even pace this month`,
-        body: `${F.rupees(stats.spent)} spent by day ${dom}; an even pace would be ${F.rupees(budget * share)}.`,
-        facts: [['Spent', F.rupees(stats.spent)], ['Even pace', F.rupees(budget * share)], ['Left', F.rupees(left)]] });
+        body: `${F.rupees(counted)} spent by day ${dom}; an even pace would be ${F.rupees(budget * share)}.`,
+        facts: [['Spent', F.rupees(counted)], ['Even pace', F.rupees(budget * share)], ['Left', F.rupees(left)]] });
     }
   }
 
@@ -228,23 +228,28 @@ export function notices() {
       title: st.earn ? `Reached: “${g.text}”` : `On track with “${g.text}”`, body: st.line.charAt(0).toUpperCase() + st.line.slice(1) + '.', facts: [] });
   }
 
-  // A single large expense in the last week.
+  // A single large expense: the biggest of the last week, and, while a monthly budget is set, the
+  // biggest this month that the budget still counts (a one-off is worth a decision all month).
   const amounts = [];
-  let big = null;
+  const hasBudget = S.budgetFor('*') > 0;
+  let big = null, bigCounted = null;
   for (const t of S.transactions()) {
     if (t.type !== 'expense') continue;
     const v = S.toInr(t.amount, t.currency, S.dayKey(t.ts));
     if (S.dayKey(t.ts) >= S.addDays(today, -89)) amounts.push(v);
     if (S.dayKey(t.ts) >= S.addDays(today, -6) && (!big || v > big.v)) big = { t, v };
+    if (hasBudget && S.monthKey(t.ts) === month && S.inBudget(t) && (!bigCounted || v > bigCounted.v)) bigCounted = { t, v };
   }
   amounts.sort((a, b) => a - b);
   const median = amounts.length ? amounts[Math.floor(amounts.length / 2)] : 0;
-  if (big && big.v >= Math.max(2000, 8 * median)) {
-    const l = labelFor(big.t.category + '/' + big.t.subcategory);
-    out.push({ id: `big:${big.t.id}`, tone: 'note', tag: 'One-off', icon: l.icon, q: big.t.note || l.q, weight: 1e6 + big.v / 10,
-      title: `${F.rupees(big.v)} on ${big.t.note || l.name} stands out`,
-      body: `${F.dayLong(S.dayKey(big.t.ts))}. A typical expense of yours is about ${F.rupees(median)}.`,
-      facts: [['This one', F.rupees(big.v)], ['Typical', F.rupees(median)]] });
+  for (const one of [big, bigCounted && (!big || bigCounted.t.id !== big.t.id) ? bigCounted : null]) {
+    if (!one || one.v < Math.max(2000, 8 * median)) continue;
+    const l = labelFor(one.t.category + '/' + one.t.subcategory);
+    const counts = hasBudget && S.inBudget(one.t) && S.monthKey(one.t.ts) === month;
+    out.push({ id: `big:${one.t.id}`, tone: 'note', tag: 'One-off', icon: l.icon, q: one.t.note || l.q, weight: (counts ? 4.5e6 : 1e6) + one.v / 10, leaveOut: counts ? one.t.id : '',
+      title: `${F.rupees(one.v)} on ${one.t.note || l.name} stands out`,
+      body: `${F.dayLong(S.dayKey(one.t.ts))}. A typical expense of yours is about ${F.rupees(median)}.${counts ? ' It counts toward this month\'s budget. If it is not part of an ordinary month, leave it out: it stays in your spending and only the budget ignores it.' : ''}`,
+      facts: [['This one', F.rupees(one.v)], ['Typical', F.rupees(median)]] });
   }
 
   // Entries another writer (Claude in chat) was unsure about.

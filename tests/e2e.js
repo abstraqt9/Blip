@@ -270,7 +270,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('.when .btn.primary');
   check((await p.textContent('#tx-when')).trim().endsWith('Yesterday'), 'the day and time are picked in the app\'s own picker, and the time can be left unknown');
   await p.click('#tx-when'); await p.click('.when .chip:has-text("Now")'); await p.click('.when .btn.primary');
-  await p.click('.field[role="switch"]');
+  await p.click('#tx-refund');
   check((await p.textContent('.bignum')).includes('+'), 'a refund shows as money coming in');
   await p.fill('#tx-note', 'Refund test');
   await save();
@@ -278,7 +278,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(num(await hero()) - nwBefore === 300, 'a refund raises net worth by its amount');
   check(before.spent - after.spent === 300 && before.health - after.health === 300 && after.income === before.income, 'a refund lowers spending in its category and is not counted as income');
   await p.click('.card.list .row.tx:has-text("Refund test")');
-  check((await p.getAttribute('.field[role="switch"]', 'aria-checked')) === 'true', 'a refund opens for editing as a refund');
+  check((await p.getAttribute('#tx-refund', 'aria-checked')) === 'true', 'a refund opens for editing as a refund');
   await p.click('.sheet [aria-label="Close"]');
 
   // Blip's voice: a line on Home, a remark on saving, and a switch to turn the character off.
@@ -417,6 +417,35 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-class button >> nth=0'); await p.click('.sheet button[type="submit"]');
   const c2 = await classes();
   check(c2.none > c1.none && c2.want < c1.want, 'changing a category from want changes how its spending is counted');
+
+  // Leaving a one-off, or a whole category, out of the monthly budget.
+  const budgetNow = () => p.evaluate(async () => { const S = await import('./js/store.js'); const s = S.monthStats(S.currentMonth()); return { spent: s.spent, budgeted: s.budgeted, outside: s.outside, n: s.outsideCount }; });
+  const bud0 = await budgetNow();
+  await p.goto(base + '#home');
+  await p.click('.fab');
+  for (const k of ['9', '0', '0', '0']) await key(k);
+  await p.fill('#tx-note', 'Exam fee test');
+  await p.click('.morebtn');
+  check(/Counts/.test(await p.textContent('#tx-budget')), 'an expense counts toward the monthly budget unless told otherwise');
+  await p.click('#tx-budget');
+  check(/Left out · set for this one/.test(await p.textContent('#tx-budget')), 'one expense can be left out of the budget');
+  await save();
+  const bud1 = await budgetNow();
+  check(bud1.spent - bud0.spent === 9000 && bud1.budgeted === bud0.budgeted && bud1.outside - bud0.outside === 9000 && bud1.n === bud0.n + 1, 'it is still spending, and the budget does not count it');
+  await p.goto(base + '#budgets'); await p.waitForSelector('#budget-outside');
+  check(/1 expense left out of the budget/.test(await p.textContent('#budget-outside')) && /9,000/.test(await p.textContent('#budget-outside')), 'the Budgets screen says what is left out');
+  await p.click('#budget-outside'); await p.waitForSelector('.daylist');
+  check((await p.locator('.daylist .row.tx').count()) === 1 && /Exam fee test/.test(await p.textContent('.daylist')), 'and shows those entries on their own');
+  await p.click('.daylist .row.tx'); await p.click('#tx-budget'); await save();
+  check((await budgetNow()).budgeted - bud0.budgeted === 9000, 'an entry can be put back inside the budget');
+  await p.click('.chip:has-text("All")');
+  await p.goto(base + '#categories'); await p.waitForSelector('h1');
+  await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-budget button >> nth=1'); await p.click('.sheet button[type="submit"]');
+  check(/Outside budget/.test(await p.textContent('.catcard:has-text("Gifts")')), 'a whole category can be left out of the budget');
+  const bud2 = await budgetNow();
+  check(bud2.outside > 0 && Math.abs(bud2.spent - bud2.budgeted - bud2.outside) < 0.01, 'its spending moves outside the budget, and the two parts still add up to all spending');
+  await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-budget button >> nth=0'); await p.click('.sheet button[type="submit"]');
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.deleteTransaction(S.transactions().find((x) => x.note === 'Exam fee test').id); });
 
   // Repeats: entries that add themselves.
   const noted = (note) => p.evaluate(async (n) => (await import('./js/store.js')).transactions().filter((x) => x.note === n).length, note);

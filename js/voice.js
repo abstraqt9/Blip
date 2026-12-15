@@ -23,7 +23,7 @@ export function mood() {
   const stats = S.monthStats(month), budget = S.budgetFor('*');
   const day = S.dayStats(today);
   const last30 = S.spendBetween(S.addDays(today, -30), S.addDays(today, -1)).total / 30;
-  const left = budget - stats.spent, over = stats.spent - budget * (dom / daysIn), daysLeft = daysIn - dom + 1;
+  const left = budget - stats.budgeted, over = stats.budgeted - budget * (dom / daysIn), daysLeft = daysIn - dom + 1;   // the budget counts only what is inside it
   const flagged = S.flagged().length;
   const earnedToday = txs.some((t) => t.type === 'income' && S.dayKey(t.ts) === today);
   let streak = 0;
@@ -57,7 +57,7 @@ export function afterSave(row) {
   const crossed = I.monthLimits(month).find((l) => S.inScope(row, l.goal) && l.spent >= l.limit && l.spent - value < l.limit);
   if (crossed) return `That takes ${crossed.label.toLowerCase()} past its limit for the month.`;
   const whole = S.budgetFor('*');
-  if (whole > 0 && stats.spent >= whole && stats.spent - value < whole) return 'And that is the month\'s budget gone.';
+  if (whole > 0 && S.inBudget(row) && stats.budgeted >= whole && stats.budgeted - value < whole) return 'And that is the month\'s budget gone.';
   const same = S.transactions().filter((t) => t.type === 'expense' && S.monthKey(t.ts) === month && t.category === row.category && t.subcategory === row.subcategory).length;
   if (same === 1) return `First ${name} of the month.`;
   if (same >= 5 && same % 5 === 0) return `${name.charAt(0).toUpperCase() + name.slice(1)} number ${same} this month.`;
