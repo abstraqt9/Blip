@@ -139,9 +139,9 @@ const TONE = { warn: 'Heads up', good: 'Good news', note: 'Worth a look' };
 
 // The top card: one notice at a time, most important first. "Got it" clears it for good.
 // Asking Claude for a fresh look. The request is a row in the Sheet; Claude reads it on its next run.
-function AskLine({ onAsk }) {
-  const asks = S.openAsks(), last = S.lastClaudeNote();
-  return html`<div class="askline">
+function AskLine({ onAsk, bare }) {
+  const asks = S.openAsks(), last = !bare && S.lastClaudeNote();
+  return html`<div class=${'askline' + (bare ? ' bare' : '')}>
     ${asks.length ? html`<span>Asked Claude on ${F.shortDate(asks[asks.length - 1].created)} · waiting for its next look</span>`
       : html`<button type="button" class="more plain" onClick=${onAsk}><${Icon} name="search" size=${14} stroke=${2} />Ask Claude to look deeper</button>`}
     ${last && html`<span>Claude last wrote ${F.shortDate(last)}</span>`}
@@ -173,13 +173,16 @@ function NoticeCard({ ui }) {
   const i = Math.max(0, Math.min(at, list.length - 1));
   const n = list[i];
   const cleared = S.ackedCount();
+  // Nothing to report: one quiet line, not a card's worth of space saying so.
   if (!n) {
-    return html`<section class="card big span2 notice quiet">
-      <div class="cardhead"><h2 class="brandline"><${Mark} size=${18} />Blip noticed</h2></div>
-      <h3>${V.playful() ? 'Nothing to flag. Enjoy the silence.' : 'Nothing new stands out'}</h3>
-      <p class="body">Spending is close to your usual pattern and nothing is pressing on a budget or a goal. Blip looks again every time the numbers change.</p>
-      ${cleared > 0 && html`<div class="actions"><button type="button" class="btn" onClick=${() => S.unackAll()}>Show cleared notes again</button></div>`}
-      ${foot}
+    return html`<section class="card span2 notice quiet slim">
+      <h2 class="brandline"><${Mark} size=${18} />Blip noticed</h2>
+      <span class="slimtext">${V.playful() ? 'Nothing to flag. Enjoy the silence.' : 'Nothing new stands out.'}</span>
+      <span class="slimacts">
+        ${cleared > 0 && html`<button type="button" class="more plain" onClick=${() => S.unackAll()}>Show cleared notes</button>`}
+        <${AskLine} bare onAsk=${() => setAsking(true)} />
+      </span>
+      ${asking && html`<${AskSheet} onClose=${() => setAsking(false)} />`}
     </section>`;
   }
   return html`<section class=${'card big span2 notice t-' + n.tone} aria-live="polite">
@@ -411,7 +414,20 @@ export function Home({ ui }) {
           ? html`<div class="card list">${recent.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} />`)}</div>`
           : html`<p class="empty">${S.realAccounts().length ? 'No transactions yet. Add your first with the + button.' : 'Start by adding an account in Wallet, then record your first transaction.'}</p>`}
       </section>`;
-  const stack = [['where', whereCard, 300], ['heat', heatCard, 330], ['goals', goalsCard, 300], ['lent', lentCard, 250], ['cash', cashCard, 260], ['recent', recentCard, 400]];
+  // With nothing to report, the notice card is one line across the top. On a three-column screen that
+  // would leave Today alone in a row, so it joins the cards below and net worth sits beside the budget.
+  const calm = !empty && I.openNotices().length === 0;
+  const todayBelow = calm && cols === 3;
+  const todayCard = html`<section class="card">
+        <${CardHead} title="Today" href="#activity" link="Activity" />
+        <div class="between end">
+          <div class="stack"><${Num} cls="num xl" value=${todayStats.spent} fmt=${F.rupees} /><span class="meta">${todayStats.count ? F.count(todayStats.count, 'expense') + ' today' : 'Nothing spent yet today'}</span></div>
+          <div class="stack right"><span class="strong">${F.rupees(weekTotal)}</span><span class="meta">last 7 days <${Delta} now=${weekTotal} before=${beforeTotal} /></span></div>
+        </div>
+        <${Columns} items=${week.map((d) => ({ label: F.weekdayLetter(d.day), name: F.dayLong(d.day), value: d.spent }))} on=${week.findIndex((d) => d.day === weekDay)} pick=${(i) => setWeekDay(week[i].day)} height=${64} fill />
+        <p class="readline"><span class="strong">${weekDay === today ? 'Today' : F.dayLong(weekDay)}</span><span>${F.rupees(picked.spent)} · ${F.count(picked.count, 'expense')}</span></p>
+      </section>`;
+  const stack = [...(todayBelow ? [['today', todayCard, 270]] : []), ['where', whereCard, 300], ['heat', heatCard, 330], ['goals', goalsCard, 300], ['lent', lentCard, 250], ['cash', cashCard, 260], ['recent', recentCard, 400]];
   return html`<div class="view">
     <${Header} title=${F.greeting()} sub=${F.todayLabel()}>
       <a class="iconbtn" href="#categories" aria-label="Categories and tags"><${NavIcon} name="categories" size=${22} /></a>
@@ -441,15 +457,7 @@ export function Home({ ui }) {
         <a class="strip" href="#people"><span>Owed to you <b>${F.rupees(nw.owedToYou)}</b></span><span>You owe <b class="warn">${F.rupees(nw.youOwe)}</b></span><${Icon} name="right" size=${16} stroke=${2} /></a>
       </section>
 
-      <section class="card">
-        <${CardHead} title="Today" href="#activity" link="Activity" />
-        <div class="between end">
-          <div class="stack"><${Num} cls="num xl" value=${todayStats.spent} fmt=${F.rupees} /><span class="meta">${todayStats.count ? F.count(todayStats.count, 'expense') + ' today' : 'Nothing spent yet today'}</span></div>
-          <div class="stack right"><span class="strong">${F.rupees(weekTotal)}</span><span class="meta">last 7 days <${Delta} now=${weekTotal} before=${beforeTotal} /></span></div>
-        </div>
-        <${Columns} items=${week.map((d) => ({ label: F.weekdayLetter(d.day), name: F.dayLong(d.day), value: d.spent }))} on=${week.findIndex((d) => d.day === weekDay)} pick=${(i) => setWeekDay(week[i].day)} height=${64} fill />
-        <p class="readline"><span class="strong">${weekDay === today ? 'Today' : F.dayLong(weekDay)}</span><span>${F.rupees(picked.spent)} · ${F.count(picked.count, 'expense')}</span></p>
-      </section>
+      ${!todayBelow && todayCard}
 
       <${BudgetCard} month=${month} stats=${stats} />
 

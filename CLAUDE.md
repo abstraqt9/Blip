@@ -81,6 +81,10 @@ their MoneyThings workflow. Expect large changes.
   strict: a card that cries wolf gets ignored. Claude's part is judgement
   (turning a fuzzy goal into a rule, observations code cannot make), written
   into the Sheet from chat; an in-app button cannot call Claude.
+- **With nothing to report, the notice card is one line** across the top of
+  Home (the owner asked for it to collapse), still offering cleared notes
+  and asking Claude. On a three-column screen Today then moves into the
+  cards below so no card is left alone in a row.
 - **Two kinds of notice share the card.** The app's own are instant
   arithmetic. Claude's come through the `notes` tab ("From Claude"): a pass
   over the whole ledger for what fixed checks cannot see (what matters in
