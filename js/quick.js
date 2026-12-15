@@ -87,10 +87,17 @@ function edits(a, b, max) {
 }
 // How well a typed word fits a category's name, 0 for not at all. Loosely on purpose: "sweet"
 // is Sweets, "groc" is Groceries, "eating" is Eating out, "grocries" is still Groceries.
-function fits(q, name) {
-  const whole = squash(name), words = name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const wordsOf = (s) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const near = (typed, word) => word.startsWith(typed) || stem(word) === stem(typed) || (typed.length >= 4 && edits(typed, word, 1) <= 1);
+// Several typed words against a name of several words: each typed word must fit the name's word
+// in the same place ("eat out" is Eating out; "mess food" is Mess food).
+const wordsFit = (typed, name) => typed.length > 1 && typed.length <= name.length && typed.every((w, i) => near(w, name[i]));
+function fits(query, name) {
+  const q = squash(query), typed = wordsOf(query);
+  const whole = squash(name), words = wordsOf(name);
   const slack = q.length >= 8 ? 2 : q.length >= 4 ? 1 : 0;
   if (whole === q) return 100;
+  if (wordsFit(typed, words)) return 90;
   if (stem(whole) === stem(q)) return 95;
   if (words.some((w) => w === q || stem(w) === stem(q))) return 85;
   if (q.length >= 2 && whole.startsWith(q)) return 80 - Math.min(20, whole.length - q.length);
@@ -102,8 +109,8 @@ function fits(q, name) {
 // The category or sub-category a typed name means, among those of one kind: [category, subcategory] or null.
 // Between equal fits, the one the owner uses more.
 function named(query, kind) {
-  const q = squash(query);
-  if (!q) return null;
+  if (!squash(query)) return null;
+  const q = query;
   const uses = history().uses;
   let top = null;
   for (const c of S.categories(kind).filter((x) => !x.archived)) {
@@ -135,9 +142,21 @@ function aliases(list) {
 
 // ---- the reading ------------------------------------------------------------
 
+// Does a typed phrase of several words fit the name of some category, of either kind?
+function aName(typed) {
+  const q = typed.join('');
+  for (const kind of ['expense', 'income']) for (const c of S.categories(kind)) {
+    if (c.archived) continue;
+    for (const x of [c, ...S.subcategories(c.id).filter((y) => !y.archived)]) if (squash(x.name) === q || wordsFit(typed, wordsOf(x.name))) return true;
+  }
+  return false;
+}
+
 // `base` is the blank draft the sheet opened with. Returns { patch, missing }: patch goes over
 // the draft, and missing names what could not be told (shown to the owner).
 export function read(text, base, now = new Date()) {
+  // The slash that names a category, however it was typed: "/ snack", "40/snack" and "\snack" all mean "/snack".
+  text = text.replace(/\\(?=\p{L})/gu, '/').replace(/(\S)\/(?=\p{L})/gu, '$1 /').replace(/\/\s+(?=\p{L})/gu, '/');
   const toks = text.trim().split(/\s+/).filter(Boolean).map((raw) => ({ raw, low: plain(raw), used: false }));
   const low = ' ' + toks.map((t) => t.low).join(' ') + ' ';
   const use = (i, n = 1) => { for (let k = i; k < i + n; k++) if (toks[k]) toks[k].used = true; };
@@ -145,8 +164,19 @@ export function read(text, base, now = new Date()) {
   const today = S.today();
 
   // -- a category named outright: "/sweet". It is not part of the note.
+  // A name of several words takes the words that follow, as far as they still fit a category's
+  // name ("/eating out", "/meal & coffee"), so none of them is left behind in the note.
   let asked = '';
-  toks.forEach((t) => { if (!asked && /^\/[\p{L}][\p{L}\p{N}&_-]*$/u.test(t.low)) { asked = t.low.slice(1); t.used = true; } });
+  const slashAt = toks.findIndex((t) => /^\/[\p{L}][\p{L}\p{N}&_-]*$/u.test(t.low));
+  if (slashAt >= 0) {
+    asked = toks[slashAt].low.slice(1); toks[slashAt].used = true;
+    for (let k = 3; k >= 1; k--) {
+      const more = toks.slice(slashAt + 1, slashAt + 1 + k);
+      if (more.length < k) continue;
+      const typed = [asked, ...more.map((t) => t.low)].flatMap(wordsOf);
+      if (typed.length > 1 && aName(typed)) { asked = typed.join(' '); more.forEach((t) => { t.used = true; }); break; }
+    }
+  }
 
   // -- when: a day, then a time of day
   let day = '', hour = -1, minute = 0, night = false, morning = false;
