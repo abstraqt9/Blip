@@ -9,6 +9,7 @@ import { newDraft, WhenPicker } from './txsheet.js';
 import * as Sync from './sync.js';
 import * as I from './insights.js';
 import * as V from './voice.js';
+import * as Rates from './rates.js';
 
 const Header = ({ title, sub, back, children }) => html`<header class="viewhead">
   ${back && html`<a class="iconbtn" href=${back} aria-label="Back"><${Icon} name="left" stroke=${2} /></a>`}
@@ -1673,6 +1674,16 @@ export function Prefs() {
   const [rate, setRate] = useState(S.hasRate() ? String(S.rateNow()) : '');
   const [copied, setCopied] = useState('');
   const real = S.mode() === 'real';
+  const lastRate = S.lastRate(), dollars = S.accounts().some((a) => a.currency === 'USD');
+  const [checking, setChecking] = useState(false);
+  const [rateSaid, setRateSaid] = useState('');
+  const checkRate = async () => {
+    setChecking(true);
+    const n = await Rates.refresh(true);
+    setChecking(false);
+    const now = S.lastRate();
+    setRateSaid(n < 0 ? Rates.status() : n > 0 ? `Updated: ₹${now.usd_inr} for ${F.dayLong(now.date)}${n > 1 ? `, and ${n - 1} earlier ${n === 2 ? 'day' : 'days'} filled in` : ''}.` : 'Already up to date.');
+  };
   const copy = async () => {
     try { await navigator.clipboard.writeText(S.ledgerCsv()); setCopied('Copied. Paste it into a spreadsheet.'); }
     catch (e) { setCopied('Copying was blocked by the browser.'); }
@@ -1682,13 +1693,18 @@ export function Prefs() {
 
     <${DataCard} />
 
-    <section class="card">
+    <section class="card" id="rate-card">
       <h2>Exchange rate</h2>
-      <form class="inline" onSubmit=${(e) => { e.preventDefault(); const v = Number(rate); if (v > 0) S.setRateToday(v); }}>
-        <label for="pref-rate" class="meta">₹ per $ today</label>
+      ${lastRate ? html`<div class="between end">
+          <div class="stack"><span class="num xl">₹${lastRate.usd_inr}</span><span class="meta">per dollar · ${lastRate.source === 'auto' ? 'fetched' : 'set by hand'} for ${F.dayLong(lastRate.date)}</span></div>
+          ${real && dollars && html`<button type="button" class="btn" disabled=${checking} onClick=${checkRate}>${checking ? 'Checking…' : 'Check now'}</button>`}
+        </div>` : html`<p class="meta para">No rate yet. One is fetched as soon as you add a dollar account.</p>`}
+      <p class="meta para">${!real ? 'With your own data, Blip fetches the day\'s rate by itself once you hold a dollar account.' : !dollars ? 'You hold no dollar account, so no rate is fetched.' : 'Blip fetches the day\'s rate by itself and fills in days it missed. It is a reference rate (European Central Bank): a bank or a payout service gives you less, and what a transfer really fetched is recorded on the transfer.'} Dollar balances are valued at the latest rate; past dollar entries keep the rate of their own day.</p>
+      ${rateSaid && html`<p class="meta" role="status">${rateSaid}</p>`}
+      <form class="inline" onSubmit=${(e) => { e.preventDefault(); const v = Number(rate); if (v > 0) { S.setRateToday(v); setRateSaid(`Set to ₹${v} for today. A fetched rate will take over from tomorrow.`); } }}>
+        <label for="pref-rate" class="meta">Set by hand</label>
         <input id="pref-rate" type="number" step="0.01" min="1" value=${rate} onInput=${(e) => setRate(e.target.value)} /><button type="submit" class="btn">Save</button>
       </form>
-      <p class="meta dim">Dollar balances are valued at this rate. Past dollar spending keeps the rate of its own date.</p>
     </section>
 
     <section class="card">

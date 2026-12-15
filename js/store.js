@@ -139,12 +139,29 @@ export function rateOn(date) {
 export const rateNow = () => (state.rates.length ? state.rates[state.rates.length - 1].usd_inr : 0);
 export const toInr = (amount, currency, date) => (currency === 'USD' ? amount * (date ? rateOn(date) : rateNow()) : amount);
 
+// A rate typed by the owner. It stands for today even if a fetched one arrives later.
 export function setRateToday(value) {
   const today = dayKey(isoLocal(new Date()));
   const last = state.rates[state.rates.length - 1];
-  if (last && last.date === today) last.usd_inr = value; else state.rates.push({ date: today, usd_inr: value });
+  if (last && last.date === today) { last.usd_inr = value; last.source = ''; } else state.rates.push({ date: today, usd_inr: value, source: '' });
   dirty('rates');
   changed();
+}
+export const lastRate = () => state.rates[state.rates.length - 1] || null;
+// Rates fetched for the owner: [[day, rupees per dollar]]. Only days after the last one on record
+// are added, so nothing typed by hand or imported is ever overwritten; the one exception is a rate
+// fetched earlier for the same day, which is brought up to date. Returns how many rows changed.
+export function addRates(rows) {
+  const t = today();
+  let n = 0;
+  for (const [date, value] of [...rows].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    if (date > t) continue;
+    const last = state.rates[state.rates.length - 1];
+    if (!last || date > last.date) { state.rates.push({ date, usd_inr: value, source: 'auto' }); n++; }
+    else if (date === last.date && last.source === 'auto' && last.usd_inr !== value) { last.usd_inr = value; n++; }
+  }
+  if (n) { dirty('rates'); changed(); }
+  return n;
 }
 
 // ---- ledger (append-only) ---------------------------------------------
@@ -606,6 +623,8 @@ export function applyPull(raw) {
       const byKey = new Map(remote.map((r) => [KEY[tab](r), r]));
       state[tab].forEach((r) => byKey.set(KEY[tab](r), r));
       merged = [...byKey.values()];
+      // Rates are kept in date order in the Sheet too, so its last row is always the latest rate.
+      if (tab === 'rates') merged.sort((a, b) => (a.date < b.date ? -1 : 1));
       // An unreadable row in the tab would be overwritten by a rewrite, so wait until it is fixed.
       if (!bad && !sameRows(tab, merged, remote)) writes.push({ tab, values: merged.map((r) => toCells(tab, r)) });
     }

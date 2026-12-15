@@ -9,7 +9,7 @@ export const TABLES = {
   accounts: { cols: ['id', 'name', 'kind', 'currency', 'opening', 'archived', 'icon', 'sort'], numeric: ['opening', 'sort'], bool: ['archived'] },
   categories: { cols: ['id', 'name', 'parent', 'type', 'color', 'icon', 'class', 'archived', 'budget'], numeric: [], bool: ['archived'] },
   budgets: { cols: ['category', 'amount'], numeric: ['amount'], bool: [] },
-  rates: { cols: ['date', 'usd_inr'], numeric: ['usd_inr'], bool: [] },
+  rates: { cols: ['date', 'usd_inr', 'source'], numeric: ['usd_inr'], bool: [] },
   goals: { cols: ['id', 'text', 'kind', 'category', 'subcategory', 'word', 'period', 'limit', 'days', 'created', 'archived'], numeric: ['limit'], bool: ['archived'] },
   pots: { cols: ['id', 'name', 'icon', 'account', 'saved', 'target', 'archived'], numeric: ['saved', 'target'], bool: ['archived'] },
   bundles: { cols: ['id', 'name', 'icon', 'from', 'to', 'archived', 'budget'], numeric: [], bool: ['archived'] },
@@ -159,6 +159,7 @@ export function problem(tab, r, accountIds) {
     return '';
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return 'date is not YYYY-MM-DD';
+  if (r.source !== 'auto') r.source = '';
   if (!(Number.isFinite(r.usd_inr) && r.usd_inr > 0)) return 'usd_inr is not a number above zero';
   return '';
 }
@@ -212,6 +213,7 @@ export const SCHEMA_DOC = [
   ['budgets', 'amount', 'number', 'Rupees per month.'],
   ['rates', 'date', 'YYYY-MM-DD', 'The day this rate applies from.'],
   ['rates', 'usd_inr', 'number', 'Rupees per dollar. Dollar spending is converted at the rate in force on its date. Dollar balances are valued at the latest rate.'],
+  ['rates', 'source', 'auto or blank', 'auto: fetched by the app from a public rate service, one row per day. Blank: typed by the owner or written by someone else. The app adds fetched rows only for days after the last row, so a hand-set rate is never overwritten. This is a reference rate; what one transfer really fetched is that row\'s to_amount in the ledger.'],
   ['goals', '(rule)', 'a goal in words plus a rule the app can check', 'text is the goal as the owner said it. The other columns are the rule the app measures it by.'],
   ['goals', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
   ['goals', 'text', 'text', 'The goal in the owner\'s words, such as "Spend less on coffee".'],

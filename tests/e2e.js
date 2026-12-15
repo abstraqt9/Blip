@@ -70,6 +70,13 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('.field:has-text("To")'); await p.click('.picker .row:has-text("Main Savings")');
   for (const k of ['1', '0', '0']) await key(k);
   check(num(await p.inputValue('#tx-arrives')) > 100, 'a dollar-to-rupee transfer pre-fills the amount that arrives');
+  const dayRate = Number(await p.getAttribute('#tx-rate', 'placeholder'));
+  check(Math.abs(Number(await p.inputValue('#tx-rate')) - dayRate) < 0.01, 'the transfer shows the rate it is using');
+  await p.fill('#tx-rate', '85.5');
+  check((await p.inputValue('#tx-arrives')) === '8550' && /less/.test(await p.textContent('#tx-ratenote')), 'typing a rate for this transfer works out what arrives and what the conversion cost');
+  await p.fill('#tx-arrives', '9000');
+  check((await p.inputValue('#tx-rate')) === '90', 'typing what arrived shows the rate that implies');
+  await p.fill('#tx-rate', ''); await p.fill('#tx-arrives', String(Math.round(100 * dayRate)));
   await save();
   check((await hero()) === start, 'a transfer leaves net worth unchanged');
 

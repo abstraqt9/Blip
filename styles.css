@@ -285,6 +285,7 @@ button.strip { width: 100%; border: 0; color: inherit; font: inherit; font-size:
 .comingline { text-decoration: none; color: inherit; }
 .repeatnote { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 4px; }
 .repeatnote a { color: var(--accent); }
+.ratenote { padding: 10px 0 12px; border-bottom: 1px solid var(--line); }
 .budgetrow .bar .pace { top: -3px; height: 12px; }
 .chartcard { gap: 16px; padding: 20px; }
 .charttop { display: flex; align-items: center; gap: 20px; }

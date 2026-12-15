@@ -119,6 +119,14 @@ their MoneyThings workflow. Expect large changes.
   coming up). The owner found the full-width list wasteful. The right pane
   stays in view while the list scrolls. On a phone it is one column with
   the two summary cards first.
+- **The exchange rate looks after itself** (`js/rates.js`). With a dollar
+  account, the app fetches a reference rate a few times a day, one row per
+  day in `rates` (`source` = `auto`), and fills in missed days. It never
+  overwrites a row typed by hand. No fetch happens on sample data, and the
+  request carries nothing about the owner. A transfer between currencies
+  has its own rate: the owner types either the amount that arrived or the
+  rate (their payout service gives less than the reference rate), the two
+  fields follow each other, and only `to_amount` is stored.
 - **Repeats** (the `recurring` tab; "Repeats" in the app, reached from
   Activity and from a new entry's "More details") are entries that add
   themselves. The app is the only writer of their ledger rows. A row's id
@@ -215,6 +223,7 @@ their MoneyThings workflow. Expect large changes.
   drag across on the net worth screen), sheet chrome.
 - `js/insights.js` — what Blip notices: the ranked notices behind the top card
   on Home, how each goal is scored, and the first reading of a goal sentence.
+- `js/rates.js` — fetching the day's exchange rate.
 - `js/voice.js` — Blip's voice: the mood line on Home and remarks on saving.
 - `js/txsheet.js` — add/edit transaction sheet, pickers, date and time picker.
 - Repeats: `Repeats` and `RepeatSheet` in `views.js`, the rule and the

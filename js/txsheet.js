@@ -28,7 +28,7 @@ export function newDraft(patch = {}) {
     id: '', mode: 'expense', expr: '0', ts: S.isoLocal(new Date()), note: '',
     account: lastExpense ? lastExpense.account : first ? first.id : '', to_account: '',
     category: lastExpense ? lastExpense.category : '', subcategory: lastExpense ? lastExpense.subcategory : '',
-    dir: 'lend', person: '', arrives: '', refund: false, place: '', flag: '', cls: '', bundle: '', budget: '', repeat: '', ...patch,
+    dir: 'lend', person: '', arrives: '', refund: false, place: '', flag: '', cls: '', bundle: '', budget: '', repeat: '', rate: '', ...patch,
   };
 }
 
@@ -65,8 +65,18 @@ export function TxSheet({ initial, onClose }) {
   const amount = evaluate(d.expr);
   const cross = from && to && from.currency !== to.currency;
   const rate = S.rateOn(S.dayKey(d.ts));
-  const computedArrival = cross ? (from.currency === 'USD' ? Math.round(amount * rate) : Math.round((amount / rate) * 100) / 100) : 0;
-  const arrival = d.arrives !== '' ? Number(d.arrives) : computedArrival;
+  // Between currencies there are two ways to say what happened: the amount that arrived, or the rate
+  // it went at. Either can be typed and the other follows. What is saved is the amount that arrived.
+  const typedRate = Number(d.rate) > 0 ? Number(d.rate) : 0;
+  const cents = (x) => Math.round(x * 100) / 100;
+  const across = (r) => (from.currency === 'USD' ? amount * r : amount / r);
+  // Pre-filled from the day's rate it is a round guess (whole rupees); from a typed rate it is exact.
+  const arrival = d.arrives !== '' ? Number(d.arrives) : !cross ? 0 : typedRate ? cents(across(typedRate)) : !rate ? 0 : to.currency === 'INR' ? Math.round(across(rate)) : cents(across(rate));
+  // Rupees and dollars in this transfer, whichever way it goes, and the rate they imply.
+  const usd = cross ? (from.currency === 'USD' ? amount : arrival) : 0, inr = cross ? (from.currency === 'USD' ? arrival : amount) : 0;
+  const implied = usd > 0 && inr > 0 ? Math.round((inr / usd) * 10000) / 10000 : 0;
+  // Against the day's reference rate: what the conversion cost (a bank or payout service gives less).
+  const fair = usd * rate, lost = from && from.currency === 'USD' ? fair - inr : inr - fair;
 
   const back = d.mode === 'expense' && d.refund;
   const sign = back ? '+' : d.mode === 'expense' ? '−' : d.mode === 'income' ? '+' : '';
@@ -198,7 +208,10 @@ export function TxSheet({ initial, onClose }) {
       ${d.mode === 'people' && field('Person', S.account(d.person) ? S.account(d.person).name : 'Choose', () => setPicking({ kind: 'person', title: personKind(d.dir) === 'receivable' ? 'Who owes you' : 'Who you owe' }))}
       ${d.mode === 'people' && field(d.dir === 'lend' || d.dir === 'repay' ? 'From' : 'Into', accName(d.account), () => setPicking({ kind: 'account', title: 'Your account', key: 'account' }))}
       ${cross && html`<label class="field" for="tx-arrives"><span class="meta">Arrives as ${F.symbol(to.currency)}</span>
-        <input id="tx-arrives" type="number" inputmode="decimal" step="any" value=${arrival} onInput=${(e) => set({ arrives: e.target.value })} /></label>`}
+        <input id="tx-arrives" type="number" inputmode="decimal" step="any" value=${arrival} onInput=${(e) => set({ arrives: e.target.value, rate: '' })} /></label>
+      <label class="field" for="tx-rate"><span class="meta">Rate · ₹ per $</span>
+        <input id="tx-rate" type="number" inputmode="decimal" step="any" min="0" value=${d.rate !== '' ? d.rate : implied || ''} placeholder=${rate ? String(rate) : ''} onInput=${(e) => set({ rate: e.target.value, arrives: '' })} /></label>
+      ${rate > 0 && usd > 0 && inr > 0 && Math.abs(lost) >= 1 && html`<p class="meta ratenote" id="tx-ratenote">The reference rate that day was ₹${rate}, which would be ${F.rupees(fair)}. ${lost > 0 ? `This transfer ${from.currency === 'USD' ? 'brought' : 'cost'} ${F.rupees(lost)} ${from.currency === 'USD' ? 'less' : 'more'} (${F.percent(lost / fair)}): the cost of converting.` : `This transfer did ${F.rupees(-lost)} better than that.`}</p>`}`}
       <label class="field" for="tx-note"><span class="meta">Note</span>
         <input id="tx-note" type="text" placeholder="Add a note or #tag" value=${d.note} onInput=${(e) => set({ note: e.target.value })} /></label>
       <button type="button" class="field morebtn" aria-expanded=${more} onClick=${() => setMore(!more)}>

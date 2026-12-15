@@ -37,6 +37,9 @@ const json = (route, body) => route.fulfill({ status: 200, headers: { ...CORS, '
 
 async function wire(ctx) {
   await ctx.route('https://fonts.googleapis.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  // The exchange-rate services: unreachable unless a check turns them on by setting google.fx.
+  await ctx.route('https://api.frankfurter.dev/**', (route) => (google.fx ? route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(google.fx) }) : route.abort('internetdisconnected')));
+  await ctx.route('https://open.er-api.com/**', (route) => route.abort('internetdisconnected'));
   await ctx.route('https://script.google.com/**', (route) => {
     const req = route.request();
     if (google.down) return route.abort('internetdisconnected');
@@ -298,6 +301,21 @@ const text = (p) => p.textContent('main');
   await e2.waitForSelector('.btn:has-text("Open the Sheet")', { timeout: 8000 });
   await e2.goto(base + '#activity');
   check((await text(e2)).includes('While locked out'), 'a device link pasted as the address connects the device');
+
+  // 8d. With a dollar account, the day's exchange rate is fetched, missed days are filled in, and a
+  // rate typed by hand is left alone.
+  await a.evaluate(async () => { const S = await import('./js/store.js'); S.setRateToday(88); S.addAccount({ name: 'Dollar test', kind: 'bank', currency: 'USD', opening: 10 }); });
+  await quiet(a);
+  check(google.tab('rates').slice(1).length === 1 && google.tab('rates')[1][1] === 88, 'with no rate service reachable, the rate typed by hand stands');
+  google.fx = [3, 2, 1, 0].map((n) => ({ date: ago(n), base: 'USD', quote: 'INR', rate: 92 - n / 10 }));
+  check((await a.evaluate(async () => (await import('./js/rates.js')).refresh(true))) === 0, 'a fetched rate does not overwrite one typed today');
+  // Yesterday's typed rate, then a fetch: today is added, earlier days are not rewritten.
+  await a.evaluate(async (y) => { const S = await import('./js/store.js'); S.lastRate().date = y; S.touch(); }, ago(1));
+  check((await a.evaluate(async () => (await import('./js/rates.js')).refresh(true))) === 1, 'a new day\'s rate is fetched');
+  await quiet(a);
+  const rateRows = google.tab('rates').slice(1);
+  check(rateRows.length === 2 && rateRows[0][1] === 88 && rateRows[0][2] === '' && rateRows[1][0] === ago(0) && rateRows[1][1] === 92 && rateRows[1][2] === 'auto', 'the fetched rate is written to the Sheet beside the hand-set one, marked auto');
+  google.fx = null;
 
   // 9. Disconnecting returns to sample data and leaves the Sheet alone.
   const rowsBefore = ledgerRows().length;

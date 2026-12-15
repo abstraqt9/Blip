@@ -144,6 +144,18 @@ goal by the app, and the row's amount is set to 0.
 |---|---|
 | `date` | `YYYY-MM-DD` the rate applies from. |
 | `usd_inr` | Rupees per dollar. |
+| `source` | `auto`: fetched by the app. Blank: typed by the owner or written by someone else. |
+
+Once the owner holds a dollar account, the app fetches a reference rate (the
+European Central Bank's, through a public service) and records one row per
+day, filling in days it was not opened. It only adds rows dated after the last
+row, so a rate set by hand or imported is never overwritten; a row it fetched
+earlier the same day is brought up to date.
+
+This is a mid-market rate for valuing dollars. What a transfer between
+currencies really fetched is that ledger row's `to_amount`; the rate it implies
+is `to_amount / amount` (or the inverse), and the app shows the gap from the
+day's reference rate as the cost of converting.
 
 Dollar spending is converted at the rate in force on its date. Dollar balances
 are valued at the latest rate.

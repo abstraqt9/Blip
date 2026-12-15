@@ -7,6 +7,7 @@ import { Toasts } from './motion.js';
 import { TxSheet, BalanceSheet, newDraft, draftFrom } from './txsheet.js';
 import { Home, Activity, Repeats, Wallet, People, Insights, Categories, Prefs, SyncPill } from './views.js';
 import * as Sync from './sync.js';
+import * as Rates from './rates.js';
 
 const ROUTES = ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet', 'people', 'categories', 'prefs', 'bundles', 'repeats'];
 const routeNow = () => { const h = location.hash.slice(1); return ROUTES.includes(h) ? h : 'home'; };
@@ -50,7 +51,10 @@ function App() {
     // Only now is the screen listening for updates, so only now may sync start:
     // a fast answer from Google must not arrive before anyone can show it.
     Sync.start(intent);
-    return () => { window.removeEventListener('hashchange', onHash); off(); };
+    // The day's exchange rate, once the owner holds dollars. It checks its own clock, so asking often costs nothing.
+    Rates.refresh();
+    const offRates = S.subscribe(() => { Rates.refresh(); });
+    return () => { window.removeEventListener('hashchange', onHash); off(); offRates(); };
   }, []);
 
   const setFilters = (patch) => setF((f) => ({ ...f, ...patch }));
@@ -103,7 +107,7 @@ function App() {
 
 S.init();
 // Repeats fall due with the calendar, not with a tap: look again whenever the app comes back into view.
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') S.runRepeats(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { S.runRepeats(); Rates.refresh(); } });
 const intent = Sync.consumeRedirect();
 render(html`<${App} />`, document.getElementById('app'));
 
