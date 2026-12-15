@@ -93,7 +93,8 @@ export function TxSheet({ initial, onClose }) {
   const canRepeat = !d.id && !back && (d.mode === 'expense' || d.mode === 'income' || (d.mode === 'transfer' && !cross));
   const partOf = d.id ? S.repeatOf({ id: d.id }) : null;
   // Whether the monthly budget counts this expense: its category decides unless this entry says otherwise.
-  const catCounts = S.defaultBudget(d.category, d.subcategory) !== 'out';
+  const usual = S.budgetRule({ type: 'expense', ts: d.ts, category: d.category, subcategory: d.subcategory, bundle: d.bundle, budget: '' });
+  const catCounts = usual.counts;
   const counted = d.budget === 'in' ? true : d.budget === 'out' ? false : catCounts;
   const save = () => {
     if (!(amount > 0)) return setError('Enter an amount above zero.');
@@ -211,7 +212,7 @@ export function TxSheet({ initial, onClose }) {
         ${d.mode === 'expense' && html`<button type="button" class="field" aria-label="Need or want. Tap to change." onClick=${() => set({ cls: d.cls === '' ? 'need' : d.cls === 'need' ? 'want' : '' })}>
           <span class="meta">Need or want</span><span class="strong">${d.cls ? CLASS_NAME[d.cls] + ' · set for this one' : (CLASS_NAME[S.defaultClass(d.category, d.subcategory)] || 'Not set') + ' · from the category'}</span></button>`}
         ${d.mode === 'expense' && html`<button type="button" id="tx-budget" class="field" role="switch" aria-checked=${counted} aria-label="Counts toward the monthly budget. Tap to change." onClick=${() => set({ budget: counted === catCounts ? (counted ? 'out' : 'in') : '' })}>
-          <span class="meta">Monthly budget</span><span class="strong">${counted ? 'Counts' : 'Left out'}${d.budget ? ' · set for this one' : catCounts ? '' : ' · from the category'}</span></button>`}
+          <span class="meta">Monthly budget</span><span class="strong">${counted ? 'Counts' : 'Left out'}${d.budget ? ' · set for this one' : usual.by === 'bundle' ? ` · ${usual.bundle.name} is` : usual.by === 'category' ? ' · from the category' : ''}</span></button>`}
         ${d.mode === 'expense' && S.bundles().length > 0 && field('Bundle', bundleText, () => setPicking({ kind: 'bundle' }), 'tx-bundle')}
         ${d.mode === 'expense' && html`<button type="button" id="tx-refund" class="field" role="switch" aria-checked=${d.refund} onClick=${() => set({ refund: !d.refund })}><span class="meta">Refund</span><span class="strong">${d.refund ? 'Yes: money back, lowers this category' : 'No'}</span></button>`}
       </div>`}

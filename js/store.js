@@ -266,7 +266,16 @@ export function defaultBudget(catId, subId) {
   const sub = subId && subcategory(catId, subId), c = category(catId);
   return (sub && sub.budget === 'out') || (c && c.budget === 'out') ? 'out' : '';
 }
-export const inBudget = (t) => (t.budget === 'in' ? true : t.budget === 'out' ? false : defaultBudget(t.category, t.subcategory) !== 'out');
+// What decides whether the budget counts an entry, and the answer: the entry itself, then the
+// bundle it is in (a trip is left out unless the bundle says it counts), then its category.
+export function budgetRule(t) {
+  if (t.budget === 'in' || t.budget === 'out') return { by: 'entry', counts: t.budget === 'in' };
+  const b = bundleOf(t);
+  if (b && b.budget !== 'in') return { by: 'bundle', counts: false, bundle: b };
+  const out = defaultBudget(t.category, t.subcategory) === 'out';
+  return { by: out ? 'category' : '', counts: !out };
+}
+export const inBudget = (t) => budgetRule(t).counts;
 // Put one entry inside or outside the budget ('' goes back to what its category says).
 export function setInBudget(id, value) {
   const cur = transactions().find((t) => t.id === id);
@@ -291,7 +300,7 @@ export function bundleOf(t) {
   return best;
 }
 export function saveBundle(b, f) {
-  const values = { name: f.name.trim(), icon: f.icon || '', from: f.from, to: f.to };
+  const values = { name: f.name.trim(), icon: f.icon || '', from: f.from, to: f.to, budget: f.budget === 'in' ? 'in' : '' };
   if (b) Object.assign(b, values);
   else {
     let id = slug(f.name);

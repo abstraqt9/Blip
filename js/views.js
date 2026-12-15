@@ -600,7 +600,7 @@ export function Activity({ ui, filters, setFilters }) {
       ${active.length > 1 && html`<button type="button" class="chip" onClick=${() => setFilters({ account: '', category: '', cls: '', tag: '' })}>Clear all</button>`}
     </div>`}
     ${filtering && html`<${FilterSheet} filters=${filters} setFilters=${setFilters} count=${rows.length} onClose=${() => setFiltering(false)} />`}
-    ${filters.type === 'outside' && html`<p class="meta para">Spending the monthly budget leaves out: one-offs and categories you marked. It still counts everywhere else. To change one, open it and use "Monthly budget" under More details.</p>`}
+    ${filters.type === 'outside' && html`<p class="meta para">Spending the monthly budget leaves out: trips and other bundles, one-offs, and categories you marked. It still counts everywhere else. To change one, open it and use "Monthly budget" under More details.</p>`}
     ${filters.type === 'review' && days.length > 0 && html`<div class="reviewbar">
       <p class="meta">Entries logged from chat where something was assumed. Tap the tick on a row to approve it, or the row itself to fix it.</p>
       <${ConfirmButton} cls="btn primary" label=${`Approve all ${rows.length}`} confirmLabel=${`Tap again: all ${rows.length} look right`} onConfirm=${() => { const n = S.confirmFlags(rows.map((t) => t.id)); toast(`${n} ${n === 1 ? 'entry' : 'entries'} approved`); }} />
@@ -1109,7 +1109,7 @@ function BundlesTab({ ui }) {
       <div class="between"><button type="button" class="more plain" onClick=${() => setOpenId('')}><${Icon} name="left" size=${14} stroke=${2} />All bundles</button>
         <button type="button" class="btn sm" onClick=${() => setEdit(b)}><${Icon} name="pencil" size=${14} />Edit</button></div>
       <div class="cathead static"><span class="cattile lg" aria-hidden="true">${b.icon || '🧳'}</span>
-        <span class="grow"><h2 class="bundlename">${b.name}</h2><span class="meta">${spanLabel(b)} · ${F.count(st.days, 'day')}${today < b.from ? ' · upcoming' : today <= b.to ? ' · happening now' : ''}</span></span></div>
+        <span class="grow"><h2 class="bundlename">${b.name}</h2><span class="meta">${spanLabel(b)} · ${F.count(st.days, 'day')}${today < b.from ? ' · upcoming' : today <= b.to ? ' · happening now' : ''} · ${b.budget === 'in' ? 'counts toward the budget' : 'outside the monthly budget'}</span></span></div>
       <div class="stats3 wide3">
         <div class="stack"><span class="meta">Spent</span><${Num} cls="num xl" value=${st.total} fmt=${F.rupees} /><span class="tiny dim">${F.count(st.count, 'expense')}</span></div>
         <div class="stack"><span class="meta">A day</span><span class="num xl">${F.rupees(perDay)}</span><span class="tiny dim">over ${F.count(st.days, 'day')}</span></div>
@@ -1145,7 +1145,7 @@ function BundlesTab({ ui }) {
 // Name a stretch of days.
 function BundleSheet({ bundle, onClose, onSaved, onRemoved }) {
   const today = S.today();
-  const [f, setF] = useState(bundle ? { name: bundle.name, icon: bundle.icon || '', from: bundle.from, to: bundle.to } : { name: '', icon: '🧳', from: today, to: today });
+  const [f, setF] = useState(bundle ? { name: bundle.name, icon: bundle.icon || '', from: bundle.from, to: bundle.to, budget: bundle.budget || '' } : { name: '', icon: '🧳', from: today, to: today, budget: '' });
   const [picking, setPicking] = useState('');   // '', 'from' or 'to'
   const [error, setError] = useState('');
   if (picking) return html`<${Sheet} title=${picking === 'from' ? 'First day' : 'Last day'} onClose=${() => setPicking('')}>
@@ -1170,6 +1170,9 @@ function BundleSheet({ bundle, onClose, onSaved, onRemoved }) {
         <div class="stack"><span class="formlabel">Last day</span><button type="button" id="bundle-to" class="selectbtn" onClick=${() => setPicking('to')}><span>${F.dayLong(f.to)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
       </div>
       <p class="meta">${inside ? `${F.count(inside, 'expense')} already recorded on these days will join it.` : 'No expenses are recorded on these days yet.'} Later you can take any entry out, or put one in from outside the dates, from that entry's "More details".</p>
+      <span class="formlabel">Monthly budget</span>
+      <${Seg} small id="bundle-budget" options=${[['', 'Left out'], ['in', 'Counts toward it']]} value=${f.budget} onPick=${(budget) => setF({ ...f, budget })} />
+      <p class="meta">${f.budget === 'in' ? 'What you spend in it counts toward the month like any other spending.' : 'What you spend in it stays out of the monthly budget, so a trip does not wreck the month. It still shows everywhere as spending.'}</p>
       ${error && html`<p class="error" role="alert">${error}</p>`}
       <button type="submit" class="btn primary wide">${bundle ? 'Save' : 'Create bundle'}</button>
       ${bundle && html`<${ConfirmButton} label="Remove this bundle" confirmLabel="Tap again: its entries become ordinary spending" onConfirm=${() => { S.archiveBundle(bundle); toast('Bundle removed. Its entries are untouched.'); onRemoved(); onClose(); }} />`}

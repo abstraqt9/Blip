@@ -419,7 +419,9 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(c2.none > c1.none && c2.want < c1.want, 'changing a category from want changes how its spending is counted');
 
   // Leaving a one-off, or a whole category, out of the monthly budget.
-  const budgetNow = () => p.evaluate(async () => { const S = await import('./js/store.js'); const s = S.monthStats(S.currentMonth()); return { spent: s.spent, budgeted: s.budgeted, outside: s.outside, n: s.outsideCount }; });
+  const budgetNow = () => p.evaluate(async () => { const S = await import('./js/store.js'); const s = S.monthStats(S.currentMonth()); return { spent: s.spent, budgeted: s.budgeted, outside: s.outside, n: s.outsideCount, today: S.dayStats(S.today()).budgeted }; });
+  // Bundles made by earlier checks cover today, and a bundle keeps its days out of the budget: clear them first.
+  await p.evaluate(async () => { const S = await import('./js/store.js'); const t = S.today(); S.bundles().filter((b) => b.from <= t && t <= b.to).forEach((b) => S.archiveBundle(b)); });
   const bud0 = await budgetNow();
   await p.goto(base + '#home');
   await p.click('.fab');
@@ -433,10 +435,10 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   const bud1 = await budgetNow();
   check(bud1.spent - bud0.spent === 9000 && bud1.budgeted === bud0.budgeted && bud1.outside - bud0.outside === 9000 && bud1.n === bud0.n + 1, 'it is still spending, and the budget does not count it');
   await p.goto(base + '#budgets'); await p.waitForSelector('#budget-outside');
-  check(/1 expense left out of the budget/.test(await p.textContent('#budget-outside')) && /9,000/.test(await p.textContent('#budget-outside')), 'the Budgets screen says what is left out');
+  check(new RegExp(`^${bud0.n + 1} expenses? left out of the budget`).test(await p.textContent('#budget-outside')) && (await p.textContent('#budget-outside')).includes((bud0.outside + 9000).toLocaleString('en-IN')), 'the Budgets screen says what is left out');
   await p.click('#budget-outside'); await p.waitForSelector('.daylist');
-  check((await p.locator('.daylist .row.tx').count()) === 1 && /Exam fee test/.test(await p.textContent('.daylist')), 'and shows those entries on their own');
-  await p.click('.daylist .row.tx'); await p.click('#tx-budget'); await save();
+  check((await p.locator('.daylist .row.tx').count()) === bud0.n + 1 && /Exam fee test/.test(await p.textContent('.daylist')), 'and shows those entries on their own');
+  await p.click('.daylist .row.tx:has-text("Exam fee test")'); await p.click('#tx-budget'); await save();
   check((await budgetNow()).budgeted - bud0.budgeted === 9000, 'an entry can be put back inside the budget');
   await p.click('.chip:has-text("All")');
   await p.goto(base + '#categories'); await p.waitForSelector('h1');
@@ -446,6 +448,22 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(bud2.outside > 0 && Math.abs(bud2.spent - bud2.budgeted - bud2.outside) < 0.01, 'its spending moves outside the budget, and the two parts still add up to all spending');
   await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-budget button >> nth=0'); await p.click('.sheet button[type="submit"]');
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.deleteTransaction(S.transactions().find((x) => x.note === 'Exam fee test').id); });
+
+  // A bundle (a trip) is left out of the monthly budget unless it says otherwise.
+  const bud3 = await budgetNow();
+  await p.evaluate(async () => { const S = await import('./js/store.js'); const t = S.today(); window.__trip = S.saveBundle(null, { name: 'Budget trip test', icon: '🧳', from: t, to: t }); });
+  const bud4 = await budgetNow();
+  const todays = bud3.today;
+  check(todays > 0 && Math.abs((bud3.budgeted - bud4.budgeted) - todays) < 0.01 && Math.abs(bud4.spent - bud3.spent) < 0.01, 'spending inside a bundle is left out of the budget and stays in spending');
+  await p.goto(base + '#home'); await p.click('.fab'); await p.click('.morebtn');
+  check(/Left out · Budget trip test is/.test(await p.textContent('#tx-budget')), 'a new entry says its bundle keeps it out of the budget');
+  await p.click('.sheethead button >> nth=0');
+  await p.goto(base + '#bundles'); await p.waitForSelector('h1');
+  await p.click('.bundlecard:has-text("Budget trip test")'); await p.waitForSelector('.bundlehead');
+  await p.click('.bundlehead .btn:has-text("Edit")');
+  await p.click('#bundle-budget button >> nth=1'); await p.click('.sheet button[type="submit"]');
+  check(Math.abs((await budgetNow()).budgeted - bud3.budgeted) < 0.01, 'a bundle can be set to count toward the budget');
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.archiveBundle(S.bundles().find((b) => b.name === 'Budget trip test')); });
 
   // Repeats: entries that add themselves.
   const noted = (note) => p.evaluate(async (n) => (await import('./js/store.js')).transactions().filter((x) => x.note === n).length, note);

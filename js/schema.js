@@ -12,7 +12,7 @@ export const TABLES = {
   rates: { cols: ['date', 'usd_inr'], numeric: ['usd_inr'], bool: [] },
   goals: { cols: ['id', 'text', 'kind', 'category', 'subcategory', 'word', 'period', 'limit', 'days', 'created', 'archived'], numeric: ['limit'], bool: ['archived'] },
   pots: { cols: ['id', 'name', 'icon', 'account', 'saved', 'target', 'archived'], numeric: ['saved', 'target'], bool: ['archived'] },
-  bundles: { cols: ['id', 'name', 'icon', 'from', 'to', 'archived'], numeric: [], bool: ['archived'] },
+  bundles: { cols: ['id', 'name', 'icon', 'from', 'to', 'archived', 'budget'], numeric: [], bool: ['archived'] },
   notes: { cols: ['id', 'created', 'from', 'tone', 'tag', 'title', 'body', 'facts', 'q', 'expires', 'seen'], numeric: [], bool: [] },
   recurring: { cols: ['id', 'type', 'amount', 'account', 'to_account', 'category', 'subcategory', 'note', 'tags', 'every', 'step', 'start', 'until', 'check', 'archived'], numeric: ['amount', 'step'], bool: ['check', 'archived'] },
 };
@@ -134,6 +134,7 @@ export function problem(tab, r, accountIds) {
     r.from = r.from.slice(0, 10); r.to = r.to.slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.from) || !/^\d{4}-\d{2}-\d{2}$/.test(r.to)) return 'from or to is not YYYY-MM-DD';
     if (r.to < r.from) return 'to is before from';
+    if (r.budget !== 'in') r.budget = '';
     return '';
   }
   if (tab === 'recurring') {
@@ -187,7 +188,7 @@ export const SCHEMA_DOC = [
   ['ledger', 'flag', 'text or blank', 'Why this row needs the owner to look at it, in a few words, such as "guessed category" or "assumed IDFC: more than the HDFC balance". The app lists flagged rows for review and clears the flag when the owner confirms or edits the row. Blank means nothing to check.'],
   ['ledger', 'class', 'need | want | blank', 'Leave blank to follow the category\'s default. Fill it only to overrule the default for this one expense.'],
   ['ledger', 'bundle', 'bundle id, - or blank', 'Blank: the entry belongs to whichever bundle covers its date, if any. A bundle id: it belongs to that bundle whatever its date. A single minus sign: it belongs to no bundle although its date falls inside one.'],
-  ['ledger', 'budget', 'out | in | blank', 'Whether an expense counts toward the monthly budget. Blank follows its category (most count). out: leave this one out, for a one-off such as an exam fee or a laptop. in: count it although its category is left out. It is spending either way: only the budget ignores it.'],
+  ['ledger', 'budget', 'out | in | blank', 'Whether an expense counts toward the monthly budget. Blank follows its bundle if it is in one (a bundle is left out unless it says in), else its category (most count). out: leave this one out, for a one-off such as an exam fee or a laptop. in: count it although its category is left out. It is spending either way: only the budget ignores it.'],
   ['ledger', '(rule)', 'lending and borrowing', 'A person is an account with kind receivable (owes me) or payable (I owe). I lent: my account to person. They repaid: person to my account. I borrowed: person to my account. I repaid: my account to person. All are type transfer, never expense.'],
   ['accounts', '(rule)', 'edited in place', 'One row per account. Add a row to add an account. Never reuse or change an id.'],
   ['accounts', 'id', 'text', 'Stable lower-case id used in the ledger, such as main-savings.'],
@@ -238,6 +239,7 @@ export const SCHEMA_DOC = [
   ['bundles', 'from', 'YYYY-MM-DD', 'First day.'],
   ['bundles', 'to', 'YYYY-MM-DD', 'Last day, on or after from.'],
   ['bundles', 'archived', 'TRUE | FALSE', 'TRUE removes the bundle; its entries go back to being ordinary spending.'],
+  ['bundles', 'budget', 'in or blank', 'Blank: what is spent in the bundle is left out of the monthly budget, the owner\'s choice for trips. in: it counts like any other spending. One expense can still say otherwise in its own budget column.'],
   ['notes', '(rule)', 'messages between Claude and the owner', 'Claude writes what it found in the data (from = claude); the app shows it in the top card on Home. The owner asks for a fresh look or asks a question from the app (from = app). Each side marks the other side\'s rows as seen and changes nothing else in them.'],
   ['notes', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
   ['notes', 'created', 'YYYY-MM-DD', 'When the row was written.'],

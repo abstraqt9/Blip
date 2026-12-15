@@ -39,7 +39,7 @@ are equal, the lower one in the tab).
 | `flag` | text or blank | Why the row needs the owner to look at it, in a few words ("guessed category"). Blank means nothing to check. |
 | `class` | `need` \| `want` \| blank | Blank follows the category's default. Fill it only to overrule the default for this one expense. |
 | `bundle` | bundle id \| `-` \| blank | Blank: the entry belongs to whichever bundle covers its date. An id: it belongs to that bundle whatever its date. `-`: it belongs to none. |
-| `budget` | `out` \| `in` \| blank | Whether an expense counts toward the monthly budget. Blank follows its category (most count). `out`: leave this one out, for a one-off such as an exam fee or a laptop. `in`: count it although its category is left out. |
+| `budget` | `out` \| `in` \| blank | Whether an expense counts toward the monthly budget. Blank follows its bundle if it is in one, else its category (most count). `out`: leave this one out, for a one-off such as an exam fee or a laptop. `in`: count it although its category is left out. |
 
 ### How each type moves money
 
@@ -118,9 +118,10 @@ Balances are never stored.
 An expense's class is its own `class` if set, else its sub-category's, else its
 category's, else none.
 
-Whether the monthly budget counts an expense is decided the same way: its own
-`budget` (`out` or `in`) if set, else `out` if its sub-category or category is
-`out`, else it counts. Being left out changes nothing but the budget: the
+Whether the monthly budget counts an expense is decided in this order: its own
+`budget` (`out` or `in`) if set; else, if it is in a bundle, left out unless
+that bundle's `budget` is `in`; else left out if its sub-category or category
+is `out`; else it counts. Being left out changes nothing but the budget: the
 expense still lowers its account and shows in every total, chart and goal. The
 order of columns in the Sheet is `…, class, archived, budget`.
 
@@ -216,6 +217,7 @@ one wins. A bundle is not a tag: it has dates and it ends.
 | `from` | First day, `YYYY-MM-DD`. |
 | `to` | Last day, on or after `from`. |
 | `archived` | TRUE removes the bundle; its entries go back to being ordinary spending. |
+| `budget` | `in` or blank. Blank: what is spent in the bundle is left out of the monthly budget (the owner's choice for trips). `in`: it counts. |
 
 When the owner says in chat "I'm in Shangarh from the 20th to the 24th", add
 one row here. Do not tag or mark the individual expenses.
