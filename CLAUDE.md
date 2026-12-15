@@ -208,6 +208,17 @@ their MoneyThings workflow. Expect large changes.
   down, never income.
 - **Place** is an optional column on a transaction, filled only when the owner
   says where. The owner's notes are items ("coffee", "chocolate"), not shops.
+- **Chat works through a skill** (`skill/blip/`): how an assistant with
+  Google Sheets tools logs entries, corrects them, changes the set-up and
+  answers questions, by reading and writing the Sheet directly. No inbox and
+  no endpoint: the append-only ledger already is the inbox. The skill is
+  generic and public; the owner's own rules for the assistant (default
+  account and the like) live in a `claude` tab of their Sheet (`rule`,
+  `since`), which the app ignores and the assistant reads and appends to.
+  **When a tab or column changes, update `SCHEMA.md`, the `schema` tab text
+  in `schema.js` and the skill together**, then re-run a dry run through
+  `tests/skill-rows.js`, which checks an assistant's rows with the app's own
+  validator.
 - **Entry is mostly through Claude in chat.** The policy the owner chose:
   when the category or account can be inferred, write the row; when it was a
   guess, write it anyway and put the reason in `flag`; ask only when really
@@ -261,6 +272,8 @@ their MoneyThings workflow. Expect large changes.
 - `js/txsheet.js` — add/edit transaction sheet, pickers, date and time picker.
 - Repeats: `Repeats` and `RepeatSheet` in `views.js`, the rule and the
   adding of due rows in `store.js`.
+- `skill/blip/` — the chat skill (see above); `tests/skill-rows.js` checks
+  the rows an assistant following it would write.
 - `js/views.js` — the screens. `js/app.js` — routing and navigation.
 - `vendor/htm-preact.js` — Preact + htm, vendored so the app works offline.
 - `sw.js` — offline cache. Bump `CACHE` and keep `FILES` current whenever a
@@ -312,8 +325,12 @@ Agreed with the owner, in rough order (features first, connection later):
 1. Budgets rethought with the owner (the old numbers are stale), possibly a
    split of the month's total by need and want. Category limits are settled:
    they are goals.
-2. The logging routine for chat (the connection and the MoneyThings import
-   are built; the owner has yet to run them for real).
+2. Chat logging for real: the skill is drafted (its first dry run was
+   still in progress when this was written), but the
+   owner's live Sheet is not yet visible to the assistant's Google tools
+   (it is not in either connected Google account), so nothing has been
+   written to it from chat. Once it is shared: seed the `claude` tab with
+   the owner's rules and log a first real entry.
 
 ## Working with the owner
 

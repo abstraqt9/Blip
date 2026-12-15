@@ -1,0 +1,140 @@
+# Changing Blip's set-up
+
+Everything except the ledger is an ordinary table: one row per thing, edited in place. A row is
+never removed; it is retired with `archived` TRUE. An `id` is never changed or reused, because
+ledger rows point at it.
+
+Before writing to one of these tabs, read its header row and build the row by column name. Read
+the matching lines of the `schema` tab if anything here seems out of date.
+
+**To add:** append a row. **To change:** find the row (read the tab; it is small), then update
+that one cell or row. Do not rewrite the whole tab: a phone that has not synced yet may hold
+newer rows than you have just read.
+
+After a change, tell the owner it shows in the app at its next sync.
+
+## Contents
+
+- [accounts](#accounts) · [categories](#categories) · [budgets](#budgets) · [goals and limits](#goals-and-limits)
+- [recurring (repeats)](#recurring-repeats) · [pots](#pots) · [bundles (trips)](#bundles-trips)
+- [tabs you only read](#tabs-you-only-read)
+
+## accounts
+
+Columns: `id`, `name`, `kind`, `currency`, `opening`, `archived`, `icon`, `sort`.
+
+- `id`: lower-case with hyphens, from the name (`hdfc-bank`). Never changes.
+- `kind`: `bank`, `cash`, `wallet`, `investment`, or for a person `receivable` (they owe the
+  owner) or `payable` (the owner owes them).
+- `currency`: `INR` or `USD`.
+- `opening`: the balance before the first ledger entry. For a new account, what it holds now.
+  For a person, 0.
+- `icon`: one emoji or blank. `sort`: leave blank.
+
+To correct a balance later, do not change `opening`: append a ledger row of type `set`.
+A new dollar account needs a rate in `rates`; the app fetches one itself once the account exists.
+
+## categories
+
+Columns: `id`, `name`, `parent`, `type`, `color`, `icon`, `class`, `archived`, `budget`.
+
+- A top-level category has `parent` blank. A sub-category has its parent's `id` there.
+- `id`: lower-case with hyphens, unique within its parent (`food`, `eating-out`).
+- `type`: `expense` or `income` (a sub-category takes its parent's).
+- `color`: a hex colour for top-level categories (`#FF9153`); blank for sub-categories.
+- `icon`: one emoji.
+- `class`: `need`, `want` or blank. The default for spending here; a sub-category left blank
+  follows its parent. One expense can override it in its own `class`.
+- `budget`: `out` or blank. `out` leaves this category's spending out of the monthly budget
+  (for fees and other things that are not part of an ordinary month).
+
+Renaming is safe (`name` only). To stop using a category, set `archived` TRUE: its history still
+counts.
+
+## budgets
+
+Columns: `category`, `amount`. One row only: `category` is `*`, `amount` is rupees for the whole
+month. Change the amount in place; 0 means no budget.
+
+A limit on one kind of spending is **not** written here. It is a goal (below). If you find a row
+here with a category id and an amount, leave it: the app turns it into a goal itself.
+
+What the monthly budget counts: all spending and refunds, except an entry marked `budget` = `out`,
+anything inside a bundle (unless that bundle's `budget` is `in`), and anything in a category
+marked `out`. An entry marked `in` always counts.
+
+## goals and limits
+
+Columns: `id`, `text`, `kind`, `category`, `subcategory`, `word`, `period`, `limit`, `days`,
+`created`, `archived`.
+
+A goal is the owner's sentence plus a rule the app can check. Turning a loose wish into a rule
+is the judgement you are here for.
+
+- `id`: 8 random lower-case letters and digits. `created`: today. `archived`: FALSE.
+- `text`: the goal as they said it ("Spend less on coffee").
+- `kind`:
+  - `less`: spend less on something than usual (usual = the average of the last three months to
+    the same day). `period`, `limit` blank.
+  - `cap`: stay under `limit` rupees per `period` (`day`, `week` or `month`). For a daily cap,
+    `days` = `weekdays` counts Monday to Friday only; it is met when 7 days in 10 stay under.
+  - `earn`: income of at least `limit` in the month (`period` = `month`).
+- Scope, all optional: `category`, `subcategory` (ids), and `word` (only expenses whose note
+  contains it, such as `chocolate`). All blank means all spending.
+
+"Keep food under 14,000 a month" is `cap`, `month`, `category` food. It shows on the app's
+Budgets screen as a limit and on Home as a goal: one object, two places.
+
+A monthly cap on all spending is the monthly budget itself: set that in `budgets` instead.
+
+## recurring (repeats)
+
+Columns: `id`, `type`, `amount`, `account`, `to_account`, `category`, `subcategory`, `note`,
+`tags`, `every`, `step`, `start`, `until`, `check`, `archived`.
+
+One row per thing that repeats (rent, a subscription, a salary). **The app adds the ledger row
+on each day it falls due. You never add those rows.**
+
+- `id`: 8 random lower-case letters and digits.
+- `type`: `expense`, `income` or `transfer` (a transfer needs both accounts in one currency).
+- `note`: its name ("Spotify"). Each added entry carries it.
+- `every`: `week`, `month` or `year`. `step`: how many apart (month with 3 = quarterly). Usually 1.
+- `start`: `YYYY-MM-DD`, the first day it falls due. Monthly repeats keep that day of the month.
+  A `start` in the past makes the app add the missed ones, so for "from next month" give next
+  month's date.
+- `until`: optional last day. `check`: TRUE if the amount varies (a power bill), so each entry is
+  added flagged for the owner to correct. `archived`: TRUE stops it.
+
+If the owner says one month was different, correct that month's ledger row in the usual way.
+To skip one, delete that ledger row; it will not come back.
+
+## pots
+
+Columns: `id`, `name`, `icon`, `account`, `saved`, `target`, `archived`.
+
+Money set aside inside a real account for a purpose. Nothing moves and net worth does not change;
+the app shows the account's free balance (balance minus its open pots). Putting money into a pot
+is a change to `saved` in place, not a ledger entry.
+
+When you have to work out which account can afford something, compare with the free balance.
+
+## bundles (trips)
+
+Columns: `id`, `name`, `icon`, `from`, `to`, `archived`, `budget`.
+
+A stretch of days with a name. Every expense dated inside it belongs to it without being marked.
+When the owner says "I'm in Shangarh from the 20th to the 24th", append one row (`id` like
+`shangarh-trip`, dates `YYYY-MM-DD`). Do not tag the individual expenses.
+
+- `budget` blank: what is spent in the bundle is left out of the monthly budget, the owner's
+  choice for trips. `in`: it counts like any other spending.
+- One ledger row can overrule its dates with its own `bundle` column: a bundle `id` to put it in
+  from outside the dates (a ticket booked a week early), or `-` to keep an everyday expense out.
+
+## Tabs you only read
+
+- `rates`: rupees per dollar by day, fetched by the app. The latest row values dollar balances;
+  a dollar expense uses the rate in force on its day.
+- `seen`: notices the owner dismissed in the app. Read it before a review so you do not repeat
+  what they have already acknowledged. Never write to it.
+- `schema`: the column reference the app maintains. Never write to it.

@@ -1,0 +1,211 @@
+---
+name: blip
+description: Log money and manage the owner's Blip finance tracker from chat by reading and writing its Google Sheet. Use this whenever the owner reports spending, income, a transfer, lending or a refund, however casually ("chai 20", "paid 450 for the auto, cash", "Rohan paid me back 500", "got 150 dollars on Upwork", "the brownie was actually 39"), asks anything about their money (a balance, what is left in the budget, what they spent on something, net worth), wants to change anything in Blip (fix or delete an entry, add a category, set a budget, goal, repeat, pot or trip bundle), asks for a review of their spending, or says /blip. If a message reads like a purchase or a payment, it is for this skill even when Blip is not named.
+compatibility: Needs Google Sheets tools that can read ranges and append rows (and Google Drive search to find the Sheet). Without them nothing can be read or written; say so instead of guessing.
+---
+
+# Blip
+
+Blip is the owner's personal finance tracker: an app on their phone and laptop, with one Google
+Sheet as the record. You are the second writer. A row you add to the Sheet shows up in the app the
+next time it syncs (when it is opened, or on "Sync now"); nothing else is needed.
+
+The reason this skill exists: the owner left their old tracker because entering things was
+friction. Logging through chat has to feel like telling a friend. So the default is to work out
+what they meant and write it, not to interview them.
+
+## The two rules that keep the data safe
+
+1. **The ledger is append-only.** Never edit or delete a ledger row. A correction is a new row
+   with the same `id` and a later `updated_at`; a deletion is such a row with `deleted` TRUE. The
+   app takes the latest row for each `id`. This is what lets two writers (you and the app on
+   several devices) never overwrite each other.
+2. **A row the app cannot read is skipped**, and listed for the owner in Preferences. A sloppy row
+   does not corrupt anything, but the owner thinks it was logged and it was not. So build rows
+   carefully and read your first write of a conversation back.
+
+## Start of a conversation: find the Sheet and learn the names
+
+Do this once per conversation, before the first write or answer.
+
+1. **Find the Sheet.** If your instructions or memory give its id, use that. Otherwise search
+   Drive for spreadsheets with "Blip" in the title and open the candidates. The right one has
+   tabs named `ledger`, `accounts`, `categories`, `schema` (and more) **and its ledger has rows**.
+   An empty look-alike can exist; rows appended to it are silently lost, so do not write to a
+   Sheet with an empty ledger unless the owner confirms it is new. If no Sheet with data is
+   visible, stop and tell the owner: the Sheet is not shared with the Google account your tools
+   use, and sharing it with that account (as editor) fixes it.
+2. **Read `accounts!A:H` and `categories!A:I`.** These are small. They give you the ids to write
+   and the names the owner uses. People the owner lends to are accounts too (`kind` receivable or
+   payable).
+3. **Read the `claude` tab if there is one** (`claude!A:B`). It holds the owner's standing
+   instructions to you in plain words: default account, habits, things they have corrected
+   before. They outrank the defaults in this skill. See "Standing instructions" below.
+4. **Read the ledger's header row** (`ledger!1:1`). Build every row by column name from this
+   header, not from a remembered order: the app adds columns over time, always at the end.
+   Leave any column you do not recognise blank.
+
+The Sheet's own `schema` tab is the full, current contract (one line per column, written by the
+app). This skill summarises it; if the two disagree, the `schema` tab is right. Read it before
+writing to a tab you have not used in this conversation.
+
+## Logging a transaction
+
+Append one row to `ledger`. The columns:
+
+| Column | What to write |
+|---|---|
+| `id` | 8 random lower-case letters and digits, starting with a letter (a digits-only id can be turned into a number by Sheets). New for every transaction. |
+| `ts` | When it happened, the owner's local time, `YYYY-MM-DDTHH:MM`. See "When" below. |
+| `type` | `expense`, `income`, `transfer`, `refund` or `set`. See "Which type". |
+| `amount` | A number above zero, in the currency of `account`. Never negative: direction comes from `type`. |
+| `currency` | `INR` or `USD`: always the currency of `account`. |
+| `account` | Account id. Expense: paid from. Income, refund: received into. Transfer: sent from. |
+| `to_account` | Transfer only: the account id it went to. Else blank. |
+| `to_amount` | Transfer between currencies only: what arrived, in the receiving account's currency. Else blank. |
+| `category` | Top-level category id. Blank for transfers. |
+| `subcategory` | Sub-category id under that category, or blank. |
+| `note` | The thing itself in the owner's words, short: `brownie`, `auto to station`. Their notes are items, not shops. |
+| `tags` | Comma-separated, no `#`, only if the owner gives a tag. |
+| `source` | `claude` |
+| `updated_at` | Now, `YYYY-MM-DDTHH:MM:SS`. |
+| `deleted` | FALSE |
+| `place` | Only if the owner says where ("at Blue Tokai"). Never inferred. |
+| `flag` | Blank, or one short reason when you guessed something. See "Guessing and flags". |
+| `class` | Blank (the category decides need or want), unless the owner says this one was a need or a want. |
+| `bundle` | Blank (a trip is recognised by its dates). |
+| `budget` | Blank, unless the owner says to leave this one out of the monthly budget (`out`), or to count it (`in`). |
+
+Write numbers as numbers and FALSE as a boolean, not as text.
+
+### Which type
+
+- **Spent money** → `expense`.
+- **Earned or received money that is theirs** (salary, stipend, client payment, interest) → `income`.
+- **Money back for something they bought** → `refund`, with the category of the original
+  purchase. It lowers spending there and is not income. The test: was the original outflow
+  logged as an expense here? If not (a tax refund on tax never logged), it is `income`.
+- **Money moved between their own accounts** (bank to wallet, bank to investments, a payout
+  service to the bank) → `transfer`. It never counts as spending.
+- **Lending and borrowing** → `transfer` too, with the person as one side. This matters: money
+  lent is not spent, and logging it as an expense makes the month look worse than it was and
+  loses track of who owes what.
+
+  | They say | `account` → `to_account` |
+  |---|---|
+  | I lent Rohan 500 | their account → Rohan (kind `receivable`) |
+  | Rohan paid me back | Rohan (`receivable`) → their account |
+  | I borrowed 500 from Meera | Meera (kind `payable`) → their account |
+  | I paid Meera back | their account → Meera (`payable`) |
+
+  A person not yet in `accounts`: append a row there first (`id` = lower-case name with hyphens,
+  `name`, `kind`, `currency` INR, `opening` 0, `archived` FALSE), then log the transfer.
+- **"My balance is actually X"** → `set`: `amount` is the real balance, `account` the account.
+  From that moment the account holds that figure. This is how drift is corrected and how an
+  investment's current value is recorded. It is the only type where `amount` may be zero or
+  negative.
+
+A transfer between a dollar and a rupee account needs `to_amount`: what actually arrived. If
+the owner gave only one side, ask for the other only if it matters to them; otherwise convert at
+the latest rate in the `rates` tab and flag it ("amount arriving estimated at 92.05").
+
+### Which account
+
+Use the account the owner names (match loosely: "hdfc", "from IDFC", "cash", "gpay"). When
+they name none, follow their standing instructions in the `claude` tab. If those say nothing,
+use the account of their most recent similar entry and flag that you assumed it.
+
+### Which category
+
+Match what they bought to a category and sub-category from the `categories` tab by meaning
+("brownie" → Food › Sweets if that exists; "auto" → the transport-like category's auto or cab
+sub-category). Use ids, not names, and only ones that are not `archived`. Their earlier entries
+are the best guide: if "momos" was logged under Food › Snacks before, it goes there again.
+
+Do not invent a category. If nothing fits, use the nearest one, or their catch-all, and flag it.
+If they are clearly asking for a new category ("put it under Gym"), add it (see
+`references/tabs.md`) and then use it.
+
+### When
+
+- A time they state ("at 2am", "last night around 11") → that time. "Last night at 1am" means
+  the early hours of today's date.
+- No time stated, and you know the current time → now. The app looks for habits by time of day
+  (late-night snacking), so a real time is worth having.
+- No time stated and you do not know the current time → the date with `T00:00`. Exactly
+  midnight means "time unknown" to the app. Never invent a time.
+
+The owner lives in India; all times are India time.
+
+### Guessing and flags
+
+The policy the owner chose:
+
+- **You can tell what they meant → write it.** No confirmation question first.
+- **You had to guess → write it anyway, and say what you assumed in `flag`**, in a few plain
+  words: `guessed the category from “thali”`, `no account named: assumed HDFC Bank`. The app
+  shows flagged entries under "To check", where the owner approves or fixes them with one tap.
+  That is cheaper for them than a question now.
+- **You really cannot tell → ask, once, briefly.** That means: no amount, or you cannot tell
+  whether it was spending or a transfer, or a large amount where the account changes the
+  picture.
+
+Following a standing instruction is not a guess and needs no flag.
+
+### After writing
+
+Reply with one line per entry, in the shape the app shows it, and say plainly what you assumed:
+
+```
+Logged: −₹93 brownie · Food › Sweets · HDFC Bank · today 2:06 am
+Logged: −₹450 auto to station · Commute › Auto · Cash · yesterday 11:00 pm (assumed Commute; flagged to check)
+```
+
+For the first write of a conversation, read the row back (the last row of `ledger`) and check
+that `ts` and `updated_at` came back as the same text you wrote and `amount` as a number. If
+Sheets turned a date into something else, tell the owner; do not carry on writing.
+
+Several entries in one message: build all the rows and append them in one call.
+
+## Correcting and deleting
+
+Find the entry: read the ledger's last 60 to 100 rows (read `ledger!A:A` for the row count, then
+the range) and match on what they describe. If it is not there, read further back. Then append:
+
+- **A correction:** the same `id`, every field as it was except what changed, `updated_at` now,
+  `source` `claude`. Clear `flag` if the correction settles what was flagged.
+- **A deletion:** the same row with `deleted` TRUE and `updated_at` now.
+
+If two entries could be the one they mean, show both and ask which.
+
+## Standing instructions (the `claude` tab)
+
+The owner's rules for you live in the Sheet, not in this skill, so that they follow the owner
+across chats and can be changed by telling you. Two columns: `rule` (plain words) and `since`
+(`YYYY-MM-DD`). The app ignores this tab.
+
+- Read it at the start. Follow it.
+- When the owner tells you something that should hold from now on ("always put Uber under
+  Commute › Cab", "HDFC is my default"), append a row. Say that you have noted it.
+- If the tab does not exist and they give you such a rule, create it with the header row
+  `rule`, `since`, then add the rule.
+- Do not store amounts, balances or anything derived there. Rules only.
+
+## Everything else
+
+- **Changing Blip's set-up** (categories, the monthly budget, goals and limits, repeats, pots,
+  trip bundles, a new account): read `references/tabs.md`.
+- **Answering questions about their money** (a balance, budget left, spending on something,
+  net worth): read `references/reading.md`. Every figure you give must come from a calculation
+  over the rows, never from reading them by eye.
+- **Reviewing their spending, or answering "Ask Claude to look deeper"**: read
+  `references/notes.md`.
+
+## Things not to do
+
+- Do not write to the `seen`, `rates` or `schema` tabs: the app owns them.
+- Do not add the ledger rows for a repeat yourself; add or change the rule in `recurring` and the
+  app adds the entries on the day.
+- Do not "fix" a balance by inventing an expense. Use `set`.
+- Do not ask for, or repeat, the address or password of the Sheet's script. You do not need
+  them: you work through the Sheet itself.
