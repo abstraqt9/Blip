@@ -98,7 +98,7 @@ export function txView(t) {
   const foreign = t.currency === 'USD';
   const approx = foreign ? '≈ ' + F.rupees(S.toInr(t.amount, 'USD', S.dayKey(t.ts))) : '';
   if (t.type === 'set') {
-    return { title: t.note || 'Balance set', meta: `${accName} · balance from here on`, amount: F.money(t.amount, t.currency), sub: '', positive: false, emoji: '🎯', color: 'var(--muted)', icon: 'dot' };
+    return { title: t.note || 'Balance set', meta: `${accName} · balance from here on`, amount: F.money(t.amount, t.currency), sub: '', positive: false, tone: '', emoji: '🎯', color: 'var(--muted)', icon: 'dot' };
   }
   if (t.type === 'expense' || t.type === 'income' || t.type === 'refund') {
     const c = S.category(t.category);
@@ -111,6 +111,7 @@ export function txView(t) {
       amount: F.money(t.type === 'expense' ? -t.amount : t.amount, t.currency, { sign: 'always' }),
       sub: approx,
       positive: t.type !== 'expense',
+      tone: t.type === 'expense' ? 'out' : 'pos',   // the amount's colour: money spent, or money received
       emoji: (sub && sub.icon) || (c && c.icon) || '',
       color: t.type === 'income' ? 'var(--accent)' : (c && c.color) || 'var(--muted)',
       icon: t.type === 'income' ? 'income' : (PATHS[t.category] ? t.category : 'dot'),
@@ -123,33 +124,35 @@ export function txView(t) {
     const other = d.person.id === t.account ? to : acc;
     return {
       title: d.label, meta: [t.note, other ? other.name : ''].filter(Boolean).join(' · '),
-      amount: F.money(t.amount, t.currency), sub: 'not spending', positive: false, color: 'var(--muted)', icon: 'people',
+      amount: F.money(t.amount, t.currency), sub: 'not spending', positive: false, tone: 'move', color: 'var(--muted)', icon: 'people',
     };
   }
   return {
     title: d.label, meta: t.note || 'Transfer',
     amount: F.money(t.amount, t.currency), sub: cross ? '→ ' + F.money(Number(t.to_amount), to.currency) : '',
-    positive: false, color: 'var(--muted)', icon: 'transfer',
+    positive: false, tone: 'move', color: 'var(--muted)', icon: 'transfer',   // moved, neither spent nor received
   };
 }
 
-export function TxRow({ t, onOpen, time }) {
+// `time` shows the time of day before the details; `day` shows the date too (for lists not grouped by day).
+export function TxRow({ t, onOpen, time, day }) {
   const v = txView(t);
+  const when = [day ? F.shortDate(t.ts) : '', time && t.ts.slice(11) !== '00:00' ? F.timeLabel(t.ts) : ''].filter(Boolean).join(', ');
   // An entry waiting to be checked can be approved from the row itself, without opening it.
   if (t.flag) {
     return html`<div class=${'row tx static review' + (isFresh(t.id) ? ' fresh' : '')}>
       <button type="button" class="rowmain" onClick=${() => onOpen(t)}>
         ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
-        <span class="grow"><span class="title">${v.title}</span><span class="meta">${time && t.ts.slice(11) !== '00:00' ? F.timeLabel(t.ts) + ' · ' : ''}${v.meta}</span><span class="flagline">Check: ${t.flag}</span></span>
-        <span class="amt"><span class=${'title' + (v.positive ? ' pos' : '')}>${v.amount}</span>${v.sub && html`<span class="meta">${v.sub}</span>`}</span>
+        <span class="grow"><span class="title">${v.title}</span><span class="meta">${when ? when + ' · ' : ''}${v.meta}</span><span class="flagline">Check: ${t.flag}</span></span>
+        <span class="amt"><span class=${'title ' + v.tone}>${v.amount}</span>${v.sub && html`<span class="meta">${v.sub}</span>`}</span>
       </button>
       <button type="button" class="okbtn" aria-label=${`Looks right: ${v.title}, ${v.amount}`} title="Looks right" onClick=${() => S.confirmFlag(t.id)}><${Icon} name="check" size=${18} stroke=${2.25} /></button>
     </div>`;
   }
   return html`<button class=${'row tx' + (isFresh(t.id) ? ' fresh' : '')} onClick=${() => onOpen(t)}>
     ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
-    <span class="grow"><span class="title">${v.title}</span><span class="meta">${time && t.ts.slice(11) !== '00:00' ? F.timeLabel(t.ts) + ' · ' : ''}${v.meta}</span>${t.flag && html`<span class="flagline">Check: ${t.flag}</span>`}</span>
-    <span class="amt"><span class=${'title' + (v.positive ? ' pos' : '')}>${v.amount}</span>${v.sub && html`<span class="meta">${v.sub}</span>`}</span>
+    <span class="grow"><span class="title">${v.title}</span><span class="meta">${when ? when + ' · ' : ''}${v.meta}</span>${t.flag && html`<span class="flagline">Check: ${t.flag}</span>`}</span>
+    <span class="amt"><span class=${'title ' + v.tone}>${v.amount}</span>${v.sub && html`<span class="meta">${v.sub}</span>`}</span>
   </button>`;
 }
 
@@ -385,7 +388,8 @@ export function Sheet({ title, onClose, children, action }) {
 
 // A drop-down in the app's own style. The choices float over the page, anchored to the button,
 // so opening one never changes the size of whatever it sits in. `options` is a list of [value, label].
-export function Select({ id, value, options, onChange, label, placeholder = 'Choose' }) {
+// `compact` draws it as a small text button (for a toolbar); its list is then wider than the button.
+export function Select({ id, value, options, onChange, label, placeholder = 'Choose', compact }) {
   const [open, setOpen] = useState(false);
   const [box, setBox] = useState(null);
   const btn = useRef(null), list = useRef(null);
@@ -395,7 +399,8 @@ export function Select({ id, value, options, onChange, label, placeholder = 'Cho
     const r = btn.current.getBoundingClientRect();
     const below = window.innerHeight - r.bottom - 16, above = r.top - 16;
     const up = below < 200 && above > below;     // open upwards when there is little room underneath
-    setBox({ left: r.left, width: r.width, maxHeight: Math.max(120, Math.min(336, up ? above : below)), ...(up ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }) });
+    const w = Math.max(r.width, 200);
+    setBox({ left: Math.max(12, Math.min(r.left, window.innerWidth - w - 12)), width: w, maxHeight: Math.max(120, Math.min(336, up ? above : below)), ...(up ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }) });
     const close = () => setOpen(false);
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     const onScroll = (e) => { if (!list.current || !list.current.contains(e.target)) close(); };
@@ -404,7 +409,7 @@ export function Select({ id, value, options, onChange, label, placeholder = 'Cho
     window.addEventListener('scroll', onScroll, true);
     return () => { document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', close); window.removeEventListener('scroll', onScroll, true); };
   }, [open]);
-  return html`<div class=${'select' + (open ? ' open' : '')}>
+  return html`<div class=${'select' + (open ? ' open' : '') + (compact ? ' compact' : '')}>
     <button type="button" ref=${btn} id=${id} data-value=${value} class="selectbtn" aria-haspopup="listbox" aria-expanded=${open} aria-label=${label} onClick=${() => setOpen(!open)}>
       <span class=${cur ? '' : 'dim'}>${cur ? cur[1] : placeholder}</span><${Icon} name="down" size=${16} stroke=${2} /></button>
     ${open && box && html`<${Layer}>

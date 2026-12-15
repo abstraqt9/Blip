@@ -518,8 +518,14 @@ export function Activity({ ui, filters, setFilters }) {
     }
     return true;
   });
+  // Order: by date (grouped into days) or by amount (one flat list, each row carrying its date).
+  // A balance set by hand is not a movement of money, so it has no place in a ranking by amount.
+  const sort = filters.sort || 'new', byAmount = sort === 'big' || sort === 'small';
+  const worth = (t) => S.toInr(t.amount, t.currency, S.dayKey(t.ts));
+  const listed = sort === 'old' ? [...rows].reverse()
+    : byAmount ? rows.filter((t) => t.type !== 'set').sort((a, b) => (sort === 'big' ? worth(b) - worth(a) : worth(a) - worth(b))) : rows;
   const days = [];
-  for (const t of rows) {
+  for (const t of byAmount ? [] : listed) {
     const k = S.dayKey(t.ts);
     let g = days[days.length - 1];
     if (!g || g.day !== k) { g = { day: k, rows: [], spent: 0 }; days.push(g); }
@@ -559,7 +565,9 @@ export function Activity({ ui, filters, setFilters }) {
   const strip = S.monthDays(month);
   const elapsed = strip.filter((d) => !d.future).length || 1;
   const big = S.largestExpense(month);
-  const jump = (i) => { const el = document.getElementById('day-' + strip[i].day); if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
+  // Jumping to a day needs the list to be in days: sorted by amount, go back to by date first.
+  const jump = (i) => { const go = () => { const el = document.getElementById('day-' + strip[i].day); if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
+    if (byAmount) { setFilters({ sort: 'new' }); setTimeout(go, 60); } else go(); };
   return html`<div class="view">
     <${Header} title="Activity">
       <a class="iconbtn" href="#repeats" aria-label=${`Repeats, ${S.repeats().length} set up`} title="Repeats"><${Icon} name="repeat" /></a>
@@ -574,7 +582,7 @@ export function Activity({ ui, filters, setFilters }) {
         <${MonthNav} month=${month} onChange=${(m) => setFilters({ month: m })} />
         <div class="three">
           <div class="stack"><span class="meta">In</span><span class="strong pos">${F.rupees(stats.income, { sign: 'always' })}</span></div>
-          <div class="stack"><span class="meta">Out</span><span class="strong">${F.rupees(-stats.spent)}</span></div>
+          <div class="stack"><span class="meta">Out</span><span class="strong out">${F.rupees(-stats.spent)}</span></div>
           <div class="stack"><span class="meta">Saved</span><span class="strong">${F.rupees(stats.income - stats.spent)}</span></div>
         </div>
         <div class="three">
@@ -615,11 +623,18 @@ export function Activity({ ui, filters, setFilters }) {
     </div>`}
     ${filtering && html`<${FilterSheet} filters=${filters} setFilters=${setFilters} count=${rows.length} onClose=${() => setFiltering(false)} />`}
     ${filters.type === 'outside' && html`<p class="meta para">Spending the monthly budget leaves out: trips and other bundles, one-offs, and categories you marked. It still counts everywhere else. To change one, open it and use "Monthly budget" under More details.</p>`}
-    ${filters.type === 'review' && days.length > 0 && html`<div class="reviewbar">
+    ${filters.type === 'review' && listed.length > 0 && html`<div class="reviewbar">
       <p class="meta">Entries logged from chat where something was assumed. Tap the tick on a row to approve it, or the row itself to fix it.</p>
       <${ConfirmButton} cls="btn primary" label=${`Approve all ${rows.length}`} confirmLabel=${`Tap again: all ${rows.length} look right`} onConfirm=${() => { const n = S.confirmFlags(rows.map((t) => t.id)); toast(`${n} ${n === 1 ? 'entry' : 'entries'} approved`); }} />
     </div>`}
-    ${days.length === 0 && html`<p class="empty">${filters.type === 'review' ? 'Nothing left to check.' : `Nothing here for ${F.monthLabel(month)} with these filters.`}</p>`}
+    ${listed.length === 0 && html`<p class="empty">${filters.type === 'review' ? 'Nothing left to check.' : `Nothing here for ${F.monthLabel(month)} with these filters.`}</p>`}
+    ${listed.length > 0 && html`<div class="listbar">
+      <span class="meta">${entries(listed.length)}</span>
+      <${Select} compact id="act-sort" label="Sort the list" value=${sort} onChange=${(s) => setFilters({ sort: s })} options=${[['new', 'Newest first'], ['old', 'Oldest first'], ['big', 'Largest first'], ['small', 'Smallest first']]} />
+    </div>`}
+    ${byAmount && html`<div class="daylist flat"><section>
+      ${listed.map((t) => html`<${TxRow} key=${t.id} t=${t} onOpen=${ui.editTx} day />`)}
+    </section></div>`}
     <div class="daylist">
       ${days.map((g) => html`<section id=${'day-' + g.day}>
         <div class="dayhead"><span>${F.dayLabel(g.day)}</span><span>${g.spent ? F.rupees(-g.spent) : ''}</span></div>
@@ -686,7 +701,7 @@ export function Repeats({ ui }) {
       return html`<button type="button" class="row repeatrow" onClick=${() => setSheet(r)}>
         ${r.type === 'transfer' ? html`<span class="tile"><${Icon} name="transfer" size=${18} /></span>` : html`<${Glyph} row=${(sub && sub.icon ? sub : c) || {}} />`}
         <span class="grow"><span class="title">${repeatName(r)}</span><span class="meta">${F.every(r.every, r.step)}${next ? ' · next ' + F.shortDate(next + 'T00:00') : ' · ended'}${r.check ? ' · you check it' : ''}</span></span>
-        <span class="amt"><span class=${'title' + (r.type === 'income' ? ' pos' : '')}>${r.type === 'income' ? '+' : r.type === 'expense' ? '−' : ''}${F.money(r.amount, acc ? acc.currency : 'INR')}</span>${next && html`<span class="meta">${days(next)}</span>`}</span>
+        <span class="amt"><span class=${'title ' + (r.type === 'income' ? 'pos' : r.type === 'expense' ? 'out' : 'move')}>${r.type === 'income' ? '+' : r.type === 'expense' ? '−' : ''}${F.money(r.amount, acc ? acc.currency : 'INR')}</span>${next && html`<span class="meta">${days(next)}</span>`}</span>
       </button>`; })}
   </section>`;
   const addedCard = added.length > 0 && html`<section class="card list">
@@ -694,7 +709,7 @@ export function Repeats({ ui }) {
     ${added.map((t) => { const v = txView(t); return html`<button type="button" class="row tx" key=${t.id} onClick=${() => ui.editTx(t)}>
       ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
       <span class="grow"><span class="title">${v.title}</span><span class="meta">${F.dayLong(S.dayKey(t.ts))}${t.flag ? ' · to check' : ''}</span></span>
-      <span class="amt"><span class=${'title' + (v.positive ? ' pos' : '')}>${v.amount}</span></span>
+      <span class="amt"><span class=${'title ' + v.tone}>${v.amount}</span></span>
     </button>`; })}
   </section>`;
   return html`<div class="view">

@@ -33,6 +33,15 @@ their MoneyThings workflow. Expect large changes.
   (`kind` receivable or payable). It never counts as spending.
 - **Look:** dark graphite, one lime accent, Space Grotesk for numbers and
   headings, Inter for text. The owner approved this direction.
+- **Amounts are coloured by which way the money went** (the owner asked):
+  spent is a rose red (`--out`), received is the accent green, moved
+  (transfers, lending) is grey. `--out` is deliberately not the orange of
+  `--warn`: red on every expense must not be mistaken for a warning, and a
+  warning must still stand out in a list full of expenses. Keep the two
+  apart in both themes.
+- **Activity can be sorted** by date (grouped into days) or by amount (one
+  flat list, each row carrying its date; a balance set by hand is left out
+  of a ranking by amount). The choice sits above the list.
 - **Name and mark:** Blip. The mark is a dot sending out rings; the same
   "ping" is the motion motif (newest value on a chart, the brand mark, sync).
   The owner asked for no ring on the mobile add button.

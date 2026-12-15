@@ -472,6 +472,27 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(Math.abs((await budgetNow()).budgeted - bud3.budgeted) < 0.01, 'a bundle can be set to count toward the budget');
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.archiveBundle(S.bundles().find((b) => b.name === 'Budget trip test')); });
 
+  // Activity: sorting, and amounts coloured by which way the money went.
+  await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
+  await p.click('.chip:has-text("Expenses")');
+  // What each row is worth in rupees: a dollar amount shows its rupee value underneath.
+  const amounts = () => p.evaluate(() => [...document.querySelectorAll('.daylist.flat .row.tx .amt')].map((x) => { const n = (el) => Number(el.textContent.replace(/[^0-9.]/g, '')); const t = x.querySelector('.title'), m = x.querySelector('.meta'); return /\$/.test(t.textContent) && m ? n(m) : n(t); }));
+  check((await p.getAttribute('#act-sort', 'data-value')) === 'new' && (await p.locator('.dayhead').count()) > 3, 'Activity starts newest first, grouped by day');
+  const firstDay = await p.textContent('.dayhead >> nth=0');
+  await p.click('#act-sort'); await p.click('.selectopt:has-text("Largest first")');
+  const big = await amounts();
+  check(big.length > 10 && big[0] >= big[1] && big[1] >= big[2] && big[0] === Math.max(...big) && (await p.locator('.dayhead').count()) === 0, 'sorted by amount, the largest comes first in one list');
+  check(/^\d{1,2} [A-Z][a-z]{2}/.test((await p.textContent('.daylist.flat .row.tx >> nth=0 >> .meta')).trim()), 'and each row carries its date');
+  await p.click('#act-sort'); await p.click('.selectopt:has-text("Smallest first")');
+  const small = await amounts();
+  check(small[0] <= small[1] && small[0] === Math.min(...small), 'smallest first reverses it');
+  await p.click('#act-sort'); await p.click('.selectopt:has-text("Oldest first")');
+  check((await p.textContent('.dayhead >> nth=0')) !== firstDay && (await p.locator('.daylist.flat').count()) === 0, 'oldest first puts the month\'s first day on top');
+  await p.click('#act-sort'); await p.click('.selectopt:has-text("Newest first")');
+  await p.click('.chip:has-text("All")');
+  const tones = await p.evaluate(() => { const of = (sel) => { const el = document.querySelector(sel); return el ? el.className : 'missing'; }; return { out: of('.row.tx:not(:has(.pos)):not(:has(.move)) .amt .title'), all: [...new Set([...document.querySelectorAll('.daylist .row.tx .amt .title')].map((x) => x.className.replace('title', '').trim()))].sort().join() }; });
+  check(/out/.test(tones.out) && /move/.test(tones.all) && /pos/.test(tones.all), 'expenses, income and transfers each have their own colour');
+
   // Repeats: entries that add themselves.
   const noted = (note) => p.evaluate(async (n) => (await import('./js/store.js')).transactions().filter((x) => x.note === n).length, note);
   await p.goto(base + '#repeats'); await p.waitForSelector('h1');

@@ -42,7 +42,7 @@ function App() {
   const [, bump] = useState(0);
   const [sheet, setSheet] = useState(null);
   const [balance, setBalance] = useState(null);   // { account, row } while a balance is being set
-  const [filters, setF] = useState({ type: 'all', account: '', category: '', cls: '', tag: '', q: '', month: S.currentMonth() });
+  const [filters, setF] = useState({ type: 'all', account: '', category: '', cls: '', tag: '', q: '', month: S.currentMonth(), sort: 'new' });
 
   useEffect(() => {
     const onHash = () => { setRoute(routeNow()); const m = document.querySelector('main'); if (m) m.scrollTop = 0; };

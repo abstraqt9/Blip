@@ -21,6 +21,7 @@
   --accent-fill: #C8F250;
   --accent-fill-ink: #0D0E10;
   --warn: #FF9153;
+  --out: #FF7381;            /* money spent. A rose red, kept apart from the orange of a warning. */
   --warn-tint: #2E1D14;
   --usd: #7DB0FF;
   --hover: rgba(255, 255, 255, 0.035);
@@ -52,6 +53,7 @@
     --accent: #4E7A00;
     --accent-tint: #E4EFCB;
     --warn: #C4490C;
+    --out: #C4203F;
     --warn-tint: #FBE5D9;
     --usd: #2F6FD6;
     --hover: rgba(20, 22, 15, 0.04);
@@ -141,6 +143,9 @@ a.card, .mini { transition: transform 0.2s var(--ease), background 0.2s; }
 .lg { font-size: 17px; }
 .title { font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pos { color: var(--accent); }
+/* An amount's colour says which way the money went: received (.pos), spent, or only moved. */
+.out { color: var(--out); }
+.move { color: var(--muted); }
 .warn { color: var(--warn); }
 .num, .hero, .bignum { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; line-height: 1.05; }
 .num { font-size: 18px; }
@@ -226,6 +231,9 @@ a.more:hover { color: var(--text); }
 .subtree .subrow { min-height: 44px; }
 .dayhead { display: flex; justify-content: space-between; align-items: flex-end; height: 36px; padding-bottom: 6px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
 .daylist { display: flex; flex-direction: column; }
+.listbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: -8px; }
+.select.compact .selectbtn { width: auto; min-height: 32px; padding: 0 2px 0 8px; border: 0; background: none; gap: 4px; font-size: 13px; color: var(--muted); }
+.select.compact .selectbtn:hover, .select.compact.open .selectbtn { color: var(--text); box-shadow: none; }
 .daylist section { scroll-margin-top: 12px; }
 .daylist .row { border-bottom: 0; }
 .grouplabel { font-size: 13px; font-weight: 600; color: var(--muted); }
