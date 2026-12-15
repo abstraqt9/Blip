@@ -587,6 +587,16 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(rd('emergency fund 5000 from main savings').mode === 'transfer' && rd('emergency fund 5000 from main savings').to === 'Emergency fund', 'two of your own accounts and nothing else is a transfer');
   check(rd('refund of 899 for the tshirt').refund === true && rd('zzzthing 50').missing === 'category' && rd('zzzthing 50').cat === '/' && rd('chai at 2am').missing.includes('amount'), 'what it cannot tell is left empty and named, not guessed');
   check(rd('12k laptop repair').amount === '12000', 'k means thousand');
+  // "/name" names the category outright, loosely matched, and is kept out of the note.
+  const slash = await p.evaluate(async (lines) => {
+    const Q = await import('./js/quick.js'); const T = await import('./js/txsheet.js');
+    const base = T.newDraft();
+    return Object.fromEntries(lines.map((line) => { const r = Q.read(line, base), x = { ...base, ...r.patch }; return [line, `${x.mode}|${x.category}/${x.subcategory}|${x.note}|${r.missing.join()}`]; }));
+  }, ['candy 40 /snack', 'zzzthing 50 /groc', 'veg 120 /grocries', 'lunch 90 /food', 'filter coffee 140 /groceries', 'bonus 5000 /freelance', 'thing 50 /zzzq']);
+  check(slash['candy 40 /snack'] === 'expense|food/snacks|candy|' && slash['zzzthing 50 /groc'] === 'expense|food/groceries|zzzthing|', '"/snack" means Snacks and "/groc" means Groceries: a category can be named in part');
+  check(slash['veg 120 /grocries'].startsWith('expense|food/groceries|veg') && slash['lunch 90 /food'] === 'expense|food/|lunch|', 'a slip of the keys still finds it, and a top-level category can be named too');
+  check(slash['filter coffee 140 /groceries'] === 'expense|food/groceries|filter coffee|', 'a named category wins over what the note was filed under before');
+  check(slash['bonus 5000 /freelance'].startsWith('income|freelance/') && /nothing like/.test(slash['thing 50 /zzzq']) && slash['thing 50 /zzzq'].startsWith('expense|/|thing'), 'an income category makes it income, and a name that fits nothing is left empty');
   await p.goto(base + '#home'); await p.click('.fab');
   await p.fill('#tx-quick', 'filter coffee 140 cash');
   check(/Expense · −₹140 · Food › Coffee · [\w ]*cash/i.test(await p.textContent('#tx-quickread')) && (await p.textContent('.bignum')).includes('140'), 'typing fills the form and says how it was read');

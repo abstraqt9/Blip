@@ -195,7 +195,7 @@ export function TxSheet({ initial, onClose }) {
   const accName = (id) => { const a = S.account(id); return a ? `${a.name} · ${a.currency}` : 'Choose'; };
   // The typed line, as the form now reads it: one glance tells whether it was understood. On a
   // phone the keyboard hides the fields, so this line is the whole feedback.
-  const lacking = [!(amount > 0) && 'an amount', (d.mode === 'expense' || d.mode === 'income') && !d.category && 'a category',
+  const lacking = [!(amount > 0) && 'an amount', (d.mode === 'expense' || d.mode === 'income') && !d.category && 'a category (add /name, like /food)',
     d.mode === 'transfer' && !d.to_account && 'the account it went to', d.mode === 'people' && !d.person && 'the person'].filter(Boolean);
   const nameOf = (id) => (S.account(id) || { name: '?' }).name;
   const kindName = back ? 'Refund' : d.mode === 'people' ? DIRS.find((x) => x[0] === d.dir)[1] : d.mode[0].toUpperCase() + d.mode.slice(1);

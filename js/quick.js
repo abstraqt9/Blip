@@ -30,12 +30,13 @@ function history() {
   const txs = S.transactions();
   if (indexFor === txs) return index;
   const make = () => ({ notes: new Map(), words: new Map() });
-  index = { expense: make(), income: make() };
+  index = { expense: make(), income: make(), uses: new Map() };
   const bump = (map, key, place) => { let m = map.get(key); if (!m) map.set(key, (m = new Map())); m.set(place, (m.get(place) || 0) + 1); };
   for (const t of txs) {
     const kind = t.type === 'income' ? 'income' : t.type === 'expense' ? 'expense' : '';
     if (!kind || !t.category || !t.note) continue;
     const place = t.category + '/' + (t.subcategory || '');
+    index.uses.set(place, (index.uses.get(place) || 0) + 1);
     const words = t.note.toLowerCase().replace(/#[\w-]+/g, ' ').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !FILLER.has(w)).map(stem);
     bump(index[kind].notes, words.join(' '), place);
     for (const w of new Set(words)) bump(index[kind].words, w, place);
@@ -70,6 +71,52 @@ function placeFor(words, kind) {
   return null;
 }
 
+// ---- a category named outright: "/sweet" --------------------------------------
+
+const squash = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+// How many single-letter edits turn one word into the other (stops counting past `max`).
+function edits(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+// How well a typed word fits a category's name, 0 for not at all. Loosely on purpose: "sweet"
+// is Sweets, "groc" is Groceries, "eating" is Eating out, "grocries" is still Groceries.
+function fits(q, name) {
+  const whole = squash(name), words = name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const slack = q.length >= 8 ? 2 : q.length >= 4 ? 1 : 0;
+  if (whole === q) return 100;
+  if (stem(whole) === stem(q)) return 95;
+  if (words.some((w) => w === q || stem(w) === stem(q))) return 85;
+  if (q.length >= 2 && whole.startsWith(q)) return 80 - Math.min(20, whole.length - q.length);
+  if (q.length >= 3 && words.some((w) => w.startsWith(q))) return 60;
+  if (slack && edits(q, whole, slack) <= slack) return 50;
+  if (slack && words.some((w) => w.length >= 4 && edits(q, w, slack) <= slack)) return 45;
+  return 0;
+}
+// The category or sub-category a typed name means, among those of one kind: [category, subcategory] or null.
+// Between equal fits, the one the owner uses more.
+function named(query, kind) {
+  const q = squash(query);
+  if (!q) return null;
+  const uses = history().uses;
+  let top = null;
+  for (const c of S.categories(kind).filter((x) => !x.archived)) {
+    for (const x of [null, ...S.subcategories(c.id).filter((y) => !y.archived)]) {
+      const score = fits(q, (x || c).name);
+      if (!score) continue;
+      const used = x ? uses.get(c.id + '/' + x.id) || 0 : [...uses].reduce((n, [k, v]) => n + (k.startsWith(c.id + '/') ? v : 0), 0);
+      if (!top || score > top.score || (score === top.score && used > top.used)) top = { score, used, place: [c.id, x ? x.id : ''] };
+    }
+  }
+  return top ? top.place : null;
+}
+
 // ---- names of accounts and people -------------------------------------------
 
 // Each account under the phrases that can mean it: its whole name, and any single word of the
@@ -96,6 +143,10 @@ export function read(text, base, now = new Date()) {
   const use = (i, n = 1) => { for (let k = i; k < i + n; k++) if (toks[k]) toks[k].used = true; };
   const find = (...words) => toks.findIndex((t, i) => !t.used && words.every((w, k) => toks[i + k] && toks[i + k].low === w));
   const today = S.today();
+
+  // -- a category named outright: "/sweet". It is not part of the note.
+  let asked = '';
+  toks.forEach((t) => { if (!asked && /^\/[\p{L}][\p{L}\p{N}&_-]*$/u.test(t.low)) { asked = t.low.slice(1); t.used = true; } });
 
   // -- when: a day, then a time of day
   let day = '', hour = -1, minute = 0, night = false, morning = false;
@@ -218,6 +269,9 @@ export function read(text, base, now = new Date()) {
   }
   toks.forEach((t) => { if (!t.used && /^(rs|inr|rupees?|usd|dollars?|bucks|₹|\$)$/.test(t.low)) t.used = true; });
 
+  // A category named outright that is an income category makes the entry income.
+  if (asked && mode === 'expense' && !refund && !named(asked, 'expense') && named(asked, 'income')) mode = 'income';
+
   // -- the words left are the note
   const rest = toks.filter((t) => !t.used && !(mode !== 'expense' || refund ? typeWords.test(t.low) : false));
   while (rest.length && FILLER.has(rest[0].low)) rest.shift();
@@ -238,8 +292,11 @@ export function read(text, base, now = new Date()) {
     const kind = mode;
     // Income, with nothing said: the account and category income last went to, as the sheet itself does.
     const lastOf = S.transactions().find((t) => t.type === kind);
-    const place = noteWords.length ? placeFor(noteWords, kind) : null;
+    // A category named outright wins over anything worked out from the note.
+    const place = asked ? named(asked, kind) : noteWords.length ? placeFor(noteWords, kind) : null;
+    if (asked && !place) missing.push(`category (nothing like “/${asked}”)`);
     if (place) { patch.category = place[0]; patch.subcategory = place[1]; }
+    else if (asked) { patch.category = ''; patch.subcategory = ''; }
     else if (kind === 'income') { patch.category = lastOf ? lastOf.category : ''; patch.subcategory = lastOf ? lastOf.subcategory : ''; if (noteWords.length) missing.push('category'); }
     else if (noteWords.length) { patch.category = ''; patch.subcategory = ''; missing.push('category'); }
     if (first) patch.account = first.id;

@@ -102,7 +102,10 @@ their MoneyThings workflow. Expect large changes.
   amount is the first number that is not a time or date, accounts and
   people are matched by name, and the category comes from how the owner
   filed that note before (then from category names). What it cannot tell it
-  leaves empty and names in orange; it never guesses a category. A field
+  leaves empty and names in orange; it never guesses a category. The owner
+  can name one outright with `/word` (`/sweet` is Sweets): matched loosely
+  against category and sub-category names, kept out of the note, and it
+  wins over history. A field
   the owner changes by hand is kept while they go on typing. Keep it
   honest: a wrong category silently filled is worse than an empty one.
 - **Blip has a voice** (`js/voice.js`): one line on Home about how things
