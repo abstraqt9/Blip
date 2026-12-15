@@ -382,18 +382,37 @@ export function Sheet({ title, onClose, children, action }) {
   </div><//>`;
 }
 
-// A drop-down in the app's own style: a button that opens its choices in place.
-// `options` is a list of [value, label].
+// A drop-down in the app's own style. The choices float over the page, anchored to the button,
+// so opening one never changes the size of whatever it sits in. `options` is a list of [value, label].
 export function Select({ id, value, options, onChange, label, placeholder = 'Choose' }) {
   const [open, setOpen] = useState(false);
+  const [box, setBox] = useState(null);
+  const btn = useRef(null), list = useRef(null);
   const cur = options.find((o) => o[0] === value);
+  useEffect(() => {
+    if (!open) return undefined;
+    const r = btn.current.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 16, above = r.top - 16;
+    const up = below < 200 && above > below;     // open upwards when there is little room underneath
+    setBox({ left: r.left, width: r.width, maxHeight: Math.max(120, Math.min(336, up ? above : below)), ...(up ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }) });
+    const close = () => setOpen(false);
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const onScroll = (e) => { if (!list.current || !list.current.contains(e.target)) close(); };
+    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', onScroll, true);
+    return () => { document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', close); window.removeEventListener('scroll', onScroll, true); };
+  }, [open]);
   return html`<div class=${'select' + (open ? ' open' : '')}>
-    <button type="button" id=${id} data-value=${value} class="selectbtn" aria-haspopup="listbox" aria-expanded=${open} aria-label=${label} onClick=${() => setOpen(!open)}>
+    <button type="button" ref=${btn} id=${id} data-value=${value} class="selectbtn" aria-haspopup="listbox" aria-expanded=${open} aria-label=${label} onClick=${() => setOpen(!open)}>
       <span class=${cur ? '' : 'dim'}>${cur ? cur[1] : placeholder}</span><${Icon} name="down" size=${16} stroke=${2} /></button>
-    ${open && html`<div class="selectlist" role="listbox">
-      ${options.map(([v, text]) => html`<button type="button" role="option" aria-selected=${v === value} class=${'selectopt' + (v === value ? ' on' : '')} onClick=${() => { onChange(v); setOpen(false); }}>
-        <span>${text}</span>${v === value && html`<${Icon} name="check" size=${16} stroke=${2.25} />`}</button>`)}
-    </div>`}
+    ${open && box && html`<${Layer}>
+      <div class="selectveil" onClick=${() => setOpen(false)}></div>
+      <div class="selectlist" role="listbox" aria-label=${label} ref=${list} style=${box}>
+        ${options.map(([v, text]) => html`<button type="button" role="option" aria-selected=${v === value} class=${'selectopt' + (v === value ? ' on' : '')} onClick=${() => { onChange(v); setOpen(false); }}>
+          <span>${text}</span>${v === value && html`<${Icon} name="check" size=${16} stroke=${2.25} />`}</button>`)}
+      </div>
+    <//>`}
   </div>`;
 }
 

@@ -50,7 +50,8 @@ their MoneyThings workflow. Expect large changes.
   its rows (`.rows.spread`, `.elastic`), or the screen stacks its cards into
   columns itself (`useCols` plus `.mcols` in `views.js`: Home's lower half
   and Insights > Spending). Check new cards at 1180px and 1280px wide.
-- **No native controls.** Drop-downs are `Select`, short choices are `Seg`,
+- **No native controls.** Drop-downs are `Select` (its choices float over
+  the page and must never resize what they sit in), short choices are `Seg`,
   the date and time are picked in `WhenPicker` (`txsheet.js`). The owner
   rejected the browser's own select and date pickers as off-style.
 - **Sheets are drawn at the top of the page** (`Layer` in `components.js`),
