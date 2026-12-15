@@ -596,7 +596,8 @@ input::placeholder { color: var(--dim); opacity: 1; }
   .sheet { border-radius: 24px; border-bottom: 1px solid var(--line); max-height: calc(100% - 48px); }
   .chips { margin-inline: 0; padding-inline: 0; flex-wrap: wrap; overflow: visible; }
   .scroller { margin-inline: 0; padding-inline: 0; overflow: visible; flex-wrap: wrap; }
-  .scroller .mini, .scroller .mini.fact { width: auto; flex: 1 1 150px; }
+  /* --per is set by the Tiles component: how many tiles share each row. */
+  .scroller .mini, .scroller .mini.fact { width: auto; min-width: 0; flex: 1 1 calc((100% - (var(--per, 6) - 1) * 10px) / var(--per, 6) - 0.5px); }
   .toasts { bottom: 28px; }
   .pillrow { display: none; }
 }

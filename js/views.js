@@ -1,6 +1,6 @@
 // The screens. Each reads derived numbers from the store and renders them.
 
-import { html, useState, useEffect } from '../vendor/htm-preact.js';
+import { html, useState, useEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
 import { Icon, NavIcon, Glyph, Mark, TxRow, txView, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
@@ -79,6 +79,27 @@ function highlights(month) {
   const busiest = [...parts].sort((a, b) => b.total - a.total)[0];
   if (busiest && busiest.total > 0) out.push({ k: 'Busiest time', v: busiest.label, d: `${F.rupees(busiest.total)} between ${busiest.hint.replace(' to ', ' and ')}` });
   return out;
+}
+
+// A row of small tiles. On a phone it scrolls sideways. On a wide screen the tiles share the width
+// evenly and, when they cannot fit in one row, split into rows of equal length (six become three
+// and three, never five and one). `min` is the narrowest a tile may get.
+function Tiles({ count, min = 150, children }) {
+  const box = useRef(null);
+  const [per, setPer] = useState(count);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const fit = () => {
+      const most = Math.max(1, Math.floor((el.clientWidth + 10) / (min + 10)));   // how many fit side by side
+      setPer(Math.ceil(count / Math.ceil(count / most)));                          // spread evenly over the rows needed
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [count, min]);
+  return html`<div class="scroller" ref=${box} style=${{ '--per': per }}>${children}</div>`;
 }
 
 // ---- Home: what Blip noticed, the budget, goals ---------------------------
@@ -390,7 +411,7 @@ export function Home({ ui }) {
 
       ${S.realAccounts().length > 0 && html`<section class="wide">
         <${CardHead} title="Accounts" href="#wallet" link="Wallet" />
-        <div class="scroller">
+        <${Tiles} count=${S.realAccounts().length} min=${146}>
           ${S.realAccounts().map((a) => html`<button type="button" class="mini" onClick=${() => ui.showAccount(a.id)}>
             <${Glyph} row=${a} fallback="wallet" size=${32} />
             <span class="meta">${a.name}</span>
@@ -398,14 +419,14 @@ export function Home({ ui }) {
             ${S.potted(a.id) > 0 ? html`<span class="tiny dim">${F.money((bal[a.id] || 0) - S.potted(a.id), a.currency, { whole: true })} free</span>`
               : html`<span class=${'tiny ' + ((moved[a.id] || 0) >= 0 ? 'pos' : 'warn')}>${Math.abs(moved[a.id] || 0) < 0.005 ? 'No change' : F.money(moved[a.id], a.currency, { sign: 'always' })}</span>`}
           </button>`)}
-        </div>
+        <//>
       </section>`}
 
       ${facts.length > 0 && html`<section class="wide">
         <${CardHead} title="Highlights" href="#insights" link="Insights" />
-        <div class="scroller">
+        <${Tiles} count=${facts.length} min=${158}>
           ${facts.map((f) => html`<div class="mini fact"><span class="meta">${f.k}</span><span class="num">${f.v}</span><span class="tiny dim">${f.d}</span></div>`)}
-        </div>
+        <//>
       </section>`}
 
     </div>
