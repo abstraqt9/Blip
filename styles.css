@@ -431,9 +431,8 @@ button.col.on:hover .colbar i { background: var(--text); }
 .form .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form .pair .stack { gap: 8px; }
 
-/* Small marks on a transaction row, between its text and its amount: at most three across, so a
-   row with many of them grows a second line of marks and its name keeps its room. */
-.marks { display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: center; gap: 4px 5px; max-width: 52px; flex: none; color: var(--dim); }
+/* Small marks on a transaction row, between its text and its amount (three at most). */
+.marks { display: flex; align-items: center; gap: 5px; flex: none; color: var(--dim); }
 .marks > span { display: inline-flex; }
 .marks .mark-refund { color: var(--accent); }
 .marks .mark-outside { color: var(--usd); }

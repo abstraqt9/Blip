@@ -517,24 +517,23 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check((await p.getAttribute('#act-range', 'data-value')) === 'month' && /January/.test(await p.textContent('.monthname')), 'tapping a month\'s bar opens that month');
   await p.click('.nowbtn');
 
-  // The small marks on a row: refund, need or want, outside the budget, bundle, place, tag.
+  // The small marks on a row: refund, need or want, outside the budget. Place, bundle and tags are words.
   await p.evaluate(async () => {
     const S = await import('./js/store.js'); const t = S.today();
-    S.saveTransaction({ ts: t + 'T06:01', type: 'refund', amount: 300, currency: 'INR', account: 'main-savings', category: 'travel', subcategory: '', note: 'Marks test back', tags: 'conf,work', place: 'Hostel desk', class: 'need', budget: 'out' });
+    S.saveTransaction({ ts: t + 'T06:01', type: 'refund', amount: 300, currency: 'INR', account: 'main-savings', category: 'travel', subcategory: '', note: 'Marks test back #conf', tags: 'conf,work', place: 'Hostel desk', class: 'need', budget: 'out' });
     S.saveTransaction({ ts: t + 'T06:02', type: 'expense', amount: 40, currency: 'INR', account: 'main-savings', category: 'food', subcategory: 'coffee', note: 'Marks test plain' });
     S.saveTransaction({ ts: t + 'T06:03', type: 'income', amount: 500, currency: 'INR', account: 'main-savings', category: 'freelance', subcategory: '', note: 'Marks test pay' });
   });
   await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
   const marks = (note) => p.evaluate((n) => { const row = [...document.querySelectorAll('.row.tx')].find((r) => r.textContent.includes(n)); return row ? [...row.querySelectorAll('.marks > span')].map((x) => x.className.replace('mark-', '')).join() : 'no row'; }, note);
-  check((await marks('Marks test back')) === 'refund,need,outside,place,tag', 'a row carries a mark for each thing true of it: refund, need, outside the budget, place, tag');
+  check((await marks('Marks test back')) === 'refund,need,outside', 'a row is marked as a refund, as a need or a want, and as left out of the budget');
   check((await marks('Marks test plain')) === 'want', 'an ordinary expense carries only its need-or-want mark, and none for being inside the budget');
   check((await marks('Marks test pay')) === '', 'income carries no marks');
-  check(/#conf #work/.test(await p.getAttribute('.row.tx:has-text("Marks test back") .mark-tag', 'title')) && /Hostel desk/.test(await p.getAttribute('.row.tx:has-text("Marks test back") .mark-place', 'title')), 'each mark says what it stands for');
-  await p.goto(base + '#bundles'); await p.waitForSelector('.bundlecard');
-  await p.click('.bundlecard:has-text("Goa trip")'); await p.waitForSelector('.bundlehead');
-  check((await p.locator('.recent .row.tx .mark-bundle').count()) > 0 && (await p.locator('.recent .row.tx .mark-outside').count()) > 0, 'entries in a bundle carry the bundle mark, and the outside-the-budget mark that comes with it');
-  await p.goto(base + '#activity'); await p.click('[aria-label^="Filters"]');
-  check((await p.locator('.legendmarks > span').count()) === 7, 'the filter sheet explains the marks');
+  const backMeta = await p.textContent('.row.tx:has-text("Marks test back") .meta');
+  check(/Hostel desk/.test(backMeta) && /#work/.test(backMeta) && !/#conf/.test(backMeta), 'place and tags are written in words, a tag only once');
+  check(/Left out of the monthly budget/.test(await p.getAttribute('.row.tx:has-text("Marks test back") .mark-outside', 'title')), 'each mark says what it stands for');
+  await p.click('[aria-label^="Filters"]');
+  check((await p.locator('.legendmarks > span').count()) === 4, 'the filter sheet explains the marks');
   await p.click('.sheethead button >> nth=0');
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.transactions().filter((x) => /^Marks test/.test(x.note)).forEach((x) => S.deleteTransaction(x.id)); });
 
