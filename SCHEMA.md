@@ -275,6 +275,25 @@ How the added rows are made, and why:
 - The app adds at most the latest 24 missing rows of a repeat at once, so a
   mistyped `start` cannot flood the ledger.
 
+## `seen`
+
+Notices on the app's Home card that the owner dismissed with "Got it". Kept in
+the Sheet so that a notice dismissed on one device stays dismissed on the
+others. The app writes these rows. Claude reads them to know what the owner
+has already seen, and does not repeat those in a recap.
+
+| Column | Meaning |
+|---|---|
+| `id` | The notice's id as the app builds it, such as `budget:pace:2026-12:3`. Not written by hand. |
+| `at` | `YYYY-MM-DDTHH:MM:SS`, when the row last changed. |
+| `undone` | TRUE after the owner chose "Show cleared notes": the notice shows again. The row stays so the other devices learn of it. |
+
+Unlike the other tables, the two sides are always joined: for each `id` the
+row with the later `at` wins, whichever device wrote it. Rows older than about
+four months are dropped, since their notices can no longer appear. The notices
+themselves are not stored anywhere: every device works them out from the
+ledger, and so arrives at the same ones.
+
 ## `notes`
 
 Messages between Claude and the owner. Claude writes what it found by reading

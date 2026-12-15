@@ -14,10 +14,11 @@ export const TABLES = {
   pots: { cols: ['id', 'name', 'icon', 'account', 'saved', 'target', 'archived'], numeric: ['saved', 'target'], bool: ['archived'] },
   bundles: { cols: ['id', 'name', 'icon', 'from', 'to', 'archived', 'budget'], numeric: [], bool: ['archived'] },
   notes: { cols: ['id', 'created', 'from', 'tone', 'tag', 'title', 'body', 'facts', 'q', 'expires', 'seen'], numeric: [], bool: [] },
+  seen: { cols: ['id', 'at', 'undone'], numeric: [], bool: ['undone'] },
   recurring: { cols: ['id', 'type', 'amount', 'account', 'to_account', 'category', 'subcategory', 'note', 'tags', 'every', 'step', 'start', 'until', 'check', 'archived'], numeric: ['amount', 'step'], bool: ['check', 'archived'] },
 };
 export const DATA_TABS = Object.keys(TABLES);
-export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals', 'pots', 'bundles', 'notes', 'recurring'];
+export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals', 'pots', 'bundles', 'notes', 'recurring', 'seen'];
 const lastCol = (tab) => String.fromCharCode(64 + TABLES[tab].cols.length);
 export const dataRange = (tab) => `${tab}!A2:${lastCol(tab)}`;
 
@@ -37,6 +38,7 @@ export const KEY = {
   pots: (r) => r.id,
   bundles: (r) => r.id,
   recurring: (r) => r.id,
+  seen: (r) => r.id,
 };
 
 export function toCells(tab, row) {
@@ -135,6 +137,14 @@ export function problem(tab, r, accountIds) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.from) || !/^\d{4}-\d{2}-\d{2}$/.test(r.to)) return 'from or to is not YYYY-MM-DD';
     if (r.to < r.from) return 'to is before from';
     if (r.budget !== 'in') r.budget = '';
+    return '';
+  }
+  if (tab === 'seen') {
+    if (!r.id) return 'no id';
+    r.at = r.at.replace(' ', 'T');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(r.at)) r.at += 'T00:00:00';
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.at)) r.at += ':00';
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(r.at)) return 'at is not YYYY-MM-DDTHH:MM:SS';
     return '';
   }
   if (tab === 'recurring') {
@@ -270,9 +280,13 @@ export const SCHEMA_DOC = [
   ['recurring', 'until', 'YYYY-MM-DD or blank', 'The last day it may fall due. Blank means no end.'],
   ['recurring', 'check', 'TRUE | FALSE', 'TRUE when the amount varies (an electricity bill): each added row is flagged for the owner to check.'],
   ['recurring', 'archived', 'TRUE | FALSE', 'TRUE stops the repeat. Rows it already added stay.'],
+  ['seen', '(rule)', 'notices the owner has dismissed', 'One row per notice on the app\'s Home card that the owner pressed "Got it" on, so a notice dismissed on one device stays dismissed on the others. The app writes these; read them to know what the owner has already seen, and do not repeat those in a recap. When two copies of a row differ, the one with the later at wins. Rows older than about four months are dropped.'],
+  ['seen', 'id', 'text', 'The notice\'s id as the app builds it, such as budget:pace:2026-12:3 or goal:<goal id>:2026-12:behind. Not meant to be written by hand.'],
+  ['seen', 'at', 'YYYY-MM-DDTHH:MM:SS', 'When the row last changed.'],
+  ['seen', 'undone', 'TRUE | FALSE', 'TRUE after the owner chose "Show cleared notes": the notice shows again. The row is kept so the other devices learn of it.'],
 ];
 
-const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, pots: 6, bundles: 7, notes: 8, schema: 9, recurring: 10 };
+const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, pots: 6, bundles: 7, notes: 8, schema: 9, recurring: 10, seen: 11 };
 const cell = (text, bold) => ({ userEnteredValue: { stringValue: text }, ...(bold ? { userEnteredFormat: { textFormat: { bold: true } } } : {}) });
 
 // Body for spreadsheets.create: one tab per table plus the schema tab, bold frozen header rows, the schema tab filled in.

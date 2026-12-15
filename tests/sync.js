@@ -115,7 +115,7 @@ const text = (p) => p.textContent('main');
   google.reset();
   const a = await device(browser, base);
   await connect(a);
-  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,bundles,notes,recurring,schema', 'connecting sets up the eleven tabs in the Sheet');
+  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,bundles,notes,seen,recurring,schema', 'connecting sets up the twelve tabs in the Sheet');
   check(google.tab('schema').length > 30, 'the schema tab is filled in');
   check(ledgerRows().length === 0, 'no sample transaction reaches the Sheet');
   check(google.tab('accounts').length === 1, 'no sample account reaches the Sheet');
@@ -316,6 +316,30 @@ const text = (p) => p.textContent('main');
   const rateRows = google.tab('rates').slice(1);
   check(rateRows.length === 2 && rateRows[0][1] === 88 && rateRows[0][2] === '' && rateRows[1][0] === ago(0) && rateRows[1][1] === 92 && rateRows[1][2] === 'auto', 'the fetched rate is written to the Sheet beside the hand-set one, marked auto');
   google.fx = null;
+
+  // 8e. "Got it" on a notice travels between devices, and so does "Show cleared notes".
+  const acked = (p, id) => p.evaluate(async (x) => (await import('./js/store.js')).isAcked(x), id);
+  const ackOn = (p, id) => p.evaluate(async (x) => (await import('./js/store.js')).ack(x), id);
+  const seenIds = () => google.tab('seen').slice(1).filter((r) => r[2] !== true).map((r) => r[0]).sort().join();
+  await ackOn(a, 'test:one'); await quiet(a);
+  check(seenIds() === 'test:one', 'a dismissed notice is written to the Sheet');
+  await syncNow(b);
+  check(await acked(b, 'test:one'), 'and is dismissed on the other device after its next sync');
+  // Each device dismisses a different one before either has synced: both survive on both.
+  await ackOn(a, 'test:two'); await ackOn(b, 'test:three');
+  await quiet(a); await quiet(b); await syncNow(a); await quiet(a); await syncNow(b);
+  check(seenIds() === 'test:one,test:three,test:two' && (await acked(a, 'test:three')) && (await acked(b, 'test:two')), 'dismissals made on two devices at once are joined, none lost');
+  // Showing them again on one device shows them again on the other, even if that one has a change of its own waiting.
+  await a.evaluate(async () => (await import('./js/store.js')).unackAll()); await quiet(a);
+  await ackOn(b, 'test:four'); await quiet(b); await syncNow(a);
+  check(!(await acked(b, 'test:one')) && !(await acked(b, 'test:two')) && (await acked(b, 'test:four')) && (await acked(a, 'test:four')) && seenIds() === 'test:four', '"Show cleared notes" reaches the other device, and a later dismissal still stands');
+  // A device still holding dismissals the old way (on the device alone) uploads them.
+  await b.evaluate(() => { const s = JSON.parse(localStorage.getItem('finance-tracker.v1')); s.seen = { 'test:old': '2026-12-01' }; localStorage.setItem('finance-tracker.v1', JSON.stringify(s)); });
+  await b.reload(); await quiet(b);
+  check(/test:old/.test(seenIds()) && (await acked(b, 'test:old')), 'dismissals kept the old way on a device are uploaded when it updates');
+  google.tab('seen').push(['test:ancient', '2026-01-02T10:00:00', false]);
+  await ackOn(a, 'test:five'); await quiet(a);
+  check(!/test:ancient/.test(seenIds()) && !(await acked(a, 'test:ancient')), 'dismissals too old to matter are dropped');
 
   // 9. Disconnecting returns to sample data and leaves the Sheet alone.
   const rowsBefore = ledgerRows().length;

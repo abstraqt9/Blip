@@ -14,7 +14,7 @@ let state = null;
 let version = 0;
 const memo = new Map();
 
-const blankSync = () => ({ link: null, sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, bundles: 0, notes: 0, recurring: 0 }, skipped: [] });
+const blankSync = () => ({ link: null, sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, bundles: 0, notes: 0, recurring: 0, seen: 0 }, skipped: [] });
 
 function load() {
   try {
@@ -31,7 +31,11 @@ function load() {
         if (!Array.isArray(s.bundles)) s.bundles = [];
         if (!Array.isArray(s.recurring)) s.recurring = [];
         if (!s.prefs) s.prefs = {};
-        if (!s.seen) s.seen = {};
+        // Dismissed notices used to be kept on the device alone, as { id: day }. They are a table now.
+        if (!Array.isArray(s.seen)) {
+          s.seen = Object.entries(s.seen || {}).map(([id, day]) => ({ id, at: `${String(day).slice(0, 10)}T00:00:00`, undone: false }));
+          if (s.mode === 'real' && s.seen.length) s.sync.dirty.seen++;
+        }
         // Sample data is not the owner's: when a newer sample set ships, replace it.
         if (s.mode === 'sample' && s.sample !== SAMPLE_VERSION) return null;
         return s;
@@ -52,7 +56,7 @@ function changed() {
   listeners.forEach((fn) => fn());
 }
 
-const sample = () => ({ ...seed(new Date()), mode: 'sample', seen: {}, prefs: (state && state.prefs) || {}, sync: blankSync() });
+const sample = () => ({ ...seed(new Date()), mode: 'sample', seen: [], prefs: (state && state.prefs) || {}, sync: blankSync() });
 
 export function init() {
   state = load();
@@ -519,10 +523,35 @@ export const pref = (key) => (state.prefs || {})[key];
 export function setPref(key, value) { state.prefs = { ...(state.prefs || {}), [key]: value }; changed(); }
 
 // Which notices the owner has acknowledged. Kept on this device only.
-export const isAcked = (id) => !!state.seen[id];
-export function ack(id) { state.seen[id] = today(); changed(); }
-export function unackAll() { state.seen = {}; changed(); }
-export const ackedCount = () => Object.keys(state.seen).length;
+// They are shared through the Sheet, so a notice dismissed on one device stays dismissed on the
+// others. A row is never removed by hand: "show them again" marks it undone, which the other
+// devices then learn. Rows only matter while their notice could still appear, so old ones lapse.
+const SEEN_DAYS = 120;
+const seenMap = () => cached('seen', () => new Map(state.seen.map((r) => [r.id, r])));
+export const isAcked = (id) => { const r = seenMap().get(id); return !!r && !r.undone; };
+export function ack(id) {
+  const r = seenMap().get(id);
+  if (r) { r.at = stamp(); r.undone = false; } else state.seen.push({ id, at: stamp(), undone: false });
+  dirty('seen'); changed();
+}
+export function unackAll() {
+  const at = stamp();
+  for (const r of state.seen) if (!r.undone) { r.undone = true; r.at = at; }
+  dirty('seen'); changed();
+}
+export const ackedCount = () => state.seen.filter((r) => !r.undone).length;
+// Two copies of the dismissals become one: for each notice the later change wins, and rows too
+// old to matter are dropped. The same rule on every device, so they all arrive at the same table.
+function mergeSeen(a, b) {
+  const oldest = `${addDays(today(), -SEEN_DAYS)}T00:00:00`;
+  const by = new Map();
+  for (const r of [...a, ...b]) {
+    if (r.at < oldest) continue;
+    const cur = by.get(r.id);
+    if (!cur || r.at > cur.at) by.set(r.id, r);
+  }
+  return [...by.values()].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : x.id < y.id ? -1 : 1));
+}
 
 // ---- sync support (used by sync.js) -----------------------------------
 
@@ -542,7 +571,7 @@ const OWNERS = { accounts: ['name', 'icon', 'sort', 'archived'], categories: ['n
 
 export function importFile(file) {
   if (!file || file.blip_import !== 1 || !Array.isArray(file.ledger)) throw new Error('That is not a Blip import file.');
-  if (state.mode !== 'real') state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], recurring: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: blankSync() };
+  if (state.mode !== 'real') state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], recurring: [], ledger: [], seen: [], prefs: state.prefs || {}, sync: blankSync() };
   const result = { added: 0, updated: 0, already: 0, skipped: [] };
   for (const tab of REFERENCE_TABS) {
     const byKey = new Map(state[tab].map((r) => [KEY[tab](r), r]));
@@ -583,7 +612,7 @@ export function importFile(file) {
 
 // Leave sample mode: empty tables, ready for the first pull or an import.
 export function enterRealMode(sheetId = '') {
-  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], recurring: [], ledger: [], seen: {}, prefs: state.prefs || {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
+  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], recurring: [], ledger: [], seen: [], prefs: state.prefs || {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
   changed();
 }
 
@@ -619,7 +648,11 @@ export function applyPull(raw) {
     });
     if (bad) unreadable.add(tab);
     let merged = remote;
-    if (state.sync.dirty[tab] > 0) {
+    if (tab === 'seen') {
+      // Dismissals never conflict: the two sides are joined, whichever of them changed.
+      merged = mergeSeen(remote, state.seen);
+      if (!bad && !sameRows(tab, merged, remote)) writes.push({ tab, values: merged.map((r) => toCells(tab, r)) });
+    } else if (state.sync.dirty[tab] > 0) {
       const byKey = new Map(remote.map((r) => [KEY[tab](r), r]));
       state[tab].forEach((r) => byKey.set(KEY[tab](r), r));
       merged = [...byKey.values()];

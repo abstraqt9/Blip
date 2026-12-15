@@ -143,7 +143,12 @@ their MoneyThings workflow. Expect large changes.
 - **Goals** are a sentence plus a checkable rule (`goals` tab in `SCHEMA.md`).
   The sentence is optional when the owner sets the rule directly: the app
   words it (`goalText` in `insights.js`).
-  "Got it" on a notice is remembered on the device only (`seen` in the store).
+  "Got it" on a notice is shared between the owner's devices through the
+  `seen` tab (they asked for it once the phone was connected). The notices
+  are not stored: each device computes them from the ledger and gets the
+  same ids, so only the dismissals travel. They are joined, never
+  overwritten: for each id the later change wins (`mergeSeen` in
+  `store.js`). The voice switch and Activity's filters stay per device.
 - **Habits** (something clustering late at night or on one weekday) are found
   with an exact binomial test against all spending, and the bar is divided by
   the number of candidates tested. Do not replace it with a bare percentage
