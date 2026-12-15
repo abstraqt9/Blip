@@ -59,6 +59,12 @@ their MoneyThings workflow. Expect large changes.
   are written in the grey line (a tag only if the note does not already
   show it). `MARKS` and `marksOf` in `components.js`; the legend is at the
   foot of Activity's filter sheet.
+- **Home, below the top cards:** Highlights first (four figures, few
+  enough for one row in a medium window; the owner asked for one row), then
+  Accounts as four broad groups in rupees (bank, cash, wallets,
+  investments), each linking to Wallet where the accounts themselves are.
+  The budget card lists the month's largest counted entries when there are
+  no limits to show, so it is not left half empty beside Today.
 - **Activity has a Reset** above the list, shown only when something differs
   from how it opens: it returns to this month, newest first, every kind of
   entry, no filter and no search.
@@ -343,6 +349,13 @@ next sync. The script refuses a tab whose existing header disagrees.
 - Rows the app cannot read are skipped and listed in Preferences. The app
   never alters or removes them, and will not rewrite a tab that contains one.
 - A rejected password or no network leaves changes waiting on the device.
+- Known gap: pull, merge and push are three steps, and a reference tab is
+  rewritten whole. Two devices pushing the same tab within the second or
+  two between one's pull and its push can each overwrite the other's row.
+  `seen` heals itself (it is always joined again at the next sync). For the
+  other tabs the row is lost until re-entered. It needs the script to refuse
+  a push made against an older state; not built, and unlikely for one owner
+  with two devices.
 
 ## Next
 

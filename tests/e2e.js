@@ -365,8 +365,15 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('[aria-label="Reorder accounts"]');
   const order1 = await names();
   check(order1[0] === order0[1] && order1[1] === order0[0] && (await p.locator('.mover').count()) === 0, 'an account can be moved up within its group');
-  await p.goto(base + '#home'); await p.reload(); await p.waitForSelector('.scroller');
-  check((await p.locator('.scroller >> nth=0').locator('.mini .meta').first().textContent()) === order0[1], 'the new order is used on Home and survives a reload');
+  await p.reload(); await p.waitForSelector('.pots');
+  check((await names())[0] === order0[1], 'the new order survives a reload');
+  // Home shows accounts by broad kind, on one row under the highlights.
+  await p.goto(base + '#home'); await p.waitForSelector('.scroller');
+  const homeTiles = await p.evaluate(() => [...document.querySelectorAll('.dash > section.wide')].map((s) => ({ title: s.querySelector('h2').textContent, kinds: [...s.querySelectorAll('.mini[data-kind]')].map((x) => x.dataset.kind).join(), n: s.querySelectorAll('.mini').length })));
+  check(homeTiles[0].title === 'Highlights' && homeTiles[1].title === 'Accounts' && homeTiles[1].kinds === 'bank,cash,wallet,investment', 'Home shows highlights first, then accounts as bank, cash, wallets and investments');
+  check(homeTiles[0].n <= 4, 'the highlights are few enough for one row');
+  const groupSum = await p.evaluate(async () => { const S = await import('./js/store.js'); const bal = S.balances(); const want = S.realAccounts().filter((a) => a.kind === 'bank').reduce((s, a) => s + S.toInr(bal[a.id] || 0, a.currency), 0); const shown = Number(document.querySelector('.mini[data-kind="bank"] .strong').textContent.replace(/[^0-9.-]/g, '')); return Math.abs(want - shown) < 1; });
+  check(groupSum, 'a group shows the sum of its accounts');
   await p.goto(base + '#wallet'); await p.waitForSelector('.pots');
   await p.click('[aria-label="Reorder accounts"]'); await p.click(`[aria-label="Move ${order0[0]} up"]`); await p.click('[aria-label="Reorder accounts"]');
   check((await names())[0] === order0[0], 'and it can be moved back');

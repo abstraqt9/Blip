@@ -54,6 +54,8 @@ export function SyncPill() {
 }
 
 // Short facts worked out from this month's ledger.
+// Four figures for Home, few enough to sit on one row in a medium window. The priciest weekday
+// and the busiest time of day were here too; they have their own cards on Insights > Spending.
 function highlights(month) {
   const out = [];
   const stats = S.monthStats(month);
@@ -61,10 +63,7 @@ function highlights(month) {
   if (big) out.push({ k: 'Biggest expense', v: F.rupees(big.value), d: `${txView(big.t).title} · ${F.shortDate(big.t.ts)}` });
   if (stats.income > 0) out.push({ k: 'Savings rate', v: F.percent(Math.max(0, stats.income - stats.spent) / stats.income), d: `${F.rupees(stats.income - stats.spent)} kept of ${F.rupees(stats.income)}` });
   const days = S.monthDays(month).filter((d) => !d.future);
-  if (days.length) out.push({ k: 'No-spend days', v: String(days.filter((d) => d.spent === 0).length), d: `of ${days.length} so far this month` });
-  const wk = S.weekdayAverages();
-  const hi = wk.indexOf(Math.max(...wk));
-  if (wk[hi] > 0) out.push({ k: 'Priciest weekday', v: F.WEEKDAYS[hi], d: `${F.rupees(wk[hi])} on average` });
+  if (days.length) out.push({ k: 'No-spend days', v: String(days.filter((d) => d.spent === 0).length), d: `of ${days.length} days so far` });
   const freq = new Map();
   for (const t of S.transactions()) {
     if (t.type !== 'expense' || S.monthKey(t.ts) !== month) continue;
@@ -78,9 +77,6 @@ function highlights(month) {
     const c = S.category(top.t.category), s = top.t.subcategory && S.subcategory(top.t.category, top.t.subcategory);
     out.push({ k: 'Most frequent', v: (s || c || { name: 'Other' }).name, d: `${F.count(top.n, 'time')} · ${F.rupees(top.total)}` });
   }
-  const parts = S.dayparts(month);
-  const busiest = [...parts].sort((a, b) => b.total - a.total)[0];
-  if (busiest && busiest.total > 0) out.push({ k: 'Busiest time', v: busiest.label, d: `${F.rupees(busiest.total)} between ${busiest.hint.replace(' to ', ' and ')}` });
   return out;
 }
 
@@ -225,6 +221,9 @@ function BudgetCard({ month, stats }) {
   const daysLeft = S.daysInMonth(month) - dom + 1;
   const left = budget - spent;
   const tight = I.monthLimits(month).sort((a, b) => b.spent / b.limit - a.spent / a.limit).slice(0, 3);
+  // With no limits set, the card says where the budget went instead: its largest entries this month.
+  const worth = (t) => S.toInr(t.amount, t.currency, S.dayKey(t.ts));
+  const largest = tight.length ? [] : S.transactions().filter((t) => t.type === 'expense' && S.monthKey(t.ts) === month && S.inBudget(t)).sort((a, b) => worth(b) - worth(a)).slice(0, 3);
   return html`<a class="card budgetcard" href="#budgets">
     <${CardHead} title=${monthName + ' budget'}><span class="more">Budgets<${Icon} name="right" size=${14} stroke=${2} /></span><//>
     ${budget > 0 ? html`
@@ -234,6 +233,10 @@ function BudgetCard({ month, stats }) {
       </div>
       <${Bar} used=${spent} total=${budget} pace=${p && p.share} warn=${left < 0} />
       <div class="between"><span class="meta">${F.rupees(spent)} spent${stats.outside > 0 ? ` · ${F.rupees(stats.outside)} left out` : ''}</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>
+      ${largest.length > 0 && html`<div class="tightrows" id="budget-largest">
+        <span class="tiny dim">Largest this month</span>
+        ${largest.map((t) => { const x = txView(t); return html`<div class="toprow"><span class="tname"><span aria-hidden="true">${x.emoji || '·'}</span>${x.title}</span><span class="tval">${F.rupees(worth(t))}</span></div>`; })}
+      </div>`}
       ${tight.length > 0 && html`<div class="tightrows">${tight.map((t) => html`<div class="tightrow">
         <span class="tname"><span aria-hidden="true">${t.icon}</span>${t.label}</span>
         <${Bar} used=${t.spent} total=${t.limit} warn=${t.spent > t.limit} />
@@ -369,6 +372,13 @@ export function Home({ ui }) {
   const heatStats = S.dayStats(heatDay);
   const recent = S.transactions().slice(0, 7);
   const facts = highlights(month);
+  // Accounts by broad kind, in rupees: what sits in banks, in cash, in wallets, in investments.
+  // Each account has its own row on Wallet; Home only needs the shape of it.
+  const groups = [['bank', 'Bank', '🏦'], ['cash', 'Cash', '💵'], ['wallet', 'Wallets', '📲'], ['investment', 'Investments', '📈']].map(([kind, label, icon]) => {
+    const list = S.realAccounts().filter((a) => a.kind === kind);
+    const inr = (a, x) => S.toInr(x || 0, a.currency);
+    return { kind, label, icon, count: list.length, total: list.reduce((sum, a) => sum + inr(a, bal[a.id]), 0), moved: list.reduce((sum, a) => sum + inr(a, moved[a.id]), 0) };
+  }).filter((g) => g.count > 0);
   const empty = S.transactions().length === 0;
   const flow = [];
   for (let i = 5; i >= 0; i--) { const m = S.shiftMonth(month, -i); const st = S.monthStats(m); flow.push({ m, label: F.monthShort(m).slice(0, 1), name: F.monthLabel(m), a: st.income, b: st.spent }); }
@@ -467,25 +477,25 @@ export function Home({ ui }) {
 
       <${BudgetCard} month=${month} stats=${stats} />
 
-      ${S.realAccounts().length > 0 && html`<section class="wide">
-        <${CardHead} title="Accounts" href="#wallet" link="Wallet" />
-        <${Tiles}>
-          ${S.realAccounts().map((a) => html`<button type="button" class="mini" onClick=${() => ui.showAccount(a.id)}>
-            <${Glyph} row=${a} fallback="wallet" size=${32} />
-            <span class="meta">${a.name}</span>
-            <span class="strong">${F.money(bal[a.id] || 0, a.currency)}</span>
-            ${S.potted(a.id) > 0 ? html`<span class="tiny dim">${F.money((bal[a.id] || 0) - S.potted(a.id), a.currency, { whole: true })} free</span>`
-              : html`<span class=${'tiny ' + ((moved[a.id] || 0) >= 0 ? 'pos' : 'warn')}>${Math.abs(moved[a.id] || 0) < 0.005 ? 'No change' : F.money(moved[a.id], a.currency, { sign: 'always' })}</span>`}
-          </button>`)}
-        <//>
-      </section>`}
-
       ${facts.length > 0 && html`<section class="wide">
         <${CardHead} title="Highlights" href="#insights" link="Insights" />
         <${Tiles}>
           ${facts.map((f) => html`<div class="mini fact"><span class="meta">${f.k}</span><span class="num">${f.v}</span><span class="tiny dim">${f.d}</span></div>`)}
         <//>
       </section>`}
+
+      ${groups.length > 0 && html`<section class="wide">
+        <${CardHead} title="Accounts" href="#wallet" link="Wallet" />
+        <${Tiles}>
+          ${groups.map((g) => html`<a class="mini" href="#wallet" data-kind=${g.kind}>
+            <span class="tile sm emoji" aria-hidden="true">${g.icon}</span>
+            <span class="meta">${g.label}${g.count > 1 ? ` · ${g.count}` : ''}</span>
+            <span class="strong">${F.rupees(g.total)}</span>
+            <span class=${'tiny ' + (g.moved >= 0 ? 'pos' : 'warn')}>${Math.abs(g.moved) < 0.5 ? 'No change' : F.rupees(g.moved, { sign: 'always' })}</span>
+          </a>`)}
+        <//>
+      </section>`}
+
 
     </div>
     <${Stack} cols=${cols} cards=${stack} />

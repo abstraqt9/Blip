@@ -320,6 +320,10 @@ const text = (p) => p.textContent('main');
   google.fx = null;
 
   // 8e. "Got it" on a notice travels between devices, and so does "Show cleared notes".
+  // Two devices that sync at the same moment can each miss what the other is just writing; the
+  // next sync of each brings it in. So "they agree" is checked the way it happens: after a round
+  // or two of syncing, not after exactly one.
+  const converge = async (fn) => { for (let round = 0; round < 4; round++) { if (await until(fn, 2500)) return true; await syncNow(a); await syncNow(b); } return false; };
   const acked = (p, id) => p.evaluate(async (x) => (await import('./js/store.js')).isAcked(x), id);
   const ackOn = (p, id) => p.evaluate(async (x) => (await import('./js/store.js')).ack(x), id);
   const seenIds = () => google.tab('seen').slice(1).filter((r) => r[2] !== true).map((r) => r[0]).sort().join();
@@ -330,11 +334,11 @@ const text = (p) => p.textContent('main');
   // Each device dismisses a different one before either has synced: both survive on both.
   await ackOn(a, 'test:two'); await ackOn(b, 'test:three');
   await quiet(a); await quiet(b); await syncNow(a); await quiet(a); await syncNow(b);
-  check(await until(async () => seenIds() === 'test:one,test:three,test:two' && (await acked(a, 'test:three')) && (await acked(b, 'test:two'))), 'dismissals made on two devices at once are joined, none lost');
+  check(await converge(async () => seenIds() === 'test:one,test:three,test:two' && (await acked(a, 'test:three')) && (await acked(b, 'test:two'))), 'dismissals made on two devices at once are joined, none lost');
   // Showing them again on one device shows them again on the other, even if that one has a change of its own waiting.
   await a.evaluate(async () => (await import('./js/store.js')).unackAll()); await quiet(a);
   await ackOn(b, 'test:four'); await quiet(b); await syncNow(a);
-  check(await until(async () => !(await acked(b, 'test:one')) && !(await acked(b, 'test:two')) && (await acked(b, 'test:four')) && (await acked(a, 'test:four')) && seenIds() === 'test:four'), '"Show cleared notes" reaches the other device, and a later dismissal still stands');
+  check(await converge(async () => !(await acked(b, 'test:one')) && !(await acked(b, 'test:two')) && (await acked(b, 'test:four')) && (await acked(a, 'test:four')) && seenIds() === 'test:four'), '"Show cleared notes" reaches the other device, and a later dismissal still stands');
   // A device still holding dismissals the old way (on the device alone) uploads them.
   await b.evaluate(() => { const s = JSON.parse(localStorage.getItem('finance-tracker.v1')); s.seen = { 'test:old': '2026-12-01' }; localStorage.setItem('finance-tracker.v1', JSON.stringify(s)); });
   await b.reload(); await quiet(b);

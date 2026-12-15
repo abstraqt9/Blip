@@ -422,6 +422,9 @@ button.col.on:hover .colbar i { background: var(--text); }
 .tightrow .bar { height: 6px; }
 .tightrow .tval { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tightrow .tval.warn { color: var(--warn); }
+.toprow { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.toprow .tname { display: inline-flex; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.toprow .tval { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 .more.plain { border: 0; background: none; padding: 0; gap: 4px; }
 .more.plain:hover { color: var(--text); }
 .goalrow { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; color: var(--text); --tone: var(--dim); }
@@ -617,7 +620,7 @@ input::placeholder { color: var(--dim); opacity: 1; }
   .btn:hover { filter: brightness(1.1); }
   .iconbtn:hover, .chip:not(.on):hover, .iconcell:hover, .key:hover, .selectopt:not(.on):hover { background: var(--raised); }
   a.card:hover, .mini:not(.fact):hover { transform: translateY(-2px); background: var(--card-hover); }
-  .side a:not(.on):hover { background: var(--hover); color: var(--text); }
+  .side a:not(.on):not(.brand):hover { background: var(--hover); color: var(--text); }
 }
 
 /* ---- wide screens ---- */
