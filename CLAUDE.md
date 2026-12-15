@@ -62,6 +62,10 @@ their MoneyThings workflow. Expect large changes.
 - **Activity can be sorted** by date (grouped into days) or by amount (one
   flat list, each row carrying its date; a balance set by hand is left out
   of a ranking by amount). The choice sits above the list.
+- **Keys** (the owner asked): N starts a new entry and 1 to 7 open the
+  sections in sidebar order. They are ignored while typing in a field or on
+  the amount keypad, while a sheet or a list is open, and with Cmd, Ctrl or
+  Alt held. If the sidebar's order changes, the numbers follow it.
 - **Name and mark:** Blip. The mark is a dot sending out rings; the same
   "ping" is the motion motif (newest value on a chart, the brand mark, sync).
   The owner asked for no ring on the mobile add button.

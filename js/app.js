@@ -51,10 +51,23 @@ function App() {
     // Only now is the screen listening for updates, so only now may sync start:
     // a fast answer from Google must not arrive before anyone can show it.
     Sync.start(intent);
+    // Keys for a keyboard: N starts a new entry, 1 to 7 open the sections in the order of the
+    // sidebar. They stand aside whenever a key would mean something else: while typing in a field
+    // or on the amount keypad, while anything is open on top of the page, and with Cmd, Ctrl or
+    // Alt held (those belong to the browser).
+    const onKey = (e) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const at = document.activeElement;
+      if (at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) || at.closest('.amountpad, [role="slider"]'))) return;
+      if (document.querySelector('.scrim, .selectlist')) return;
+      if (e.key === 'n' || e.key === 'N') { e.preventDefault(); setSheet(newDraft()); }
+      else if (/^[1-7]$/.test(e.key)) { e.preventDefault(); location.hash = SIDE[Number(e.key) - 1][0]; }
+    };
+    document.addEventListener('keydown', onKey);
     // The day's exchange rate, once the owner holds dollars. It checks its own clock, so asking often costs nothing.
     Rates.refresh();
     const offRates = S.subscribe(() => { Rates.refresh(); });
-    return () => { window.removeEventListener('hashchange', onHash); off(); offRates(); };
+    return () => { window.removeEventListener('hashchange', onHash); document.removeEventListener('keydown', onKey); off(); offRates(); };
   }, []);
 
   const setFilters = (patch) => setF((f) => ({ ...f, ...patch }));
@@ -75,8 +88,8 @@ function App() {
   return html`<div class="shell">
     <nav class="side" aria-label="Sections">
       <a class="brand" href="#home"><${Mark} size=${30} /><span>Blip</span></a>
-      <button type="button" class="btn primary wide" onClick=${() => ui.openTx()}><${Icon} name="plus" size=${18} stroke=${2.25} /> New transaction</button>
-      ${SIDE.map(([id, label, icon]) => html`<a href=${'#' + id} class=${(id === 'people' || id === 'categories' || id === 'prefs' ? route === id : here === id && route !== 'people') ? 'on' : ''}
+      <button type="button" class="btn primary wide" title="New transaction (N)" aria-keyshortcuts="N" onClick=${() => ui.openTx()}><${Icon} name="plus" size=${18} stroke=${2.25} /> New transaction</button>
+      ${SIDE.map(([id, label, icon], i) => html`<a href=${'#' + id} title=${`${label} (${i + 1})`} aria-keyshortcuts=${String(i + 1)} class=${(id === 'people' || id === 'categories' || id === 'prefs' ? route === id : here === id && route !== 'people') ? 'on' : ''}
         aria-current=${route === id ? 'page' : null}><${NavIcon} name=${icon} size=${22} />${label}</a>`)}
       <div class="sidefoot"><${SyncPill} /></div>
     </nav>

@@ -614,6 +614,27 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('.fab'); await p.click('.row.tx >> nth=0').catch(() => {});
   await p.keyboard.press('Escape');
 
+  // Keys: N for a new entry, 1 to 7 for the sections, and neither while a key means something else.
+  const routeNow = () => p.evaluate(() => location.hash);
+  await p.goto(base + '#home'); await p.waitForSelector('h1');
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  await p.keyboard.press('2');
+  check((await routeNow()) === '#activity', 'the key 2 opens Activity');
+  await p.keyboard.press('7');
+  check((await routeNow()) === '#prefs', 'and 7 opens Preferences, the seventh section');
+  await p.keyboard.press('Control+1');
+  check((await routeNow()) === '#prefs', 'with Ctrl held the key is left to the browser');
+  await p.keyboard.press('1');
+  await p.keyboard.press('n'); await p.waitForSelector('.sheet');
+  check((await routeNow()) === '#home' && (await p.locator('.sheet #tx-quick').count()) === 1 && (await p.inputValue('#tx-quick')) === '', 'N starts a new entry, and the letter itself is not typed into it');
+  await p.keyboard.press('3'); await p.keyboard.press('n');
+  check((await routeNow()) === '#home' && (await p.inputValue('#tx-quick')) === '3n', 'while an entry is open the keys are just typing');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  await p.goto(base + '#activity'); await p.click('[aria-label="Search"]'); await p.fill('#tx-search', ''); await p.focus('#tx-search');
+  await p.keyboard.press('4'); await p.keyboard.press('n');
+  check((await routeNow()) === '#activity' && (await p.inputValue('#tx-search')) === '4n' && (await p.locator('.sheet').count()) === 0, 'and in a text field they are typed, not acted on');
+  await p.fill('#tx-search', ''); await p.click('[aria-label="Search"]');
+
   // Repeats: entries that add themselves.
   const noted = (note) => p.evaluate(async (n) => (await import('./js/store.js')).transactions().filter((x) => x.note === n).length, note);
   await p.goto(base + '#repeats'); await p.waitForSelector('h1');
