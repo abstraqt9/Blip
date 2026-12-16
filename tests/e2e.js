@@ -152,6 +152,13 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
     return { icon: S.categories('expense').find((c) => c.name === 'Pets & co').icon, src: img.getAttribute('src'), drawn: img.naturalWidth, size: Math.round(img.getBoundingClientRect().width) };
   });
   check(petPic.icon === 'groceries' && /icons\/pack\/groceries\.webp$/.test(petPic.src) && petPic.drawn > 0 && petPic.size >= 46 && petPic.size <= 56, 'a category can be given one of the app\'s pictures, stored by its name: ' + JSON.stringify(petPic));
+  // A picture's name must never be printed: give every category one and read each screen's text.
+  const emojiBefore = await p.evaluate(async () => { const S = await import('./js/store.js'); const was = S.categories().flatMap((c) => [c, ...S.subcategories(c.id)]).map((c) => [c, c.icon]); was.forEach(([c]) => S.setIcon(c, 'meals-coffee')); window.__icons = was; return was.length; });
+  const leaked = [];
+  for (const route of ['home', 'activity', 'insights', 'budgets', 'bundles', 'wallet', 'categories']) { await p.goto(base + '#' + route); await p.waitForSelector('h1'); await p.waitForTimeout(120); if (/meals-coffee/.test(await p.textContent('main'))) leaked.push(route); }
+  check(emojiBefore > 5 && leaked.length === 0, 'no screen prints the name of a picture in place of the picture' + (leaked.length ? ': ' + leaked.join(', ') : ''));
+  await p.evaluate(() => import('./js/store.js').then((S) => window.__icons.forEach(([c, icon]) => S.setIcon(c, icon))));
+  await p.goto(base + '#categories'); await p.waitForSelector('[aria-label="Edit Pets & co"]');
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.setIcon(S.categories('expense').find((c) => c.name === 'Pets & co'), 'no-such-picture'); });
   await p.waitForFunction(() => !document.querySelector('[aria-label="Edit Pets & co"] .cattile img'));
   check(!/no-such-picture/.test(await p.textContent('main')) && (await p.textContent('[aria-label="Edit Pets & co"] .cattile')).trim() === 'P', 'an icon naming a picture this version lacks shows as no icon, never as a word');

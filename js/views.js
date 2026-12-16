@@ -219,7 +219,7 @@ function BudgetCard({ month, stats }) {
       <div class="between"><span class="meta">${F.rupees(spent)} spent${stats.outside > 0 ? ` · ${F.rupees(stats.outside)} left out` : ''}</span>${p && html`<span class=${p.diff > 0 ? 'warn small' : 'pos small'}>${p.text}</span>`}</div>
       ${largest.length > 0 && html`<div class="tightrows" id="budget-largest">
         <span class="tiny dim">Largest this month</span>
-        ${largest.map((t) => { const x = txView(t); return html`<div class="toprow"><span class="tname"><span aria-hidden="true">${x.emoji || '·'}</span>${x.title}</span><span class="tval">${F.rupees(worth(t))}</span></div>`; })}
+        ${largest.map((t) => { const x = txView(t); return html`<div class="toprow"><span class="tname"><span aria-hidden="true">${ico(x.emoji, '·')}</span>${x.title}</span><span class="tval">${F.rupees(worth(t))}</span></div>`; })}
       </div>`}
       ${tight.length > 0 && html`<div class="tightrows">${tight.map((t) => html`<div class="tightrow">
         <span class="tname"><span aria-hidden="true">${ico(t.icon)}</span>${t.label}</span>
