@@ -105,7 +105,9 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding:
 .fab { position: relative; justify-self: center; width: 52px; height: 52px; border-radius: 26px; border: 0; background: var(--accent-fill); color: var(--accent-fill-ink); display: flex; align-items: center; justify-content: center; transition: transform 0.15s var(--ease); }
 .fab:active { transform: scale(0.92); }
 
-.view { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+/* position: relative keeps hidden labels (.sr, placed absolutely) inside the scrolling page. Without it they
+   are placed against the whole document and stretch it, so the window scrolls past the app into nothing. */
+.view { position: relative; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .viewhead { display: flex; align-items: center; gap: 10px; min-height: 48px; }
 .viewhead .actions { display: flex; gap: 8px; }
 .cols, .dash { display: flex; flex-direction: column; gap: 12px; }

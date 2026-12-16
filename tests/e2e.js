@@ -552,6 +552,12 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('#act-sort'); await p.click('.selectopt:has-text("Oldest first")');
   check((await p.textContent('.dayhead >> nth=0')) !== firstDay && (await p.locator('.daylist.flat').count()) === 0, 'oldest first puts the month\'s first day on top');
   await p.click('#act-sort'); await p.click('.selectopt:has-text("Newest first")');
+  // No screen may make the window itself scroll: only the page inside it does. (Preferences once
+  // did, through hidden labels placed against the whole document.)
+  const tall = [];
+  for (const route of ['home', 'activity', 'insights', 'wallet', 'categories', 'prefs']) { await p.goto(base + '#' + route); await p.waitForSelector('h1'); await p.waitForTimeout(100); if (await p.evaluate(() => document.scrollingElement.scrollHeight > innerHeight + 2)) tall.push(route); }
+  check(tall.length === 0, 'the window never scrolls past the app' + (tall.length ? ': ' + tall.join(', ') : ''));
+  await p.goto(base + '#activity'); await p.waitForSelector('#act-sort');
   // A timestamp Sheets took for a date comes back with a space and a one-digit hour. It is read
   // as written, and its updated_at must still sort after an earlier version spelt with a T.
   const respelt = await p.evaluate(async () => {

@@ -296,7 +296,7 @@ function GoalSheet({ goal, preset, onClose }) {
       <label for="goal-text">${preset ? 'In your own words (optional)' : 'Your goal, in your own words'}</label>
       <input id="goal-text" type="text" value=${f.text} placeholder=${!preset ? 'e.g. Spend less on coffee' : Number(f.limit) > 0 ? I.goalText(f) : 'Leave empty and Blip words it'} onInput=${(e) => { const text = e.target.value; setF((x) => (own ? { ...x, text } : { class: x.class || '', ...I.guessGoal(text), text })); }} />
       ${!preset && html`<span class="formlabel">How Blip should check it</span>
-      <${Seg} small options=${[['less', 'Spend less than usual'], ['cap', 'Stay under a limit'], ['earn', 'Earn at least']]} value=${f.kind} onPick=${(kind) => set({ kind })} />`}
+      <${Seg} small options=${[['less', 'Spend less'], ['cap', 'Stay under a limit'], ['earn', 'Earn at least']]} value=${f.kind} onPick=${(kind) => set({ kind })} />`}
       ${f.kind === 'earn' && html`<label for="goal-earn">Income in a month (₹)</label>
         <input id="goal-earn" type="number" inputmode="decimal" min="1" step="any" value=${f.limit} onInput=${(e) => set({ limit: e.target.value })} placeholder="100000" />`}
       ${f.kind === 'cap' && preset && html`<label for="goal-limit">Limit for a month (₹)</label>
@@ -1732,6 +1732,7 @@ function DataCard() {
       <button type="button" class="btn wide" disabled=${st.phase === 'syncing'} onClick=${() => Sync.sync()}>Sync now</button>
       ${link.sheet && html`<a class="btn wide" href=${link.sheet} target="_blank" rel="noopener">Open the Sheet</a>`}
       <button type="button" class="btn wide" onClick=${() => copyText(Sync.deviceLink(), 'Link copied. Open it on the other device. It carries your password, so do not share it.')}>Copy a link for another device</button>
+      <button type="button" class="btn wide" id="copy-script" onClick=${copyScript}>Copy the script (to update it in your Sheet)</button>
       ${importer}`}
     ${st.message && st.phase !== 'syncing' && html`<p class=${st.phase === 'error' || st.phase === 'key' ? 'error' : 'meta'} role="status">${st.message}</p>`}
     ${said && html`<p class="meta" role="status">${said}</p>`}
