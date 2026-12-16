@@ -160,8 +160,13 @@ their MoneyThings workflow. Expect large changes.
   proportion, things that substitute for each other, data-quality doubts).
   The owner's view, borne out by a trial on their real data, is that this
   second kind is the more valuable; the first kind are its instruments.
-  Nothing writes these on a timer: they appear only when the owner asks a
-  chat for a review (a schedule was discussed and deliberately not set up).
+  A scheduled task of the owner's writes them: one run a day, a light
+  check of what arrived (flagging doubtful entries, at most two notes,
+  usually none), a deeper look on Sundays and a month close on the 1st.
+  The owner first wanted "deep insights" daily; a day adds about five
+  entries, too few for a trend, so depth follows the calendar instead.
+  Each run is a fresh cloud session that clones this repository and runs
+  `tools/review.js`; its prompt lives in the scheduled task, not here.
   None of this flows until the Sheet is connected.
 - **"Talk to Claude" is a link, not a request.** The card's foot (and the
   mood line when there is no card) used to offer "Ask Claude to look
@@ -346,6 +351,12 @@ their MoneyThings workflow. Expect large changes.
 - `script/Code.gs` — the script the owner pastes into their Sheet. A change
   here reaches them only when they paste it again and deploy a new version.
 - `tools/moneythings_to_blip.py` — MoneyThings backup to a Blip import file.
+- `tools/review.js` — a digest of the owner's Sheet for an assistant doing a
+  review: it loads a dump of the Sheet into the app's own code in a headless
+  browser and prints the figures (what arrived lately, possible duplicates,
+  weeks, the month against the last three, what moved net worth). The
+  owner's scheduled daily review runs it, so the reviewer judges computed
+  numbers instead of reading thousands of rows. `tests/review.js` checks it.
 - `js/seed.js` — deterministic sample data. Raise `SAMPLE_VERSION` when it
   changes: devices still on sample data then load the new set.
 - `js/format.js` — money (Indian digit grouping) and dates.
@@ -381,6 +392,7 @@ No build step: files are served as written. Routes are plain `#name` hashes.
 ```bash
 node tests/e2e.js
 node tests/sync.js
+node tests/review.js
 ```
 
 `e2e.js` loads every screen and exercises add, edit, delete, a cross-currency
