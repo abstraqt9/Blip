@@ -148,8 +148,8 @@ their MoneyThings workflow. Expect large changes.
   (turning a fuzzy goal into a rule, observations code cannot make), written
   into the Sheet from chat; an in-app button cannot call Claude.
 - **With nothing to report there is no notice card.** The owner first asked
-  for it to collapse, then for its two actions ("Show cleared notes", "Ask
-  Claude") to sit beside the mood line, to save space. On a three-column
+  for it to collapse, then for its two actions ("Show cleared notes", "Talk
+  to Claude") to sit beside the mood line, to save space. On a three-column
   screen Today then moves into the cards below so no card is left alone in
   a row. On a phone the sync status sits beside the date for the same
   reason: text that asks nothing of the owner should not push net worth
@@ -159,9 +159,20 @@ their MoneyThings workflow. Expect large changes.
   over the whole ledger for what fixed checks cannot see (what matters in
   proportion, things that substitute for each other, data-quality doubts).
   The owner's view, borne out by a trial on their real data, is that this
-  second kind is the more valuable; the first kind are its instruments. The
-  owner asks for a look from the card, which writes a row Claude reads on its
-  next run. None of this flows until the Sheet is connected.
+  second kind is the more valuable; the first kind are its instruments.
+  Nothing writes these on a timer: they appear only when the owner asks a
+  chat for a review (a schedule was discussed and deliberately not set up).
+  None of this flows until the Sheet is connected.
+- **"Talk to Claude" is a link, not a request.** The card's foot (and the
+  mood line when there is no card) used to offer "Ask Claude to look
+  deeper", which left a row in the `notes` tab for Claude's next run.
+  Nothing made that run happen, so the owner's first question sat
+  unanswered. It is now a link to the owner's Claude project, pasted once
+  per device in Preferences (`claudeLink` in `views.js`; only `https://`
+  and `claude://` addresses are accepted). The address is the owner's and
+  stays out of this repository. A link cannot carry the question into a
+  Claude Code project: the owner tried `?q=` and `?prompt=` on the project
+  address and neither pre-filled it.
 - **A budget is the month's total; a limit on a category is a goal.** The
   owner asked whether budgets and goals overlap, and chose to merge: a
   category budget was the same object as a goal that caps that category for

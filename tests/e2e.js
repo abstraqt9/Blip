@@ -256,9 +256,16 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   const titles = await openTitles();
 
   check(allTitles.some((t) => /Small buys are \d+% of your entries/.test(t)), 'a note from Claude sits among the notices');
-  await p.click('.notice button:has-text("Ask Claude")');
-  check(/What should Claude look into/.test(await p.textContent('.sheet')), 'the card offers a way to ask Claude for a deeper look');
-  await p.click('.sheet [aria-label="Close"]');
+  // Talk to Claude is a link the owner sets once: until then it leads to Preferences, where an
+  // address is saved (and anything that is not a web or Claude address is refused).
+  const talk0 = [await p.getAttribute('#talk', 'href'), await p.getAttribute('#talk', 'target')];
+  check(talk0[0] === '#prefs' && !talk0[1], 'with no address set, Talk to Claude leads to Preferences: ' + JSON.stringify(talk0));
+  await p.click('#talk'); await p.waitForSelector('#claude-link');
+  await p.fill('#claude-link', 'javascript:alert(1)'); await p.click('#claude-card button[type="submit"]');
+  const refused = /does not look like an address/.test(await p.textContent('#claude-card'));
+  await p.fill('#claude-link', 'https://claude.example/project/abc'); await p.click('#claude-card button[type="submit"]');
+  await p.goto(base + '#home'); await p.waitForSelector('#talk');
+  check(refused && (await p.getAttribute('#talk', 'href')) === 'https://claude.example/project/abc' && (await p.getAttribute('#talk', 'target')) === '_blank' && (await p.locator('#ask-text').count()) === 0, 'an address saved in Preferences is where Talk to Claude goes, in a new tab');
 
   // Entries logged from chat with an assumption wait in a review list.
   check(/logged from chat/.test(titles[0]), 'entries flagged by another writer lead the notices');
@@ -748,7 +755,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.evaluate(async () => { const S = await import('./js/store.js'); const I = await import('./js/insights.js'); for (let i = 0; i < 40 && I.openNotices().length; i++) I.openNotices().forEach((n) => { if (n.note) S.ackNote(n.note); else { (n.acks || []).forEach((id) => S.ack(id)); S.ack(n.id); } }); });
   await p.waitForSelector('.moodacts');
   check((await p.locator('.notice').count()) === 0, 'with nothing to report the notice card is gone');
-  check((await p.locator('.moodacts button:has-text("Show cleared notes")').count()) === 1 && /Ask Claude|Asked Claude/.test(await p.textContent('.moodacts')), 'and what it offered sits beside the mood line');
+  check((await p.locator('.moodacts button:has-text("Show cleared notes")').count()) === 1 && /Talk to Claude/.test(await p.textContent('.moodacts')), 'and what it offered sits beside the mood line');
   const heroBox = await p.locator('.card.big .hero').boundingBox();
   check(heroBox.y < 0.3 * 844, 'on a phone, net worth starts in the top third of the screen');
   check((await p.locator('.viewhead .pillrow .pill').count()) === 1, 'the sync status sits beside the date');

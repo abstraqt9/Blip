@@ -530,13 +530,8 @@ export function ackNote(id) {
   if (!n || n.seen) return;
   n.seen = today(); dirty('notes'); changed();
 }
-// The owner's requests Claude has not dealt with yet.
-export const openAsks = () => state.notes.filter((n) => n.from === 'app' && !n.seen);
-export function ask(text) {
-  const row = { id: newId(), created: today(), from: 'app', tone: 'note', tag: 'Request', title: (text || '').trim() || 'Look again', body: '', facts: '', q: '', expires: '', seen: '' };
-  state.notes.push(row); dirty('notes'); changed();
-  return row;
-}
+// Rows with `from` 'app' are questions an earlier version of the app left for Claude. The app no
+// longer writes them (the owner talks to Claude directly); the tab still carries them, untouched.
 
 // Choices about the app itself, kept on this device only (such as Blip's voice).
 export const pref = (key) => (state.prefs || {})[key];

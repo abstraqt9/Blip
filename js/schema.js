@@ -257,7 +257,7 @@ export const SCHEMA_DOC = [
   ['notes', '(rule)', 'messages between Claude and the owner', 'Claude writes what it found in the data (from = claude); the app shows it in the top card on Home. The owner asks for a fresh look or asks a question from the app (from = app). Each side marks the other side\'s rows as seen and changes nothing else in them.'],
   ['notes', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
   ['notes', 'created', 'YYYY-MM-DD', 'When the row was written.'],
-  ['notes', 'from', 'claude | app', 'claude: an observation for the owner. app: a request from the owner (title holds the question, or "Look again").'],
+  ['notes', 'from', 'claude | app', 'claude: an observation for the owner. app: a question left by an earlier version of the app (title holds it); no longer written, but answer any still open.'],
   ['notes', 'tone', 'warn | good | note', 'warn: needs attention. good: good news. note: worth knowing.'],
   ['notes', 'tag', 'text', 'One or two words for the kind of note, such as Pattern, Subscriptions, Data quality.'],
   ['notes', 'title', 'text', 'The finding in one short sentence, with its main number.'],

@@ -1,4 +1,4 @@
-# Reviews, and "Ask Claude to look deeper"
+# Reviews, and notes for the app's Home screen
 
 The app works out the routine things itself and shows them on its Home card: budget pace, a
 sub-category running above usual, goals slipping, single large expenses. Your part is what fixed
@@ -11,9 +11,10 @@ Columns: `id`, `created`, `from`, `tone`, `tag`, `title`, `body`, `facts`, `q`, 
 
 ## Requests from the owner
 
-Rows with `from` = `app` and `seen` blank are requests the owner made from the app: "Look again",
-or a question in `title`. At the start of a review, read the tab and answer any that are open.
-When you have dealt with one, write today's date in its `seen` cell.
+Rows with `from` = `app` and `seen` blank are questions an earlier version of the app left
+here ("Look again", or a question in `title`). The app no longer writes them: the owner now
+opens a chat and asks directly. If any are still open at the start of a review, answer them and
+write today's date in their `seen` cell.
 
 ## Writing what you found
 

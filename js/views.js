@@ -138,49 +138,32 @@ function Tiles({ children }) {
 const TONE = { warn: 'Heads up', good: 'Good news', note: 'Worth a look' };
 
 // The top card: one notice at a time, most important first. "Got it" clears it for good.
-// Asking Claude for a fresh look. The request is a row in the Sheet; Claude reads it on its next run.
-function AskLine({ onAsk, bare }) {
-  const asks = S.openAsks(), last = !bare && S.lastClaudeNote();
+// Talking to Claude. The app cannot call Claude, so this is a link: the address of the Claude
+// project or chat that reads the Sheet, which the owner pastes once in Preferences. Until then
+// it leads there. (It replaced a button that left a request in the Sheet for Claude's next run:
+// nothing made that run happen, so a question could wait for ever.)
+export const claudeLink = () => { const v = String(S.pref('claude') || '').trim(); return /^(https:\/\/|claude:\/\/)\S+$/i.test(v) ? v : ''; };
+function AskLine({ bare }) {
+  const link = claudeLink(), last = !bare && S.lastClaudeNote();
   return html`<div class=${'askline' + (bare ? ' bare' : '')}>
-    ${asks.length ? html`<span>Asked Claude on ${F.shortDate(asks[asks.length - 1].created)} · waiting for its next look</span>`
-      : html`<button type="button" class="more plain" onClick=${onAsk}><${Icon} name="search" size=${14} stroke=${2} />Ask Claude to look deeper</button>`}
+    <a class="more plain" id=${bare ? 'talk-quiet' : 'talk'} href=${link || '#prefs'} target=${link ? '_blank' : null} rel=${link ? 'noopener' : null}><${Icon} name="chat" size=${14} stroke=${2} />Talk to Claude</a>
     ${last && html`<span>Claude last wrote ${F.shortDate(last)}</span>`}
   </div>`;
 }
 
-function AskSheet({ onClose }) {
-  const [text, setText] = useState('');
-  const send = (e) => {
-    e.preventDefault();
-    if (S.mode() !== 'real') { toast('Connect a Sheet first: requests reach Claude through it'); return onClose(); }
-    S.ask(text); toast('Asked. The answer appears here after Claude next looks'); onClose();
-  };
-  return html`<${Sheet} title="Ask Claude" onClose=${onClose}>
-    <form class="form" onSubmit=${send}>
-      <label for="ask-text">What should Claude look into? (optional)</label>
-      <input id="ask-text" type="text" value=${text} placeholder="e.g. Why was October so expensive?" onInput=${(e) => setText(e.target.value)} />
-      <p class="meta">The card above works out the arithmetic on this device, instantly. Claude reads the whole ledger and looks for what those fixed checks cannot see. Its answer is not instant: the request waits in your Sheet until Claude next looks.</p>
-      <button type="submit" class="btn primary wide">${text.trim() ? 'Send question' : 'Ask for a fresh look'}</button>
-    </form>
-  <//>`;
-}
-
 // With nothing to report there is no notice card: what it offered sits beside the mood line.
 function QuietActions() {
-  const [asking, setAsking] = useState(false);
   const cleared = S.ackedCount();
   return html`<span class="moodacts">
     ${cleared > 0 && html`<button type="button" class="more plain" onClick=${() => S.unackAll()}>Show cleared notes</button>`}
-    <${AskLine} bare onAsk=${() => setAsking(true)} />
-    ${asking && html`<${AskSheet} onClose=${() => setAsking(false)} />`}
+    <${AskLine} bare />
   </span>`;
 }
 
 function NoticeCard({ ui }) {
   const list = I.openNotices();
   const [at, setAt] = useState(0);
-  const [asking, setAsking] = useState(false);
-  const foot = html`<${AskLine} onAsk=${() => setAsking(true)} />${asking && html`<${AskSheet} onClose=${() => setAsking(false)} />`}`;
+  const foot = html`<${AskLine} />`;
   const i = Math.max(0, Math.min(at, list.length - 1));
   const n = list[i];
   const cleared = S.ackedCount();
@@ -1761,6 +1744,29 @@ function DataCard() {
   </section>`;
 }
 
+// Where "Talk to Claude" goes. Kept on this device, like the other preferences: the address is
+// the owner's own and has no place in the app's code.
+function ClaudeLinkCard() {
+  const [v, setV] = useState(S.pref('claude') || '');
+  const [said, setSaid] = useState('');
+  const save = (e) => {
+    e.preventDefault();
+    const text = v.trim();
+    if (text && !/^(https:\/\/|claude:\/\/)\S+$/i.test(text)) return setSaid('That does not look like an address. It should start with https://');
+    S.setPref('claude', text); setSaid(text ? 'Saved. “Talk to Claude” on Home opens it.' : 'Removed.');
+  };
+  return html`<section class="card" id="claude-card">
+    <${CardHead} title="Talk to Claude" />
+    <p class="meta para">Paste the address of the Claude project or chat you use for your money. “Talk to Claude” on Home then opens it. Kept on this device only.</p>
+    <form class="inline" onSubmit=${save}>
+      <label class="sr" for="claude-link">Address of your Claude project or chat</label>
+      <input id="claude-link" type="url" autocomplete="off" placeholder="https://claude.ai/…" value=${v} onInput=${(e) => { setV(e.target.value); setSaid(''); }} />
+      <button type="submit" class="btn primary">Save</button>
+    </form>
+    ${said && html`<p class="meta" role="status">${said}</p>`}
+  </section>`;
+}
+
 export function Prefs() {
   // Which version this device is actually running (the number of the offline cache in use).
   const [version, setVersion] = useState('');
@@ -1808,6 +1814,8 @@ export function Prefs() {
       ${copied && html`<p class="meta" role="status">${copied}</p>`}
       ${!real && html`<${ConfirmButton} label="Reset the sample data" confirmLabel="Tap again to erase and reset" onConfirm=${() => S.resetToSample()} cls="btn danger wide" />`}
     </section>
+
+    <${ClaudeLinkCard} />
 
     <section class="card">
       <${CardHead} title="Blip's voice" />

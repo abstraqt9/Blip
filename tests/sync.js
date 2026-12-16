@@ -187,11 +187,9 @@ const text = (p) => p.textContent('main');
   for (let i = 0; i < 6 && !/Three subscriptions/.test(await a.textContent('.notice h3')); i++) await a.click('.notice [aria-label="Next note"]');
   check(/From Claude · Pattern/.test(await a.textContent('.notice')) && /₹2,400/.test(await a.textContent('.notice .facts')), 'a note written by Claude shows in the top card with its figures');
   await a.click('.notice button:has-text("Got it")');
-  await a.click('.notice button:has-text("Ask Claude")'); await a.fill('#ask-text', 'Why was October expensive?'); await a.click('.sheet button[type="submit"]');
-  check(/Asked Claude on/.test(await a.textContent('.askline')), 'a question for Claude shows as waiting');
   await a.goto(base + '#prefs'); await upToDate(a);
   const noteRows = google.tab('notes').slice(1);
-  check(noteRows.length === 2 && /^\d{4}-\d{2}-\d{2}$/.test(noteRows[0][10]) && noteRows[1][2] === 'app' && noteRows[1][5] === 'Why was October expensive?' && noteRows[1][10] === '', 'clearing a note and asking a question are both written to the notes tab');
+  check(noteRows.length === 1 && /^\d{4}-\d{2}-\d{2}$/.test(noteRows[0][10]), 'clearing a note from Claude is written to the notes tab');
 
   // 3d. A pot made in the app is written to the pots tab; an override of need/want travels in the ledger.
   await a.goto(base + '#wallet');

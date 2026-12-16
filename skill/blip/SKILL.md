@@ -278,7 +278,7 @@ across chats and can be changed by telling you. Two columns: `rule` (plain words
 - **Answering questions about their money** (a balance, budget left, spending on something,
   net worth): read `references/reading.md`. Every figure you give must come from a calculation
   over the rows, never from reading them by eye.
-- **Reviewing their spending, or answering "Ask Claude to look deeper"**: read
+- **Reviewing their spending, or leaving notes for the app's Home screen**: read
   `references/notes.md`.
 
 ## Things not to do

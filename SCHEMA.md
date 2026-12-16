@@ -324,9 +324,11 @@ write identical rows.
 
 Messages between Claude and the owner. Claude writes what it found by reading
 the whole ledger (`from` = `claude`); the app shows those in the top card on
-Home, marked "From Claude". The owner asks for a fresh look, or asks a
-question, from the app (`from` = `app`). Each side marks the other side's rows
-as seen and changes nothing else in them.
+Home, marked "From Claude". Rows with `from` = `app` are questions an earlier
+version of the app left for Claude; the app no longer writes them (its "Talk to
+Claude" opens the owner's Claude project instead), but any still open should be
+answered. Each side marks the other side's rows as seen and changes nothing
+else in them.
 
 | Column | Meaning |
 |---|---|
