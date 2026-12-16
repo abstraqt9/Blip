@@ -260,8 +260,8 @@ export function notices() {
   if (toCheck.length) {
     const newest = toCheck[0];
     out.push({ id: `check:${toCheck.length}:${newest.id}`, tone: 'note', tag: 'To check', icon: '', review: true, weight: 6e6,
-      title: `${toCheck.length} ${toCheck.length === 1 ? 'entry' : 'entries'} ${toCheck.every((x) => x.source === 'repeat') ? 'added by repeats' : toCheck.some((x) => x.source === 'repeat') ? 'added for you' : 'logged from chat'} ${toCheck.length === 1 ? 'needs' : 'need'} a look`,
-      body: `Something was assumed when ${toCheck.length === 1 ? 'it was' : 'they were'} added, for example “${newest.flag}”. Confirm or fix ${toCheck.length === 1 ? 'it' : 'them'} so the numbers can be trusted.`,
+      title: `${toCheck.length} ${toCheck.length === 1 ? 'entry' : 'entries'} ${toCheck.every((x) => x.source === 'repeat') ? 'added by repeats ' : toCheck.some((x) => x.source === 'repeat') ? 'added for you ' : toCheck.every((x) => x.source === 'claude') ? 'logged from chat ' : ''}${toCheck.length === 1 ? 'needs' : 'need'} a look`,
+      body: `Something was assumed when ${toCheck.length === 1 ? 'it was' : 'they were'} added or filed, for example “${newest.flag}”. Confirm or fix ${toCheck.length === 1 ? 'it' : 'them'} so the numbers can be trusted.`,
       facts: [['Waiting', String(toCheck.length)], ['Worth', F.rupees(toCheck.reduce((t, x) => t + S.toInr(x.amount, x.currency, S.dayKey(x.ts)), 0))], ['Oldest', F.shortDate(toCheck[toCheck.length - 1].ts)]] });
   }
 

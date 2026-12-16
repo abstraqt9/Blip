@@ -1709,6 +1709,16 @@ function DataCard() {
     if (!f) return;
     try {
       const r = S.importFile(JSON.parse(await f.text()));
+      if (r.refile) {
+        const ent = (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
+        const parts = [r.moved ? `Refiled ${ent(r.moved)}${r.flagged ? ` (${r.flagged} marked to check)` : ''}` : 'No entries needed moving',
+          r.categories ? 'the categories are updated' : '', r.already ? `${r.already} were already filed that way` : '',
+          r.changed ? `${r.changed} left alone, changed since the file was made` : '', r.missing ? `${r.missing} in the file ${r.missing === 1 ? 'is' : 'are'} no longer here` : '',
+          r.left ? `${ent(r.left)} still filed under hidden categories` : ''].filter(Boolean);
+        setSaid(parts.join('; ') + '.');
+        toast(r.moved ? `Refiled ${ent(r.moved)}` : 'Nothing to refile');
+        return;
+      }
       setSaid(`Imported ${F.count(r.added, 'transaction')}${r.updated ? `, ${r.updated} updated` : ''}${r.already ? `, ${r.already} were already here` : ''}${r.skipped.length ? `, ${r.skipped.length} could not be read (first: ${r.skipped[0].tab} row ${r.skipped[0].row}, ${r.skipped[0].reason})` : ''}.`);
       toast(r.added || !r.updated ? `Imported ${F.count(r.added, 'transaction')}` : `Updated ${F.count(r.updated, 'transaction')}`);
     } catch (err) { setSaid(err instanceof SyntaxError ? 'That file is not readable as an import file.' : err.message); }

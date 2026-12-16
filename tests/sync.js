@@ -402,6 +402,52 @@ const text = (p) => p.textContent('main');
   check(ledgerRows().length === 3 && google.tab('accounts').length === 3 && google.tab('categories').length === 3, 'connecting afterwards uploads the imported data and adds no starter categories');
   check(col(ledgerRows()[0], 'ts') === '2026-11-02T00:00' && col(ledgerRows()[0], 'note') === 'Dark chocolate' && col(ledgerRows()[2], 'flag') === 'refund: which category?' && d.errors.length === 0, 'imported rows arrive in the Sheet as last imported');
 
+  // 10b. A refile file: a new set of categories and the entries that move with it, applied by the
+  //      app to the ledger it holds. Earlier filings stay in the Sheet; a second run changes nothing.
+  const rf_fresh = await device(browser, base);
+  const rfCat = (id, name, parent, extra = {}) => ({ id, name, parent, type: 'expense', color: parent ? '' : '#F78FB3', icon: '🍬', class: 'want', archived: false, budget: '', ...extra });
+  const rf_plan = { blip_refile: 1,
+    categories: [{ id: 'food', parent: '', name: 'Food & drink' }, rfCat('treats', 'Treats', ''), { id: 'sweets', parent: 'treats', was: 'food', name: 'Sweet things' }, rfCat('cake', 'Cake', 'treats', { budget: 'out' })],
+    entries: [['imp00001', 'food', 'sweets', 'treats', 'cake', 'refiled: cake or sweets?'], ['imp00003', 'food', '', 'treats', 'sweets', ''], ['later001', 'food', 'sweets', 'treats', 'cake', ''], ['nope0000', 'food', '', 'treats', 'cake', '']] };
+  const rf_asFile = (o) => ({ name: 'refile.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(o)) });
+  await rf_fresh.setInputFiles('#import-file', rf_asFile(rf_plan));
+  await rf_fresh.waitForFunction(() => /holds your data/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+  check(/sample data/.test(await text(rf_fresh)), 'a refile file is refused on a device showing sample data, which stays as it was');
+  await rf_fresh.context().close();
+  // Two entries made after the file was written: one the file expects elsewhere, one a pair still covers.
+  await d.evaluate(async () => {
+    const S = await import('./js/store.js');
+    const tx = (id, sub, note) => S.saveTransaction({ id, ts: '2026-11-09T09:00', type: 'expense', amount: 40, currency: 'INR', account: 'bank-a', category: 'food', subcategory: sub, note });
+    tx('later001', '', 'Tea'); tx('later002', 'sweets', 'Toffee');
+    S.addGoal({ text: 'Fewer sweets', kind: 'cap', category: 'food', subcategory: 'sweets', period: 'month', limit: 500 });
+  });
+  await syncNow(d);
+  const rf_before = ledgerRows().length;
+  await d.setInputFiles('#import-file', rf_asFile({ ...rf_plan, pairs: [['food', 'sweets', 'treats', 'toffee']] }));
+  await d.waitForFunction(() => /Nothing was changed/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+  const rf_untouched = await d.evaluate(async () => { const S = await import('./js/store.js'); return S.ledgerRowCount() + ':' + S.category('food').name + ':' + S.pendingCount(); });
+  check(rf_untouched === `${rf_before}:Food:0`, 'a refile file that names a category that does not exist changes nothing');
+  await d.setInputFiles('#import-file', rf_asFile(rf_plan));
+  await d.waitForFunction(() => /Refiled 3 entries/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+  const rf_told = await text(d);
+  check(/1 marked to check/.test(rf_told) && /categories are updated/.test(rf_told) && /1 left alone, changed since/.test(rf_told) && /1 in the file (is|are) no longer here/.test(rf_told) && !/hidden categories/.test(rf_told), 'the app says what a refile did: moved, flagged, left alone, missing');
+  const rf_filed = await d.evaluate(async () => {
+    const S = await import('./js/store.js');
+    const at = (id) => { const t = S.transactions().find((x) => x.id === id); return `${t.category}/${t.subcategory}`; };
+    return { a: at('imp00001'), b: at('imp00003'), c: at('later001'), e: at('later002'), flag: S.flagged().map((t) => t.id + ':' + t.flag).join(), note: S.transactions().find((x) => x.id === 'imp00001').note,
+      cats: S.categories('expense').map((c) => c.icon + c.name + '>' + S.subcategories(c.id).map((x) => x.icon + x.name + x.class).join('+')).join(' | '), goal: S.goals().map((g) => `${g.category}/${g.subcategory}`).join(), out: S.inBudget(S.transactions().find((x) => x.id === 'imp00001')) };
+  });
+  check(rf_filed.a === 'treats/cake' && rf_filed.b === 'treats/sweets' && rf_filed.c === 'food/' && rf_filed.e === 'treats/sweets' && rf_filed.note === 'Dark chocolate', 'named entries move, one edited since is left where it is, and a pair carries a later entry along: ' + JSON.stringify(rf_filed));
+  check(/imp00001:refiled: cake or sweets\?/.test(rf_filed.flag) && rf_filed.cats === '🥘Food & drink> | 🍬Treats>🍬Sweet thingswant+🍬Cakewant' && rf_filed.goal === 'treats/sweets' && rf_filed.out === false, 'a doubtful move is flagged, categories are renamed and re-parented keeping their icons, a goal follows, and a category left out of the budget takes its entries with it');
+  await syncNow(d);
+  const rf_hist = ledgerRows().filter((r) => col(r, 'id') === 'imp00001');
+  check(ledgerRows().length === rf_before + 3 && rf_hist.length === 2 && col(rf_hist[0], 'subcategory') === 'sweets' && col(rf_hist[1], 'category') === 'treats' && col(rf_hist[1], 'updated_at') > col(rf_hist[0], 'updated_at'), 'each move reaches the Sheet as a newer row, with the earlier filing still there');
+  check(google.tab('categories').length === 5 && !google.tab('categories').some((r) => r[0] === 'sweets' && r[2] === 'food') && google.tab('goals').slice(1).some((r) => r[3] === 'treats' && r[4] === 'sweets'), 'the Sheet holds the new categories, and a re-parented sub-category is listed once');
+  await d.setInputFiles('#import-file', rf_asFile(rf_plan));
+  await d.waitForFunction(() => /No entries needed moving/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+  const rf_twice = await d.evaluate(async () => { const S = await import('./js/store.js'); return S.ledgerRowCount() + ':' + S.pendingCount(); });
+  check(rf_twice === `${rf_before + 3}:0` && /2 were already filed that way/.test(await text(d)) && d.errors.length === 0, 'importing the same refile file again changes nothing');
+
   // 11. Every screen draws data shaped like a real import: a loan written off, balances set by hand,
   //     a refund, an archived account, dollars, and a person who has been repaid in full.
   const e = await device(browser, base);

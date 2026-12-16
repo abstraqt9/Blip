@@ -266,6 +266,11 @@ across chats and can be changed by telling you. Two columns: `rule` (plain words
 
 - **Changing Blip's set-up** (categories, the monthly budget, goals and limits, repeats, pots,
   trip bundles, a new account): read `references/tabs.md`.
+- **Moving many entries at once** (a redesign of the categories, merging two of them): do not
+  append hundreds of correction rows by hand, and do not re-parent a row in the `categories` tab
+  while entries still carry the old parent. Write a refile file (its layout is at the end of
+  `references/tabs.md`) and give it to the owner to import in Preferences: the app then moves
+  the entries itself, on the ledger it already holds, and reports what it did.
 - **Answering questions about their money** (a balance, budget left, spending on something,
   net worth): read `references/reading.md`. Every figure you give must come from a calculation
   over the rows, never from reading them by eye.

@@ -14,7 +14,7 @@ let state = null;
 let version = 0;
 const memo = new Map();
 
-const blankSync = () => ({ link: null, sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, bundles: 0, notes: 0, recurring: 0, seen: 0 }, skipped: [] });
+const blankSync = () => ({ link: null, sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, bundles: 0, notes: 0, recurring: 0, seen: 0 }, dropped: {}, skipped: [] });
 
 function load() {
   try {
@@ -25,6 +25,7 @@ function load() {
         if (!s.mode) s.mode = 'sample';
         s.sync = { ...blankSync(), ...(s.sync || {}) };
         s.sync.dirty = { ...blankSync().dirty, ...(s.sync.dirty || {}) };
+        if (!s.sync.dropped) s.sync.dropped = {};
         if (!Array.isArray(s.goals)) s.goals = [];
         if (!Array.isArray(s.notes)) s.notes = [];
         if (!Array.isArray(s.pots)) s.pots = [];
@@ -97,6 +98,7 @@ export const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0'
 const pad = (n) => String(n).padStart(2, '0');
 export const isoLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const stamp = () => { const d = new Date(); return `${isoLocal(d)}:${pad(d.getSeconds())}`; };
+const secondAfter = (ts) => { const d = new Date(new Date(ts).getTime() + 1000); return Number.isNaN(d.getTime()) ? stamp() : `${isoLocal(d)}:${pad(d.getSeconds())}`; };
 export const monthKey = (ts) => ts.slice(0, 7);
 export const dayKey = (ts) => ts.slice(0, 10);
 
@@ -581,6 +583,7 @@ export function setLink(v) { state.sync.link = v; save(); }
 const OWNERS = { accounts: ['name', 'icon', 'sort', 'archived'], categories: ['name', 'icon', 'color', 'class', 'archived', 'budget'] };
 
 export function importFile(file) {
+  if (file && file.blip_refile === 1) return refile(file);
   if (!file || file.blip_import !== 1 || !Array.isArray(file.ledger)) throw new Error('That is not a Blip import file.');
   if (state.mode !== 'real') state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], recurring: [], ledger: [], seen: [], prefs: state.prefs || {}, sync: blankSync() };
   const result = { added: 0, updated: 0, already: 0, skipped: [] };
@@ -618,6 +621,93 @@ export function importFile(file) {
   });
   foldBudgets();
   changed();
+  return result;
+}
+
+// A refile file changes how entries already here are filed: a new set of categories, and the
+// entries that move with it. It is how a redesign of the categories agreed in chat is carried out,
+// by the app, on the ledger the device already holds.
+//   categories  rows to set, in the order they should be listed. A row gives its id and parent and
+//               whatever changes (name, class, archived, budget...); the rest stays as it is here.
+//               `was` names the parent a sub-category is leaving: it keeps its icon and the like,
+//               everything filed under it follows, and the old row comes off the list.
+//   entries     [id, category now, sub-category now, new category, new sub-category, flag]
+//               one entry each. An entry no longer filed where the file expects (the owner edited
+//               it since) is left alone and counted.
+//   pairs       [category, sub-category, new category, new sub-category]: whatever is still filed
+//               under the first moves to the second. This covers entries added after the file was
+//               made, and repeats and goals too.
+//   drop        [parent, id] rows to take off the list. A row something is still filed under is
+//               hidden instead: history never loses its category.
+// Each move is an ordinary correction (a newer row with the same id), so the earlier filing stays
+// in the Sheet. The whole file is checked before anything is changed.
+function refile(file) {
+  if (state.mode !== 'real' || !state.ledger.length) throw new Error('This file refiles entries already in Blip. Open it on a device that holds your data.');
+  const key = KEY.categories, list = (v) => (Array.isArray(v) ? v : []);
+  const have = new Map(state.categories.map((c) => [key(c), c]));
+  const entries = list(file.entries), pairs = [...list(file.pairs)], drop = [...list(file.drop)];
+  const named = new Map();
+  list(file.categories).forEach((raw, i) => {
+    const { was, ...given } = raw || {};
+    const parent = given.parent || '', moving = was != null && was !== parent;
+    const base = have.get(`${parent}/${given.id}`) || (moving && have.get(`${was}/${given.id}`)) || { type: 'expense', color: '', icon: '', class: '', archived: false, budget: '' };
+    const row = fromCells('categories', toCells('categories', { ...base, ...given, parent }));
+    const why = problem('categories', row);
+    if (why) throw new Error(`Nothing was changed: category ${i + 1} in the file cannot be read (${why}).`);
+    named.set(key(row), row);
+    if (moving) { drop.push([was, row.id]); pairs.push([was, row.id, parent, row.id]); }
+  });
+  // The file's rows first, in its order (that is the order they are listed in), then the rest.
+  let next = [...named.values(), ...state.categories.filter((c) => !named.has(key(c)))];
+  const has = (c, s, rows = next) => rows.some((r) => !r.parent && r.id === c) && (!s || rows.some((r) => r.parent === c && r.id === s));
+  const gone = new Set(drop.map(([p, id]) => `${p || ''}/${id}`));
+  const after = next.filter((c) => !gone.has(key(c)));
+  for (const r of after) if (r.parent && !after.some((c) => !c.parent && c.id === r.parent)) throw new Error(`Nothing was changed: ${r.name} is under "${r.parent}", which is not a category.`);
+  for (const [where, c, s] of [...entries.map((e) => [`entry ${e[0]}`, e[3], e[4] || '']), ...pairs.map((p) => [`${p[0]}/${p[1]}`, p[2], p[3] || ''])]) {
+    if (!has(c, s, after)) throw new Error(`Nothing was changed: the file moves ${where} to ${c}${s ? '/' + s : ''}, which is not a category.`);
+  }
+
+  const result = { refile: true, moved: 0, flagged: 0, already: 0, changed: 0, missing: 0, left: 0, categories: false };
+  const live = new Map(transactions().map((t) => [t.id, t]));
+  const at = stamp();
+  const move = (cur, c, s, flag) => {
+    const { _p, ...row } = cur;
+    // A row is known by its id and the second it was written, so a correction must carry a later second.
+    const moved = { ...row, category: c, subcategory: s, flag: flag || row.flag || '', updated_at: row.updated_at >= at ? secondAfter(row.updated_at) : at, _p: true };
+    state.ledger.push(moved); live.set(moved.id, moved);
+    result.moved++; if (flag) result.flagged++;
+  };
+  const filed = (t) => t.type === 'expense' || t.type === 'refund' || t.type === 'income';
+  for (const [id, fc, fs, tc, ts, flag] of entries) {
+    const cur = live.get(id);
+    if (!cur || !filed(cur)) { result.missing++; continue; }
+    if (cur.category === tc && (cur.subcategory || '') === (ts || '')) { result.already++; continue; }
+    if (cur.category !== fc || (cur.subcategory || '') !== (fs || '')) { result.changed++; continue; }
+    move(cur, tc, ts || '', flag || '');
+  }
+  let refs = false;
+  for (const [fc, fs, tc, ts] of pairs) {
+    const at2 = (r) => r.category === fc && (r.subcategory || '') === (fs || '');
+    for (const cur of [...live.values()]) if (filed(cur) && at2(cur)) move(cur, tc, ts || '', '');
+    // A repeat is filed like an entry. A goal follows only when it names the sub-category: one on
+    // a whole category covers everything under it and is not an entry filed "with no sub-category".
+    for (const tab of ['recurring', 'goals']) for (const r of state[tab]) if (at2(r) && (fs || tab === 'recurring')) { r.category = tc; r.subcategory = ts || ''; state.sync.dirty[tab]++; refs = true; }
+  }
+  // Take the dropped rows off the list, unless something is still filed there.
+  const inUse = (p, id) => {
+    const here = (r) => (p ? r.category === p && r.subcategory === id : r.category === id);
+    return [...live.values()].some(here) || state.recurring.some(here) || state.goals.some(here) || (!p && next.some((r) => r.parent === id && !gone.has(key(r))));
+  };
+  next = next.filter((c) => !gone.has(key(c)) || inUse(c.parent, c.id)).map((c) => (gone.has(key(c)) && !c.archived ? { ...c, archived: true } : c));
+  const hidden = new Set(next.filter((c) => c.archived).map(key));
+  for (const t of live.values()) if (filed(t) && t.category && (hidden.has('/' + t.category) || (t.subcategory && hidden.has(`${t.category}/${t.subcategory}`)))) result.left++;
+  if (!sameRows('categories', next, state.categories)) {
+    // Rows that left the list must not come back from the Sheet's copy at the next sync.
+    const kept = new Set(next.map(key));
+    state.sync.dropped.categories = [...new Set([...(state.sync.dropped.categories || []), ...state.categories.map(key).filter((k) => !kept.has(k))])];
+    state.categories = next; state.sync.dirty.categories++; result.categories = true;
+  }
+  if (result.moved || result.categories || refs) changed();
   return result;
 }
 
@@ -664,9 +754,10 @@ export function applyPull(raw) {
       merged = mergeSeen(remote, state.seen);
       if (!bad && !sameRows(tab, merged, remote)) writes.push({ tab, values: merged.map((r) => toCells(tab, r)) });
     } else if (state.sync.dirty[tab] > 0) {
-      const byKey = new Map(remote.map((r) => [KEY[tab](r), r]));
-      state[tab].forEach((r) => byKey.set(KEY[tab](r), r));
-      merged = [...byKey.values()];
+      // This device's rows, in its order, then any the Sheet has that it lacks (another writer added
+      // them). The one thing never taken back from the Sheet is a row this device took off the list.
+      const mine = new Set(state[tab].map((r) => KEY[tab](r))), off = new Set(state.sync.dropped[tab] || []);
+      merged = [...state[tab], ...remote.filter((r) => !mine.has(KEY[tab](r)) && !off.has(KEY[tab](r)))];
       // Rates are kept in date order in the Sheet too, so its last row is always the latest rate.
       if (tab === 'rates') merged.sort((a, b) => (a.date < b.date ? -1 : 1));
       // An unreadable row in the tab would be overwritten by a rewrite, so wait until it is fixed.
@@ -750,7 +841,7 @@ export function commitPush(result) {
   for (const r of state.ledger) if (r._p && done.has(KEY.ledger(r))) delete r._p;
   for (const tab of REFERENCE_TABS) {
     if (result.blocked.includes(tab)) continue;
-    if (state.sync.dirty[tab] === result.dirtyAt[tab]) state.sync.dirty[tab] = 0;
+    if (state.sync.dirty[tab] === result.dirtyAt[tab]) { state.sync.dirty[tab] = 0; delete state.sync.dropped[tab]; }
   }
   state.sync.lastSyncAt = stamp();
   changed();

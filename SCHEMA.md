@@ -352,3 +352,12 @@ Rules for Claude when writing a note:
 - Writing nothing is a valid result. Do not fill the card to look useful.
 - Do not repeat what the app already works out (budget pace, a sub-category
   above usual, goals): add what fixed checks cannot see.
+
+## Refile files
+
+Not a tab: a file the owner imports in Preferences to move many entries at once, for a redesign
+of the categories agreed in chat. The app applies it to the ledger it holds (`refile` in
+`store.js`): each moved entry is an ordinary correction row, and the `categories` tab is
+rewritten. The layout is described for assistants in `skill/blip/references/tabs.md` ("A refile
+file"). It is the one way a row leaves the `categories` tab: a sub-category given a new parent
+is listed once, under the new one, once nothing is filed under the old pair.

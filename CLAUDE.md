@@ -225,6 +225,19 @@ their MoneyThings workflow. Expect large changes.
   colour, need or want, its sub-categories), and sub-categories are chips on
   the card. A category is never deleted, only hidden (`archived`): it leaves
   the pickers, while its history still counts everywhere.
+- **A redesign of the categories is carried out by the app, from a refile
+  file** (`refile` in `store.js`; layout in `skill/blip/references/tabs.md`).
+  The owner redesigned their categories in another chat and handed over a
+  list of some 300 entries to move. Copying that many full rows through the
+  Sheets connector by hand invites silent errors, so the chat writes a small
+  file (entry ids and category ids only) and the app moves the entries on
+  the ledger it already holds: checked as a whole first, each move guarded
+  by where the entry is filed now, totals unchanged, a second import a
+  no-op. The owner's own file and the list it was made from stay out of
+  this repository. Giving a sub-category a new parent removes its old row
+  (nothing is filed there any more); that needed a pull to stop bringing
+  back rows a device removed (`sync.dropped` in `store.js`), and a merged
+  tab now keeps the device's order.
 - **Need or want** is a `class` on a category (default), inherited by its
   sub-categories unless they set their own, and overridable on one expense.
   The owner asked for it "as tags for now": budgets by class are deliberately
@@ -364,12 +377,11 @@ Agreed with the owner, in rough order (features first, connection later):
 1. Budgets rethought with the owner (the old numbers are stale), possibly a
    split of the month's total by need and want. Category limits are settled:
    they are goals.
-2. Chat logging for real: the skill has been through two dry runs by
-   fresh agents on an invented Sheet (every row valid; the one wrong
-   decision, a double entry, led to the "is it already there?" step). The
-   owner's live Sheet is now readable from chat and its layout matches the
-   skill. Still to come: the first real entry logged from chat, with the
-   owner watching it arrive in the app.
+2. Chat logging is real: another chat of the owner's logs entries into the
+   live Sheet with the skill (rows with `source` `claude` from mid
+   December 2026). Its first rows wrote dates with a space instead of a
+   `T` and corrected them a minute later; watch for that if the skill's
+   wording on timestamps is touched.
 
 ## Working with the owner
 

@@ -151,3 +151,42 @@ days will stay out of the monthly budget unless they want this one counted.
 - `seen`: notices the owner dismissed in the app. Read it before a review so you do not repeat
   what they have already acknowledged. Never write to it.
 - `schema`: the column reference the app maintains. Never write to it.
+
+## A refile file (moving many entries at once)
+
+A JSON file the owner imports in Preferences ("Import a file") on a device that holds their
+data. The app checks the whole file first and changes nothing if any part of it does not make
+sense; otherwise it moves the entries (each as an ordinary correction row, so the earlier filing
+stays in the Sheet), rewrites the `categories` tab and says what it did. Importing it twice
+changes nothing the second time.
+
+```json
+{
+  "blip_refile": 1,
+  "categories": [
+    { "id": "food", "parent": "", "name": "Food" },
+    { "id": "groceries", "parent": "food", "was": "shopping", "class": "need" },
+    { "id": "trips", "parent": "", "name": "Trips", "type": "expense", "color": "#6FD3F2", "icon": "🧳" },
+    { "id": "shopping", "parent": "", "archived": true }
+  ],
+  "entries": [["9784494d", "food", "eating-out", "food", "restaurant", ""]],
+  "pairs": [["commute", "train", "commute", "intercity"]],
+  "drop": []
+}
+```
+
+- `categories`: the rows to set, in the order they should be listed. Give `id` and `parent`
+  (blank for a top-level category) and only the columns that change; a new row needs `name` and
+  `type` as well. `was` is the parent a sub-category is leaving: it keeps its icon, every entry
+  filed under the old pair follows it, and the old row comes off the list.
+- `entries`: one entry each, as `[id, category now, sub-category now, new category, new
+  sub-category, flag]`. An entry that is no longer filed where the file says (the owner edited
+  it since) is left alone. A `flag` puts the entry under "To check"; use it for the moves that
+  were a judgement.
+- `pairs`: `[category, sub-category, new category, new sub-category]`. Whatever is still filed
+  under the first moves to the second, including entries logged after the file was written,
+  repeats, and goals that name that sub-category. Use it only where every entry belongs in the
+  same new place.
+- `drop`: `[parent, id]` rows to remove. A row something is still filed under is hidden instead.
+
+Entry ids and category ids only: the file carries no amounts or notes.
