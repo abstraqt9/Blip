@@ -94,7 +94,11 @@ Append one row to `ledger`. The columns:
 
 Write numbers as numbers and FALSE as a boolean, not as text. If your Sheets tool offers a
 choice of input mode, use raw (store exactly what is sent): it is the mode that cannot turn a
-`ts` into a date.
+`ts` into a date. If it offers no choice (the Google Sheets connector does not), write `ts` and
+`updated_at` with an apostrophe in front (`'2026-12-12T09:15`): Sheets then keeps the cell as
+text, and the apostrophe is not part of the value. Read the row back after writing. A `ts` that
+comes back as `2026-12-12 9:15` was turned into a date: write those two cells again, in place,
+with the apostrophe. Do not append the row a second time.
 
 ### Which type
 
