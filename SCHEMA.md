@@ -94,7 +94,7 @@ Rows are added, never removed, and an `id` is never changed or reused.
 | `currency` | `INR` or `USD`. |
 | `opening` | Balance before the first ledger row. |
 | `archived` | TRUE hides it; history stays. |
-| `icon` | Picture shown beside the account: a single emoji, or blank. |
+| `icon` | Picture shown beside the account: a single emoji, the name of one of the app's pictures (such as `hdfc`; see below), or blank. |
 | `sort` | Where the account sits in lists: lower numbers first. Blank accounts follow the numbered ones, in row order. |
 
 Balance = `opening` + everything the ledger moved in − everything it moved out.
@@ -109,7 +109,7 @@ Balances are never stored.
 | `parent` | Blank for a top-level category, else the parent's `id`. |
 | `type` | `expense` or `income`. |
 | `color` | Hex colour for top-level categories. |
-| `icon` | Picture shown beside the category or sub-category: a single emoji, or blank. |
+| `icon` | Picture shown beside the category or sub-category: a single emoji, the name of one of the app's pictures (such as `groceries`), or blank. |
 | `archived` | TRUE hides the category or sub-category from the lists you choose from. Past entries keep it and still count. |
 | `class` | `need`, `want` or blank: the default for spending here. A sub-category left blank follows its parent. Expense categories only. |
 
@@ -361,3 +361,10 @@ of the categories agreed in chat. The app applies it to the ledger it holds (`re
 rewritten. The layout is described for assistants in `skill/blip/references/tabs.md` ("A refile
 file"). It is the one way a row leaves the `categories` tab: a sub-category given a new parent
 is listed once, under the new one, once nothing is filed under the old pair.
+
+## Pictures for icons
+
+The `icon` of an account or a category is either an emoji or the name of a picture that ships
+with the app: lower-case letters, digits and hyphens, such as `food` or `private-ride`. The
+names are listed in `js/pack.js` and the pictures are `icons/pack/<name>.webp`. A name the app
+has no picture for is shown as no icon. Pots and bundles take an emoji only.

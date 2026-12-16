@@ -4,6 +4,7 @@ import { html, render, useState, useEffect, useLayoutEffect, useRef } from '../v
 import * as S from './store.js';
 import * as F from './format.js';
 import { isFresh } from './motion.js';
+import { PACK } from './pack.js';
 
 const PATHS = {
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -79,11 +80,23 @@ export function NavIcon({ name, size = 24 }) {
     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${(NAV[name] || NAV.home)(html)}</svg>`;
 }
 
-// The picture for an account or category: its emoji, or a plain glyph if it has none.
+// An icon is an emoji, or the name of one of the app's own pictures (icons/pack/<name>.webp), which
+// is how the Sheet's icon column spells it: "food", "hdfc". A name this version has no picture for
+// shows as no icon at all, never as a word.
+const named = (v) => /^[a-z][a-z0-9-]*$/.test(v || '');
+export const isPic = (v) => named(v) && PACK.has(v);
+export const hasIcon = (v) => !!v && (!named(v) || PACK.has(v));
+export const ico = (v, fallback = '') => (isPic(v) ? html`<img class="pic" src=${`./icons/pack/${v}.webp`} alt="" decoding="async" draggable=${false} onError=${(e) => { e.target.style.visibility = 'hidden'; }} />` : hasIcon(v) ? v : fallback);
+// A name with its icon in front, for lists and menus (plain text when the icon is an emoji).
+export const iconed = (icon, name) => (isPic(icon) ? html`<span class="iconed">${ico(icon)}<span>${name}</span></span>` : hasIcon(icon) ? `${icon} ${name}` : name);
+// The first of these that can be drawn: a sub-category's own icon, else its category's.
+export const firstIcon = (...vs) => vs.find(hasIcon) || '';
+
+// The picture for an account or category: its icon, or a plain glyph if it has none.
 export function Glyph({ row, fallback = 'dot', size = 36 }) {
   const cls = 'tile' + (size < 36 ? ' sm' : size > 36 ? ' lg' : '');
-  return row && row.icon
-    ? html`<span class=${cls + ' emoji'} aria-hidden="true">${row.icon}</span>`
+  return row && hasIcon(row.icon)
+    ? html`<span class=${cls + ' emoji'} aria-hidden="true">${ico(row.icon)}</span>`
     : html`<span class=${cls} style=${{ color: (row && row.color) || 'var(--muted)' }}><${Icon} name=${fallback} size=${size < 36 ? 15 : 18} /></span>`;
 }
 
@@ -140,12 +153,12 @@ export function txView(t) {
     const back = t.type === 'refund';
     return {
       title: t.note || (back ? 'Refund' : sub ? sub.name : c ? c.name : 'Transaction'),
-      meta: [back ? 'Refund' : '', path, t.place, accName, (() => { const b = S.bundleOf(t); return b ? `${b.icon || ''} ${b.name}`.trim() : ''; })(), hiddenTags(t)].filter(Boolean).join(' · '),
+      meta: [back ? 'Refund' : '', path, t.place, accName, (() => { const b = S.bundleOf(t); return b ? `${isPic(b.icon) ? '' : b.icon || ''} ${b.name}`.trim() : ''; })(), hiddenTags(t)].filter(Boolean).join(' · '),
       amount: F.money(t.type === 'expense' ? -t.amount : t.amount, t.currency, { sign: 'always' }),
       sub: approx,
       positive: t.type !== 'expense',
       tone: t.type === 'expense' ? 'out' : 'pos',   // the amount's colour: money spent, or money received
-      emoji: (sub && sub.icon) || (c && c.icon) || '',
+      emoji: firstIcon(sub && sub.icon, c && c.icon),
       color: t.type === 'income' ? 'var(--accent)' : (c && c.color) || 'var(--muted)',
       icon: t.type === 'income' ? 'income' : (PATHS[t.category] ? t.category : 'dot'),
     };
@@ -175,7 +188,7 @@ export function TxRow({ t, onOpen, time, day }) {
   if (t.flag) {
     return html`<div class=${'row tx static review' + (isFresh(t.id) ? ' fresh' : '')}>
       <button type="button" class="rowmain" onClick=${() => onOpen(t)}>
-        ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
+        ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${ico(v.emoji)}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
         <span class="grow"><span class="title">${v.title}</span><span class="meta">${when ? when + ' · ' : ''}${v.meta}</span><span class="flagline">Check: ${t.flag}</span></span>
         <${Marks} t=${t} />
         <span class="amt"><span class=${'title ' + v.tone}>${v.amount}</span>${v.sub && html`<span class="meta">${v.sub}</span>`}</span>
@@ -184,7 +197,7 @@ export function TxRow({ t, onOpen, time, day }) {
     </div>`;
   }
   return html`<button class=${'row tx' + (isFresh(t.id) ? ' fresh' : '')} onClick=${() => onOpen(t)}>
-    ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
+    ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${ico(v.emoji)}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
     <span class="grow"><span class="title">${v.title}</span><span class="meta">${when ? when + ' · ' : ''}${v.meta}</span>${t.flag && html`<span class="flagline">Check: ${t.flag}</span>`}</span>
     <${Marks} t=${t} />
     <span class="amt"><span class=${'title ' + v.tone}>${v.amount}</span>${v.sub && html`<span class="meta">${v.sub}</span>`}</span>

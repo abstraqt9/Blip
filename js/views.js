@@ -3,7 +3,8 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton } from './components.js';
+import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, ico, iconed, isPic, hasIcon, firstIcon } from './components.js';
+import { PICS } from './pack.js';
 import { Num, reduced, toast } from './motion.js';
 import { newDraft, WhenPicker } from './txsheet.js';
 import * as Sync from './sync.js';
@@ -195,7 +196,7 @@ function NoticeCard({ ui }) {
       </div>`}
     </div>
     <div class="noticebody" key=${n.id}>
-      <span class="tone">${n.icon && html`<span aria-hidden="true">${n.icon}</span>`}${n.by === 'claude' ? 'From Claude' : TONE[n.tone]} · ${n.tag}</span>
+      <span class="tone">${hasIcon(n.icon) && html`<span aria-hidden="true">${ico(n.icon)}</span>`}${n.by === 'claude' ? 'From Claude' : TONE[n.tone]} · ${n.tag}</span>
       <h3>${n.title}</h3>
       <p class="body">${n.body}</p>
       ${n.facts.length > 0 && html`<div class="facts">${n.facts.map(([k, v]) => html`<div class="stack"><span class="meta">${k}</span><span class="strong">${v}</span></div>`)}</div>`}
@@ -238,7 +239,7 @@ function BudgetCard({ month, stats }) {
         ${largest.map((t) => { const x = txView(t); return html`<div class="toprow"><span class="tname"><span aria-hidden="true">${x.emoji || '·'}</span>${x.title}</span><span class="tval">${F.rupees(worth(t))}</span></div>`; })}
       </div>`}
       ${tight.length > 0 && html`<div class="tightrows">${tight.map((t) => html`<div class="tightrow">
-        <span class="tname"><span aria-hidden="true">${t.icon}</span>${t.label}</span>
+        <span class="tname"><span aria-hidden="true">${ico(t.icon)}</span>${t.label}</span>
         <${Bar} used=${t.spent} total=${t.limit} warn=${t.spent > t.limit} />
         <span class=${'tval' + (t.spent > t.limit ? ' warn' : '')}>${F.percent(t.spent / t.limit)}</span>
       </div>`)}</div>`}`
@@ -325,9 +326,9 @@ function GoalSheet({ goal, preset, onClose }) {
         <${Seg} small id="goal-days" options=${[['', 'Every day'], ['weekdays', 'Weekdays only']]} value=${f.days} onPick=${(days) => set({ days })} />`}
       ${f.kind !== 'earn' && html`<span class="formlabel">What it covers</span>
       <${Select} id="goal-cat" label="Category" value=${f.category} onChange=${(category) => set({ category, subcategory: '' })}
-        options=${[['', 'All spending'], ...S.categories('expense').map((c) => [c.id, `${c.icon} ${c.name}`])]} />
+        options=${[['', 'All spending'], ...S.categories('expense').map((c) => [c.id, iconed(c.icon, c.name)])]} />
       ${subs.length > 0 && html`<${Select} id="goal-sub" label="Sub-category" value=${f.subcategory} onChange=${(subcategory) => set({ subcategory })}
-        options=${[['', `All of ${S.category(f.category).name}`], ...subs.map((x) => [x.id, `${x.icon} ${x.name}`])]} />`}
+        options=${[['', `All of ${S.category(f.category).name}`], ...subs.map((x) => [x.id, iconed(x.icon, x.name)])]} />`}
       <label for="goal-word">Only expenses whose note contains (optional)</label>
       <input id="goal-word" type="text" value=${f.word} placeholder="e.g. chocolate" onInput=${(e) => set({ word: e.target.value })} />`}
       <p class="meta">${f.kind === 'earn' ? 'Counts income entries in the month. It is only called slipping late in the month, because income arrives in lumps.' : f.kind === 'less' ? 'Compared with what you usually spend on this by the same day of the month, over the last three months.'
@@ -377,7 +378,8 @@ export function Home({ ui }) {
   const groups = [['bank', 'Bank', '🏦'], ['cash', 'Cash', '💵'], ['wallet', 'Wallets', '📲'], ['investment', 'Investments', '📈']].map(([kind, label, icon]) => {
     const list = S.realAccounts().filter((a) => a.kind === kind);
     const inr = (a, x) => S.toInr(x || 0, a.currency);
-    return { kind, label, icon, count: list.length, total: list.reduce((sum, a) => sum + inr(a, bal[a.id]), 0), moved: list.reduce((sum, a) => sum + inr(a, moved[a.id]), 0) };
+    const pictured = list.filter((a) => isPic(a.icon)).sort((a, b) => inr(b, bal[b.id]) - inr(a, bal[a.id]))[0];
+    return { kind, label, icon: pictured ? pictured.icon : icon, count: list.length, total: list.reduce((sum, a) => sum + inr(a, bal[a.id]), 0), moved: list.reduce((sum, a) => sum + inr(a, moved[a.id]), 0) };
   }).filter((g) => g.count > 0);
   const empty = S.transactions().length === 0;
   const flow = [];
@@ -488,7 +490,7 @@ export function Home({ ui }) {
         <${CardHead} title="Accounts" href="#wallet" link="Wallet" />
         <${Tiles}>
           ${groups.map((g) => html`<a class="mini" href="#wallet" data-kind=${g.kind}>
-            <span class="tile sm emoji" aria-hidden="true">${g.icon}</span>
+            <span class="tile sm emoji" aria-hidden="true">${ico(g.icon)}</span>
             <span class="meta">${g.label}${g.count > 1 ? ` · ${g.count}` : ''}</span>
             <span class="strong">${F.rupees(g.total)}</span>
             <span class=${'tiny ' + (g.moved >= 0 ? 'pos' : 'warn')}>${Math.abs(g.moved) < 0.5 ? 'No change' : F.rupees(g.moved, { sign: 'always' })}</span>
@@ -578,7 +580,7 @@ export function Activity({ ui, filters, setFilters }) {
     if (t.type !== sideKind && !(sideKind === 'expense' && t.type === 'refund')) continue;
     const v = S.toInr(t.amount, t.currency, S.dayKey(t.ts)) * (t.type === 'refund' ? -1 : 1);
     const c = S.category(t.category), sub = t.subcategory && S.subcategory(t.category, t.subcategory);
-    const g = fcat ? { key: 's:' + t.subcategory, name: sub ? sub.name : `Other ${fcat.name}`, row: sub && sub.icon ? sub : c, color: c && c.color } : { key: 'c:' + t.category, id: t.category, name: c ? c.name : 'No category', row: c, color: c && c.color };
+    const g = fcat ? { key: 's:' + t.subcategory, name: sub ? sub.name : `Other ${fcat.name}`, row: sub && hasIcon(sub.icon) ? sub : c, color: c && c.color } : { key: 'c:' + t.category, id: t.category, name: c ? c.name : 'No category', row: c, color: c && c.color };
     const cur = groups.get(g.key) || { ...g, value: 0, count: 0 };
     cur.value += v; if (t.type !== 'refund') { cur.count++; sideCount++; }
     groups.set(g.key, cur); sideTotal += v;
@@ -654,7 +656,7 @@ export function Activity({ ui, filters, setFilters }) {
         <${CardHead} title="Coming up" href="#repeats" link="Repeats" />
         ${soon.map(({ rule: r, day }) => { const a = S.account(r.account), c = S.category(r.category), sub = r.subcategory && S.subcategory(r.category, r.subcategory);
           return html`<a class="row slim" href="#repeats">
-            <${Glyph} row=${(sub && sub.icon ? sub : c) || {}} fallback="transfer" size=${32} /><span class="grow"><span class="title">${repeatName(r)}</span><span class="meta">${F.dayLong(day)} · ${inDays(day)}</span></span>
+            <${Glyph} row=${(sub && hasIcon(sub.icon) ? sub : c) || {}} fallback="transfer" size=${32} /><span class="grow"><span class="title">${repeatName(r)}</span><span class="meta">${F.dayLong(day)} · ${inDays(day)}</span></span>
             <span class=${'title fixed' + (r.type === 'income' ? ' pos' : '')}>${r.type === 'income' ? '+' : r.type === 'expense' ? '−' : ''}${F.money(r.amount, a ? a.currency : 'INR')}</span>
           </a>`; })}
       </section>`}
@@ -704,10 +706,10 @@ function FilterSheet({ filters, setFilters, count, onClose }) {
     <div class="form">
       <span class="formlabel">Account</span>
       <${Select} id="filter-account" label="Account" value=${filters.account} onChange=${(account) => setFilters({ account })}
-        options=${[['', 'Any account'], ...S.realAccounts().map((a) => [a.id, `${a.icon || ''} ${a.name}`.trim()]), ...S.people().map((a) => [a.id, a.name])]} />
+        options=${[['', 'Any account'], ...S.realAccounts().map((a) => [a.id, iconed(a.icon, a.name)]), ...S.people().map((a) => [a.id, a.name])]} />
       <span class="formlabel">Category</span>
       <${Select} id="filter-category" label="Category" value=${filters.category} onChange=${(category) => setFilters({ category })}
-        options=${[['', 'Any category'], ...S.categories().map((c) => [c.id, `${c.icon || ''} ${c.name}`.trim()])]} />
+        options=${[['', 'Any category'], ...S.categories().map((c) => [c.id, iconed(c.icon, c.name)])]} />
       <span class="formlabel">Need or want</span>
       <${Seg} small id="filter-class" options=${[['', 'Either'], ['need', 'Needs'], ['want', 'Wants']]} value=${filters.cls} onPick=${(cls) => setFilters({ cls })} />
       ${tags.length > 0 && html`<span class="formlabel">Tag</span>
@@ -752,7 +754,7 @@ export function Repeats({ ui }) {
   const listCard = html`<section class="card list">
     ${rules.map(({ r, next, acc }) => { const c = S.category(r.category), sub = r.subcategory && S.subcategory(r.category, r.subcategory);
       return html`<button type="button" class="row repeatrow" onClick=${() => setSheet(r)}>
-        ${r.type === 'transfer' ? html`<span class="tile"><${Icon} name="transfer" size=${18} /></span>` : html`<${Glyph} row=${(sub && sub.icon ? sub : c) || {}} />`}
+        ${r.type === 'transfer' ? html`<span class="tile"><${Icon} name="transfer" size=${18} /></span>` : html`<${Glyph} row=${(sub && hasIcon(sub.icon) ? sub : c) || {}} />`}
         <span class="grow"><span class="title">${repeatName(r)}</span><span class="meta">${F.every(r.every, r.step)}${next ? ' · next ' + F.shortDate(next + 'T00:00') : ' · ended'}${r.check ? ' · you check it' : ''}</span></span>
         <span class="amt"><span class=${'title ' + (r.type === 'income' ? 'pos' : r.type === 'expense' ? 'out' : 'move')}>${r.type === 'income' ? '+' : r.type === 'expense' ? '−' : ''}${F.money(r.amount, acc ? acc.currency : 'INR')}</span>${next && html`<span class="meta">${days(next)}</span>`}</span>
       </button>`; })}
@@ -760,7 +762,7 @@ export function Repeats({ ui }) {
   const addedCard = added.length > 0 && html`<section class="card list">
     <${CardHead} title="Added lately" />
     ${added.map((t) => { const v = txView(t); return html`<button type="button" class="row tx" key=${t.id} onClick=${() => ui.editTx(t)}>
-      ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${v.emoji}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
+      ${v.emoji ? html`<span class="tile emoji" aria-hidden="true">${ico(v.emoji)}</span>` : html`<span class="tile" style=${{ color: v.color }}><${Icon} name=${v.icon} size=${18} /></span>`}
       <span class="grow"><span class="title">${v.title}</span><span class="meta">${F.dayLong(S.dayKey(t.ts))}${t.flag ? ' · to check' : ''}</span></span>
       <span class="amt"><span class=${'title ' + v.tone}>${v.amount}</span></span>
     </button>`; })}
@@ -816,12 +818,12 @@ function RepeatSheet({ rule, onClose }) {
       <label for="repeat-note">Name</label>
       <input id="repeat-note" type="text" value=${f.note} onInput=${(e) => set({ note: e.target.value })} placeholder="e.g. Rent, Netflix" />
       <span class="formlabel">${f.type === 'income' ? 'Received into' : f.type === 'transfer' ? 'From' : 'Paid from'}</span>
-      <${Select} id="repeat-account" label="Account" value=${f.account} onChange=${(account) => set({ account, to_account: '' })} options=${S.realAccounts().map((a) => [a.id, `${a.icon || ''} ${a.name}`.trim()])} />
+      <${Select} id="repeat-account" label="Account" value=${f.account} onChange=${(account) => set({ account, to_account: '' })} options=${S.realAccounts().map((a) => [a.id, iconed(a.icon, a.name)])} />
       ${f.type === 'transfer' && html`<span class="formlabel">To</span>
-        <${Select} id="repeat-to" label="To account" value=${f.to_account} placeholder="Choose an account" onChange=${(to_account) => set({ to_account })} options=${others.map((a) => [a.id, `${a.icon || ''} ${a.name}`.trim()])} />`}
+        <${Select} id="repeat-to" label="To account" value=${f.to_account} placeholder="Choose an account" onChange=${(to_account) => set({ to_account })} options=${others.map((a) => [a.id, iconed(a.icon, a.name)])} />`}
       ${f.type !== 'transfer' && html`<span class="formlabel">Category</span>
-        <${Select} id="repeat-cat" label="Category" value=${f.category} placeholder="Choose a category" onChange=${(category) => set({ category, subcategory: '' })} options=${cats.map((c) => [c.id, `${c.icon || ''} ${c.name}`.trim()])} />
-        ${subs.length > 0 && html`<${Select} id="repeat-sub" label="Sub-category" value=${f.subcategory} onChange=${(subcategory) => set({ subcategory })} options=${[['', `All of ${(S.category(f.category) || {}).name || ''}`], ...subs.map((x) => [x.id, `${x.icon || ''} ${x.name}`.trim()])]} />`}`}
+        <${Select} id="repeat-cat" label="Category" value=${f.category} placeholder="Choose a category" onChange=${(category) => set({ category, subcategory: '' })} options=${cats.map((c) => [c.id, iconed(c.icon, c.name)])} />
+        ${subs.length > 0 && html`<${Select} id="repeat-sub" label="Sub-category" value=${f.subcategory} onChange=${(subcategory) => set({ subcategory })} options=${[['', `All of ${(S.category(f.category) || {}).name || ''}`], ...subs.map((x) => [x.id, iconed(x.icon, x.name)])]} />`}`}
       <div class="pair">
         <div class="stack"><span class="formlabel">${rule ? 'Next on' : 'First on'}</span><button type="button" id="repeat-start" class="selectbtn" onClick=${() => setPicking(true)}><span>${F.dayLong(f.start)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
         <div class="stack"><span class="formlabel">The amount</span><${Seg} small id="repeat-check" options=${[['', 'Is fixed'], ['check', 'Varies']]} value=${f.check ? 'check' : ''} onPick=${(v) => set({ check: v === 'check' })} /></div>
@@ -836,9 +838,19 @@ function RepeatSheet({ rule, onClose }) {
 
 const ICONS = ['🏦', '💵', '💳', '📲', '👛', '💼', '📈', '🔒', '🛟', '🪙', '💰', '🇺🇸', '🇮🇳', '🏠', '🍽️', '🍜', '🛒', '☕', '🍛', '🍕', '🚌', '🚕', '🚇', '🛺', '⛽', '🛍️', '👕', '🎧', '🛋️', '🧾', '📱', '🌐', '💡', '🔁', '💻', '🎵', '☁️', '🎬', '🍿', '🎮', '🎟️', '❤️', '💊', '🏋️', '🩺', '🎓', '📚', '📝', '🧳', '🚆', '🏨', '✈️', '🧼', '💈', '🧴', '🎁', '🎉', '📦', '🐾', '🧑‍💻'];
 
-// Choose the picture for an account or a category: any emoji, typed or tapped.
+// The icons to choose from: the app's own pictures first, then emoji. `first` says which pictures
+// lead, an account's or a category's.
+function IconChoices({ value, onPick, emojis, first = 'categories', tight }) {
+  const pics = first === 'accounts' ? [...PICS.accounts, ...PICS.categories] : [...PICS.categories, ...PICS.accounts];
+  const cell = (v, label, body) => html`<button type="button" class=${'iconcell' + (value === v ? ' on' : '')} aria-label=${label} aria-pressed=${value === v} onClick=${() => onPick(v)}>${body}</button>`;
+  return html`
+    ${pics.length > 0 && html`<div class=${'icongrid pics' + (tight ? ' tight' : '')}>${pics.map((n) => cell(n, `Use the ${n.replace(/-/g, ' ')} picture`, ico(n)))}</div>`}
+    <div class=${'icongrid' + (tight ? ' tight' : '')}>${emojis.map((e) => cell(e, 'Use ' + e, e))}</div>`;
+}
+
+// Choose the picture for an account or a category: one of the app's pictures, or any emoji.
 function IconSheet({ row, onClose }) {
-  const [v, setV] = useState(row.icon || '');
+  const [v, setV] = useState(isPic(row.icon) ? '' : row.icon || '');
   const use = (icon) => { S.setIcon(row, icon); onClose(); };
   return html`<${Sheet} title=${'Icon · ' + row.name} onClose=${onClose}>
     <form class="inline" onSubmit=${(e) => { e.preventDefault(); use(v.trim()); }}>
@@ -846,9 +858,7 @@ function IconSheet({ row, onClose }) {
       <input id="icon-any" class="iconinput" type="text" maxlength="8" placeholder="Type or paste any emoji" value=${v} onInput=${(e) => setV(e.target.value)} />
       <button type="submit" class="btn primary">Use</button>
     </form>
-    <div class="icongrid">
-      ${ICONS.map((e) => html`<button type="button" class=${'iconcell' + (e === row.icon ? ' on' : '')} aria-label=${'Use ' + e} onClick=${() => use(e)}>${e}</button>`)}
-    </div>
+    <${IconChoices} value=${row.icon} onPick=${use} emojis=${ICONS} first=${S.account(row.id) === row ? 'accounts' : 'categories'} />
     ${row.icon && html`<button type="button" class="btn wide" onClick=${() => use('')}>Remove the icon</button>`}
   <//>`;
 }
@@ -965,7 +975,7 @@ function PotSheet({ pot, onClose }) {
       <span class="formlabel">Icon</span>
       <div class="chips wrap">${['🎯', '🎸', '💻', '📱', '✈️', '🎁', '🏠', '🎓', '🛟'].map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => setF({ ...f, icon: e })}>${e}</button>`)}</div>
       <span class="formlabel">Kept in</span>
-      <${Select} id="pot-acc" label="Account" value=${f.account} onChange=${(account) => setF({ ...f, account })} options=${holders.map((a) => [a.id, `${a.icon || ''} ${a.name}`.trim()])} />
+      <${Select} id="pot-acc" label="Account" value=${f.account} onChange=${(account) => setF({ ...f, account })} options=${holders.map((a) => [a.id, iconed(a.icon, a.name)])} />
       <div class="pair">
         <div class="stack"><label for="pot-saved">Set aside now</label><input id="pot-saved" type="number" inputmode="decimal" min="0" step="any" value=${f.saved} placeholder="5000" onInput=${(e) => setF({ ...f, saved: e.target.value })} /></div>
         <div class="stack"><label for="pot-target">Target (optional)</label><input id="pot-target" type="number" inputmode="decimal" min="0" step="any" value=${f.target} placeholder="20000" onInput=${(e) => setF({ ...f, target: e.target.value })} /></div>
@@ -1009,7 +1019,7 @@ function AccountSheet({ account, onClose, ui }) {
       <label for="acc-name">Name</label>
       <input id="acc-name" type="text" value=${f.name} onInput=${(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Salary account" />
       <span class="formlabel">Icon</span>
-      <div class="chips wrap">${[...new Set([...(f.icon ? [f.icon] : []), ...ACCOUNT_ICONS])].slice(0, 9).map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => setF({ ...f, icon: e })}>${e}</button>`)}</div>
+      <${IconChoices} tight value=${f.icon} onPick=${(icon) => setF({ ...f, icon })} emojis=${[...new Set([...(f.icon && !isPic(f.icon) ? [f.icon] : []), ...ACCOUNT_ICONS])].slice(0, 12)} first="accounts" />
       <span class="formlabel">Type</span>
       <${Seg} small id="acc-kind" options=${ACCOUNT_KINDS} value=${f.kind} onPick=${(kind) => setF({ ...f, kind })} />
       ${!account && html`<span class="formlabel">Currency</span>
@@ -1209,7 +1219,7 @@ function BundlesTab({ ui }) {
       <${CardHead} title="Where it went" />
       ${st.byCat.length === 0 && html`<p class="meta">Nothing spent in it yet.</p>`}
       <div class="rows spread">
-        ${st.byCat.slice(0, 6).map((p) => html`<div class="meter"><span class="between"><span class="title">${p.c.icon ? p.c.icon + ' ' : ''}${p.c.name}</span><span class="title">${F.rupees(p.value)}</span></span>
+        ${st.byCat.slice(0, 6).map((p) => html`<div class="meter"><span class="between"><span class="title">${iconed(p.c.icon, p.c.name)}</span><span class="title">${F.rupees(p.value)}</span></span>
           <${Bar} used=${p.value} total=${st.byCat[0].value} color=${p.c.color || 'var(--text)'} /><span class="meta">${F.percent(p.value / st.total)} of the bundle</span></div>`)}
       </div>
     </section>
@@ -1312,7 +1322,7 @@ function Spending({ month, setMonth }) {
             <span class="chev"><${Icon} name=${isOpen ? 'down' : 'right'} size=${16} stroke=${2} /></span>
           </button>
           ${isOpen && html`<div class="subs">
-            ${subs.map((s) => html`<div class="subrow"><span class="subicon" aria-hidden="true">${s.icon || '·'}</span><span class="grow">${s.name}</span><span>${F.rupees(s.value)}</span></div>`)}
+            ${subs.map((s) => html`<div class="subrow"><span class="subicon" aria-hidden="true">${ico(s.icon, '·')}</span><span class="grow">${s.name}</span><span>${F.rupees(s.value)}</span></div>`)}
             ${direct > 0 && html`<div class="subrow"><span class="subicon" aria-hidden="true">·</span><span class="grow">No sub-category</span><span>${F.rupees(direct)}</span></div>`}
           </div>`}`;
       })}
@@ -1383,7 +1393,7 @@ function Budgets({ month, ui }) {
   const row = (l) => {
     const near = l.spent / l.limit >= 0.85;
     return html`<button type="button" class="budgetrow" onClick=${() => setGoalSheet(l.goal)}>
-      <span class="between baseline"><span class="title">${l.icon && html`<span class="inlineicon" aria-hidden="true">${l.icon}</span>`}${l.label}${near && html` <span class="warn small">${l.spent > l.limit ? F.rupees(l.spent - l.limit) + ' over' : F.rupees(l.limit - l.spent) + ' left'}</span>`}</span>
+      <span class="between baseline"><span class="title">${hasIcon(l.icon) && html`<span class="inlineicon" aria-hidden="true">${ico(l.icon)}</span>`}${l.label}${near && html` <span class="warn small">${l.spent > l.limit ? F.rupees(l.spent - l.limit) + ' over' : F.rupees(l.limit - l.spent) + ' left'}</span>`}</span>
         <span><span class="title">${F.rupees(l.spent)}</span> <span class="meta">of ${F.rupees(l.limit)}</span></span></span>
       <${Bar} used=${l.spent} total=${l.limit} pace=${isNow ? dom / total : null} warn=${near} />
     </button>`;
@@ -1569,7 +1579,7 @@ export function Categories({ ui }) {
     const amount = amountOf(c), n = entriesOf(c);
     return html`<section class="card catcard" style=${{ '--cat': c.color || 'var(--muted)' }}>
       <button type="button" class="cathead" aria-label=${'Edit ' + c.name} onClick=${() => setEdit({ row: c })}>
-        <span class="cattile" aria-hidden="true">${c.icon || c.name.slice(0, 1).toUpperCase()}</span>
+        <span class="cattile" aria-hidden="true">${ico(c.icon, c.name.slice(0, 1).toUpperCase())}</span>
         <span class="grow"><span class="title">${c.name}</span>
           <span class="meta">${amount > 0 ? F.rupees(amount) + ' this month' : 'Nothing this month'}${n ? ` · ${n} ${n === 1 ? 'entry' : 'entries'}` : ''}</span></span>
         ${tab === 'expense' && c.class && html`<span class=${'classchip ' + c.class}>${CLASS_LABEL[c.class]}</span>`}
@@ -1579,7 +1589,7 @@ export function Categories({ ui }) {
       ${total > 0 && amount > 0 && html`<span class="catshare" role="img" aria-label=${F.percent(amount / total) + ' of this month'}><i style=${{ width: Math.max(2, (amount / total) * 100) + '%' }}></i></span>`}
       <div class="subchips">
         ${subs.map((x) => html`<button type="button" class="subchip" aria-label=${'Edit ' + x.name} onClick=${() => setEdit({ row: x, parent: c })}>
-          ${x.icon && html`<span aria-hidden="true">${x.icon}</span>`}${x.name}${amountOf(x) > 0 && html`<b>${F.rupees(amountOf(x))}</b>`}</button>`)}
+          ${hasIcon(x.icon) && html`<span aria-hidden="true">${ico(x.icon)}</span>`}${x.name}${amountOf(x) > 0 && html`<b>${F.rupees(amountOf(x))}</b>`}</button>`)}
         <button type="button" class="subchip add" aria-label=${'Add a sub-category to ' + c.name} onClick=${() => setEdit({ parent: c })}><${Icon} name="plus" size=${14} stroke=${2.25} />Sub-category</button>
       </div>
     </section>`;
@@ -1627,7 +1637,7 @@ function CategorySheet({ target, type, ui, amountOf, entriesOf, onSwitch, onClos
   const set = (patch) => { setError(''); setF((x) => ({ ...x, ...patch })); };
   const tint = isSub ? parent.color || 'var(--muted)' : f.color;
   const subs = row && !isSub ? S.subcategories(row.id).filter((x) => !x.archived) : [];
-  const icons = [...new Set([...(f.icon ? [f.icon] : []), ...CAT_ICONS[kind === 'income' ? 'income' : 'expense']])];
+  const icons = [...new Set([...(f.icon && !isPic(f.icon) ? [f.icon] : []), ...CAT_ICONS[kind === 'income' ? 'income' : 'expense']])];
   const save = (e) => {
     e.preventDefault();
     if (!f.name.trim()) return setError('Give it a name.');
@@ -1640,18 +1650,16 @@ function CategorySheet({ target, type, ui, amountOf, entriesOf, onSwitch, onClos
   return html`<${Sheet} title=${row ? (isSub ? 'Sub-category' : 'Category') : isSub ? 'New sub-category in ' + parent.name : `New ${kind} category`} onClose=${onClose}>
     <form class="form catform" onSubmit=${save} style=${{ '--cat': tint }}>
       <div class="catpreview">
-        <span class="cattile lg" aria-hidden="true">${f.icon || (f.name.trim().slice(0, 1).toUpperCase() || '?')}</span>
+        <span class="cattile lg" aria-hidden="true">${ico(f.icon, f.name.trim().slice(0, 1).toUpperCase() || '?')}</span>
         <div class="grow"><label class="sr" for="cat-name">Name</label>
           <input id="cat-name" class="nameinput" type="text" value=${f.name} placeholder=${isSub ? 'e.g. Coffee' : 'e.g. Food'} onInput=${(e) => set({ name: e.target.value })} />
           ${row && html`<span class="meta">${amountOf(row) > 0 ? F.rupees(amountOf(row)) + ' this month · ' : ''}${entriesOf(row)} ${entriesOf(row) === 1 ? 'entry' : 'entries'} in all${isSub ? ' · in ' + parent.name : ''}</span>`}</div>
       </div>
 
       <span class="formlabel">Icon</span>
-      <div class="icongrid tight">
-        ${icons.slice(0, 24).map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => set({ icon: f.icon === e ? '' : e })}>${e}</button>`)}
-      </div>
+      <${IconChoices} tight value=${f.icon} onPick=${(e) => set({ icon: f.icon === e ? '' : e })} emojis=${icons.slice(0, 24)} />
       <label class="sr" for="cat-icon">Any other emoji</label>
-      <input id="cat-icon" type="text" maxlength="8" value=${icons.slice(0, 24).includes(f.icon) ? '' : f.icon} placeholder="Or type any other emoji" onInput=${(e) => set({ icon: e.target.value.trim() })} />
+      <input id="cat-icon" type="text" maxlength="8" value=${icons.slice(0, 24).includes(f.icon) || isPic(f.icon) ? '' : f.icon} placeholder="Or type any other emoji" onInput=${(e) => set({ icon: e.target.value.trim() })} />
 
       ${!isSub && html`<span class="formlabel">Colour</span>
         <div class="swatches">${CAT_COLORS.map((c) => html`<button type="button" class=${'swatch' + (f.color === c ? ' on' : '')} style=${{ background: c }} aria-label=${'Colour ' + c} aria-pressed=${f.color === c} onClick=${() => set({ color: c })}></button>`)}</div>`}
@@ -1666,7 +1674,7 @@ function CategorySheet({ target, type, ui, amountOf, entriesOf, onSwitch, onClos
       ${row && !isSub && html`<span class="formlabel">Sub-categories</span>
         <div class="card list sublist">
           ${subs.map((x) => html`<button type="button" class="row slim" onClick=${() => onSwitch({ row: x, parent: row })}>
-            <span class="tile sm emoji" aria-hidden="true">${x.icon || '·'}</span><span class="grow"><span class="title">${x.name}</span></span>
+            <span class="tile sm emoji" aria-hidden="true">${ico(x.icon, '·')}</span><span class="grow"><span class="title">${x.name}</span></span>
             ${x.class && html`<span class=${'classchip ' + x.class}>${CLASS_LABEL[x.class]}</span>`}<span class="meta">${amountOf(x) > 0 ? F.rupees(amountOf(x)) : ''}</span><span class="chev"><${Icon} name="right" size=${16} stroke=${2} /></span></button>`)}
           <div class="inline subadd"><label class="sr" for="cat-sub">New sub-category</label>
             <input id="cat-sub" type="text" value=${sub} placeholder=${'New sub-category in ' + row.name} onInput=${(e) => setSub(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); addSub(); } }} />
@@ -1815,6 +1823,6 @@ export function Prefs() {
       <p class="meta">${V.playful() ? 'Blip comments on what it sees: a line on Home, a remark when you save. Every line is built from your numbers.' : 'Blip states the figures and nothing else.'}</p>
       <p class="voicesample"><${Mark} size=${18} tone=${V.mood().tone} />${V.mood().line}</p>
     </section>
-    <section class="about"><${Mark} size=${36} /><div class="stack"><span class="strong">Blip</span><span class="meta">Every expense is a blip. <a class="inlinelink" href="./privacy.html">Privacy</a>${version && html` · <span id="app-version">Version ${version}</span>`}</span></div></section>
+    <section class="about"><${Mark} size=${36} /><div class="stack"><span class="strong">Blip</span><span class="meta">Every expense is a blip. <a class="inlinelink" href="./privacy.html">Privacy</a> · Pictures from <a class="inlinelink" href="https://www.thiings.co" target="_blank" rel="noopener">thiings.co</a>${version && html` · <span id="app-version">Version ${version}</span>`}</span></div></section>
   </div>`;
 }

@@ -1,0 +1,5 @@
+// The pictures an icon can name: icons/pack/<name>.webp, in the order they are offered.
+// To add one: put a 144 px WebP with a clear background in icons/pack and add its name here
+// (lower-case letters, digits and hyphens). sw.js reads this list to keep the pictures offline.
+export const PICS = {"categories": ["food", "mess", "meals-coffee", "restaurant", "snacks", "sweets", "groceries", "transport", "public-transport", "private-ride", "intercity", "trips", "stays", "trip-extras", "people", "social", "treat", "gift", "family", "charity", "personal-home", "personal-care", "clothing", "home", "health", "doctor", "medicine", "tech", "devices", "accessories", "subscriptions", "ai", "media", "phone", "fun", "games", "events", "hobbies", "learning", "books", "exams", "fees", "service-charges", "bank-charges", "work", "unaccounted", "freelance", "sale", "as-gift", "stocks", "interest"], "accounts": ["hdfc", "idfc", "cash", "splitwise", "upwork", "apple-wallet", "mutual-funds", "us-stocks", "jar"]};
+export const PACK = new Set([...PICS.categories, ...PICS.accounts]);

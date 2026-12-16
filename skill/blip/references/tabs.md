@@ -33,7 +33,8 @@ Columns: `id`, `name`, `kind`, `currency`, `opening`, `archived`, `icon`, `sort`
 - `currency`: `INR` or `USD`.
 - `opening`: the balance before the first ledger entry. For a new account, what it holds now.
   For a person, 0.
-- `icon`: one emoji or blank. `sort`: leave blank.
+- `icon`: one emoji or blank. If the other rows hold words there (`hdfc`, `cash`), those name the
+  app's own pictures: leave them as they are, and give a new row an emoji. `sort`: leave blank.
 
 To correct a balance later, do not change `opening`: append a ledger row of type `set`.
 A new dollar account needs a rate in `rates`; the app fetches one itself once the account exists.
@@ -46,7 +47,9 @@ Columns: `id`, `name`, `parent`, `type`, `color`, `icon`, `class`, `archived`, `
 - `id`: lower-case with hyphens, unique within its parent (`food`, `eating-out`).
 - `type`: `expense` or `income` (a sub-category takes its parent's).
 - `color`: a hex colour for top-level categories (`#FF9153`); blank for sub-categories.
-- `icon`: one emoji.
+- `icon`: one emoji. If the other rows hold words there (`food`, `groceries`), those name the
+  app's own pictures: never change or "fix" them. A new row gets an emoji unless the owner names
+  a picture.
 - `class`: `need`, `want` or blank. The default for spending here; a sub-category left blank
   follows its parent. One expense can override it in its own `class`.
 - `budget`: `out` or blank. `out` leaves this category's spending out of the monthly budget

@@ -140,6 +140,22 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check((await p.locator('.sublist .row').count()) === 2, 'sub-categories can be added from inside the category');
   await p.fill('#cat-name', 'Pets & co'); await p.click('.sheet button[type="submit"]');
   check((await p.textContent('[aria-label="Edit Pets & co"] .cattile')).includes('🐾') && /Food and treats/.test(await p.textContent('.catcard:has-text("Pets & co")')), 'a category can be renamed and given an icon');
+
+  // An icon can be one of the app's own pictures instead of an emoji: stored by its name, drawn as an image.
+  await p.click('[aria-label="Edit Pets & co"]');
+  await p.click('.sheet [aria-label="Use the groceries picture"]');
+  await p.click('.sheet button[type="submit"]');
+  await p.waitForSelector('[aria-label="Edit Pets & co"] .cattile img.pic');
+  const petPic = await p.evaluate(async () => {
+    const S = await import('./js/store.js'); const img = document.querySelector('[aria-label="Edit Pets & co"] .cattile img.pic');
+    await img.decode().catch(() => {});
+    return { icon: S.categories('expense').find((c) => c.name === 'Pets & co').icon, src: img.getAttribute('src'), drawn: img.naturalWidth, size: Math.round(img.getBoundingClientRect().width) };
+  });
+  check(petPic.icon === 'groceries' && /icons\/pack\/groceries\.webp$/.test(petPic.src) && petPic.drawn > 0 && petPic.size >= 28 && petPic.size <= 44, 'a category can be given one of the app\'s pictures, stored by its name: ' + JSON.stringify(petPic));
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.setIcon(S.categories('expense').find((c) => c.name === 'Pets & co'), 'no-such-picture'); });
+  await p.waitForFunction(() => !document.querySelector('[aria-label="Edit Pets & co"] .cattile img'));
+  check(!/no-such-picture/.test(await p.textContent('main')) && (await p.textContent('[aria-label="Edit Pets & co"] .cattile')).trim() === 'P', 'an icon naming a picture this version lacks shows as no icon, never as a word');
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.setIcon(S.categories('expense').find((c) => c.name === 'Pets & co'), '🐾'); });
   await p.click('[aria-label="Edit Food and treats"]');
   check(/Same as Pets & co \(Need\)/.test(await p.textContent('#cat-class')), 'a sub-category follows its category for need or want until set');
   await p.click('.sheet button:has-text("Hide this sub-category")'); await p.click('.sheet button:has-text("Tap again")');

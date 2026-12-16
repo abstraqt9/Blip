@@ -285,11 +285,24 @@ their MoneyThings workflow. Expect large changes.
   stock set: each carries a solid dot, the blip, over a softly filled shape.
   The owner rejected the earlier generic line icons. Small utility glyphs
   (chevrons, close, tick, plus, search) stay as plain strokes in `Icon`.
-- **Icons:** accounts, categories and sub-categories carry an `icon` column
-  holding one emoji, editable in the app. The owner likes the 3D icons from
-  thiings.co (used by MoneyThings). Its terms allow free downloads for
-  personal, non-commercial use with attribution and forbid redistribution,
-  so those images must not be committed to this public repository.
+- **Icons are emoji or pictures.** The `icon` column of an account or a
+  category holds one emoji, or the name of a picture that ships with the
+  app (`icons/pack/<name>.webp`, listed in `js/pack.js`; `ico`, `iconed`
+  and `hasIcon` in `components.js` draw either). The owner asked for the 3D
+  icons from thiings.co that MoneyThings uses, in place of emoji. They
+  download them at 1024 px, about 1.5 MB each: far too heavy to draw at 30
+  px, so each is cut to its outline and saved as a 144 px WebP (about 8 KB;
+  the script that does it is on the owner's computer, with the originals).
+  The service worker keeps the set offline and does not download it again
+  with each version. thiings' terms allow personal use with attribution
+  and forbid redistribution. Claude said so and recommended keeping the
+  files private; **the owner chose to put them in this public repository
+  anyway** ("no one else is using this app"), so they are here by their
+  decision, with the credit shown in Preferences. If thiings ever objects,
+  the fix is to remove `icons/pack` and serve the pictures from the owner's
+  Drive through the Sheet's script. A name the app has no picture for draws
+  as no icon, so an older version never shows the word. Pots and bundles
+  stay emoji.
 
 ## Layout
 
@@ -315,6 +328,7 @@ their MoneyThings workflow. Expect large changes.
 - `js/voice.js` — Blip's voice: the mood line on Home and remarks on saving.
 - `js/txsheet.js` — add/edit transaction sheet, pickers, date and time picker.
 - `js/quick.js` — reading a typed line into a draft entry.
+- `js/pack.js`, `icons/pack/` — the pictures an icon can name.
 - Repeats: `Repeats` and `RepeatSheet` in `views.js`, the rule and the
   adding of due rows in `store.js`.
 - `skill/blip/` — the chat skill (see above); `tests/skill-rows.js` checks

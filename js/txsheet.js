@@ -3,7 +3,7 @@
 import { html, useState, useEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, Glyph, Seg, Sheet, ConfirmButton } from './components.js';
+import { Icon, Glyph, Seg, Sheet, ConfirmButton, ico, hasIcon } from './components.js';
 import { toast, markFresh, buzz } from './motion.js';
 import { afterSave } from './voice.js';
 import * as Quick from './quick.js';
@@ -368,7 +368,7 @@ function Picker({ kind, type, personKind: pk, exclude, fieldKey, onPick }) {
           <${Glyph} row=${c} size=${32} /><span class="grow title">${c.name}</span>
         </button>
         ${S.subcategories(c.id).some((x) => !x.archived) && html`<div class="chips wrap">
-          ${S.subcategories(c.id).filter((x) => !x.archived).map((s) => html`<button type="button" class="chip" onClick=${() => onPick(() => ({ category: c.id, subcategory: s.id }))}>${s.icon ? s.icon + ' ' : ''}${s.name}</button>`)}
+          ${S.subcategories(c.id).filter((x) => !x.archived).map((s) => html`<button type="button" class="chip" onClick=${() => onPick(() => ({ category: c.id, subcategory: s.id }))}>${hasIcon(s.icon) && html`<span aria-hidden="true">${ico(s.icon)}</span>`}${s.name}</button>`)}
         </div>`}
       </div>`)}
     </div>`;
