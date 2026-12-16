@@ -210,9 +210,11 @@ export function TxRow({ t, onOpen, time, day, by }) {
   </button>`;
 }
 
-export function Seg({ options, value, onPick, small, id }) {
+// `tabs`: a switch between views that sits straight on a card, with no track of its own. The chosen
+// one is underlined in the accent instead of filled; a choice inside a form keeps the filled pill.
+export function Seg({ options, value, onPick, small, tabs, id }) {
   const at = options.findIndex(([v]) => v === value);
-  return html`<div id=${id} data-value=${value} class=${'seg' + (small ? ' small' : '')} style=${{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, '--n': options.length, '--i': Math.max(0, at) }}>
+  return html`<div id=${id} data-value=${value} class=${'seg' + (small ? ' small' : '') + (tabs ? ' tabs' : '')} style=${{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, '--n': options.length, '--i': Math.max(0, at) }}>
     ${at >= 0 && html`<span class="thumb" aria-hidden="true"></span>`}
     ${options.map(([id, label, href]) => href
       ? html`<a href=${href} class=${value === id ? 'on' : ''} aria-current=${value === id ? 'page' : null}>${label}</a>`

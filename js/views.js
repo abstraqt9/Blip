@@ -623,7 +623,7 @@ export function Activity({ ui, filters, setFilters }) {
     <aside class="actside">
       <section class="card tight">
         <div class="rangehead">
-          <${Seg} small id="act-range" options=${[['month', 'Month'], ['year', 'Year'], ['all', 'All time']]} value=${range} onPick=${(r) => setFilters({ range: r })} />
+          <${Seg} small tabs id="act-range" options=${[['month', 'Month'], ['year', 'Year'], ['all', 'All time']]} value=${range} onPick=${(r) => setFilters({ range: r })} />
           ${range === 'month' && html`<${MonthNav} month=${month} onChange=${(m) => setFilters({ month: m })} />`}
           ${range === 'year' && html`<div class="monthnav">
             <button type="button" class="iconbtn ghost sm" aria-label="Previous year" disabled=${year <= covered[0].slice(0, 4)} onClick=${() => stepYear(-1)}><${Icon} name="left" size=${18} stroke=${2} /></button>
@@ -1424,7 +1424,7 @@ function Budgets({ month, ui }) {
         : html`<div class="budgetlist">${limits.map(row)}</div>`}
     </section>
     <section class="card span2 counted">
-      <${CardHead} title="Counted toward the budget">${counted.length > 1 && html`<${Seg} small id="counted-order" options=${[['big', 'Largest'], ['new', 'Latest']]} value=${order} onPick=${setOrder} />`}<//>
+      <${CardHead} title="Counted toward the budget">${counted.length > 1 && html`<${Seg} small tabs id="counted-order" options=${[['big', 'Largest'], ['new', 'Latest']]} value=${order} onPick=${setOrder} />`}<//>
       ${counted.length === 0 ? html`<p class="meta">Nothing in ${F.monthLabel(month)} counts toward the budget yet.</p>`
         : html`<div class="countedlist">${countedTop.map((t) => html`<${TxRow} key=${t.id} t=${t} onOpen=${ui.editTx} day />`)}</div>
           <button type="button" class="btn wide" id="counted-all" onClick=${() => ui.showBudget(month, order)}>${counted.length > countedTop.length ? `View all ${counted.length} in Activity` : 'Open these in Activity'}</button>`}
@@ -1483,7 +1483,7 @@ function NetWorthTab() {
 
   return html`<div class="dash">
     <section class="card span2">
-      <${Seg} small options=${SERIES} value=${series} onPick=${(k) => { setSeries(k); setIdx(null); }} />
+      <${Seg} small tabs options=${SERIES} value=${series} onPick=${(k) => { setSeries(k); setIdx(null); }} />
       <div class="stack nwhead">
         <span class="meta">${SERIES_NAME[series]}${idx != null ? ' on ' + F.dayLong(cur.day) : ' today'}</span>
         ${idx == null ? html`<${Num} cls="hero" value=${v} fmt=${F.rupees} />` : html`<span class="hero">${F.rupees(v)}</span>`}
@@ -1491,7 +1491,7 @@ function NetWorthTab() {
           <span class="meta"> ${idx == null ? `${rangeName.toLowerCase()} · ${F.shortDate(first.day)} to ${F.shortDate(cur.day)}` : `since ${F.shortDate(first.day)}`}</span></span>
       </div>
       <${ScrubChart} key=${series + range} points=${pts.map((p) => ({ day: p.day, v: p[series] }))} index=${idx} onScrub=${setIdx} />
-      <${Seg} small options=${RANGES.map(([k]) => [k, k])} value=${range} onPick=${(k) => { setRange(k); setIdx(null); }} />
+      <${Seg} small tabs options=${RANGES.map(([k]) => [k, k])} value=${range} onPick=${(k) => { setRange(k); setIdx(null); }} />
       <p class="tiny dim">Drag across the chart to read any day. Dollars are valued at each day's exchange rate; today uses ₹${S.rateNow()}.</p>
     </section>
 
@@ -1810,7 +1810,7 @@ export function Prefs() {
 
     <section class="card">
       <${CardHead} title="Blip's voice" />
-      <${Seg} small id="voice" options=${[['playful', 'With character'], ['plain', 'Just the facts']]} value=${V.playful() ? 'playful' : 'plain'} onPick=${(v) => S.setPref('voice', v)} />
+      <${Seg} small tabs id="voice" options=${[['playful', 'With character'], ['plain', 'Just the facts']]} value=${V.playful() ? 'playful' : 'plain'} onPick=${(v) => S.setPref('voice', v)} />
       <p class="meta">${V.playful() ? 'Blip comments on what it sees: a line on Home, a remark when you save. Every line is built from your numbers.' : 'Blip states the figures and nothing else.'}</p>
       <p class="voicesample"><${Mark} size=${18} tone=${V.mood().tone} />${V.mood().line}</p>
     </section>

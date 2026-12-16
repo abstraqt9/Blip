@@ -103,6 +103,13 @@ their MoneyThings workflow. Expect large changes.
   on one row while every tile's text fits uncut; otherwise take another row
   and share the tiles evenly. Each tile is as narrow as its text, and a row's
   tiles share the leftover space, so none is stretched to fill a row alone.
+- **A chosen option is shown in one of two ways** (the owner's rule, from
+  mockups): where the options sit in a track of their own (a form in a
+  sheet), the chosen one is a filled pill; where they sit straight on a
+  card and switch what the card shows (Month / Year / All time, the net
+  worth chart's series and range), it is underlined with a short lime bar
+  (`tabs` on `Seg`). A grey pill there looked like the month navigator
+  under it. The large dark tabs at the top of a screen are unchanged.
 - **No native controls.** Drop-downs are `Select` (its choices float over
   the page and must never resize what they sit in), short choices are `Seg`,
   the date and time are picked in `WhenPicker` (`txsheet.js`). The owner
