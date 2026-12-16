@@ -518,7 +518,8 @@ export function Activity({ ui, filters, setFilters }) {
     if (byBudget && ((t.type !== 'expense' && t.type !== 'refund') || S.inBudget(t) !== (filters.type === 'budget'))) return false;
     if (filters.account && t.account !== filters.account && t.to_account !== filters.account) return false;
     if (filters.category && t.category !== filters.category) return false;
-    if (filters.cls && S.classOf(t) !== filters.cls) return false;
+    // 'none': expenses marked neither a need nor a want, so the owner can find and settle them.
+    if (filters.cls === 'none' ? (t.type !== 'expense' && t.type !== 'refund') || S.classOf(t) !== '' : filters.cls && S.classOf(t) !== filters.cls) return false;
     if (filters.tag && !(t.tags || '').split(',').includes(filters.tag)) return false;
     const kind = t.type === 'transfer' ? S.describe(t).kind : t.type === 'refund' ? 'expense' : t.type;
     if (filters.type !== 'all' && !byBudget && kind !== filters.type) return false;
@@ -555,7 +556,7 @@ export function Activity({ ui, filters, setFilters }) {
   const active = [
     acc && [`${acc.name} only`, { account: '' }],
     fcat && [fcat.name, { category: '' }],
-    filters.cls && [filters.cls === 'need' ? 'Needs' : 'Wants', { cls: '' }],
+    filters.cls && [filters.cls === 'need' ? 'Needs' : filters.cls === 'want' ? 'Wants' : 'Neither need nor want', { cls: '' }],
     filters.tag && ['#' + filters.tag, { tag: '' }],
   ].filter(Boolean);
   const toCheck = S.flagged().length;
@@ -700,7 +701,7 @@ function FilterSheet({ filters, setFilters, count, onClose }) {
       <${Select} id="filter-category" label="Category" value=${filters.category} onChange=${(category) => setFilters({ category })}
         options=${[['', 'Any category'], ...S.categories().map((c) => [c.id, iconed(c.icon, c.name)])]} />
       <span class="formlabel">Need or want</span>
-      <${Seg} small id="filter-class" options=${[['', 'Either'], ['need', 'Needs'], ['want', 'Wants']]} value=${filters.cls} onPick=${(cls) => setFilters({ cls })} />
+      <${Seg} small id="filter-class" options=${[['', 'Any'], ['need', 'Needs'], ['want', 'Wants'], ['none', 'Neither']]} value=${filters.cls} onPick=${(cls) => setFilters({ cls })} />
       ${tags.length > 0 && html`<span class="formlabel">Tag</span>
         <${Select} id="filter-tag" label="Tag" value=${filters.tag} onChange=${(tag) => setFilters({ tag })} options=${[['', 'Any tag'], ...tags.map(([t, n]) => [t, `#${t} · ${n}`])]} />`}
       <button type="button" class="btn primary wide" onClick=${onClose}>Show ${F.count(count, 'transaction')}</button>

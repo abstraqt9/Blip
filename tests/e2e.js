@@ -117,6 +117,19 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(filtered.length > 0 && filtered.every((m) => /Food ›/.test(m) && /Pocket cash/.test(m)) && (await p.locator('.filterchip').count()) === 3, 'Activity can be filtered by account, category and need or want together');
   await p.click('.chip:has-text("Clear all")');
   check((await p.locator('.filterchip').count()) === 0, 'filters can be cleared');
+  // Neither: the expenses with no need or want, and only those (never a transfer or income).
+  await p.evaluate(async () => { const S = await import('./js/store.js'); const c = S.categories('expense')[0]; window.__cls = [c, ...S.subcategories(c.id)].map((x) => [x, x.class]); window.__cls.forEach(([x]) => S.setClass(x, '')); });
+  await p.click('[aria-label^="Filters"]'); await p.click('#filter-class button:has-text("Neither")'); await p.click('.sheet button:has-text("Show")');
+  const none = await p.evaluate(async () => { const S = await import('./js/store.js'); const want = S.transactions().filter((t) => (t.type === 'expense' || t.type === 'refund') && S.monthKey(t.ts) === S.currentMonth() && S.classOf(t) === '').length; return { want, rows: document.querySelectorAll('.daylist .row.tx').length, chip: document.querySelector('.filterchip').textContent, moved: document.querySelectorAll('.daylist .row.tx .move').length }; });
+  check(none.want > 3 && none.rows === Math.min(none.want, 200) && none.moved === 0 && /Neither need nor want/.test(none.chip), 'Activity can show the expenses that are neither a need nor a want: ' + JSON.stringify(none));
+  await p.evaluate(() => import('./js/store.js').then((S) => window.__cls.forEach(([x, cls]) => S.setClass(x, cls))));
+  await p.click('#act-reset');
+  // The underlined switches must be on screen at every width (they once shared a class name with
+  // the phone's bottom bar and vanished on wide screens).
+  const segs = [];
+  for (const width of [390, 1280]) { await p.setViewportSize({ width, height: 844 }); await p.waitForTimeout(150); segs.push(await p.evaluate(() => { const r = document.querySelector('#act-range').getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); })); }
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(150);
+  check(segs.every((x) => !/^0x|x0$/.test(x)), 'the Month, Year and All time switch is visible on a phone and on a wide screen: ' + segs.join(', '));
   await p.goto(base + '#wallet');
   await p.click('[aria-label="Add account"]'); await p.fill('#acc-name', 'Old wallet'); await p.click('.sheet button[type="submit"]');
   await p.click('.rowmain:has-text("Old wallet")');
