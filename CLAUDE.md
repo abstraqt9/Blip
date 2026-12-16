@@ -417,7 +417,14 @@ next sync. The script refuses a tab whose existing header disagrees.
 - Sample data never reaches the Sheet. Connecting replaces it on the device.
 - The script touches only the spreadsheet it is bound to. Text columns are
   formatted as plain text so Sheets does not turn timestamps into dates; if
-  a date arrives anyway, the script spells it back in Blip's form.
+  a date arrives anyway, the script spells it back in Blip's form. That
+  was not enough once: rows appended below the last formatted row became
+  dates, a later set-up pass turned those into text like `2026-12-17
+  1:48:24`, and the app then failed to read some and, worse, ranked the
+  rest as older than versions spelt with a `T` (a space sorts first), so
+  the owner's corrections lost to what they corrected. The app now reads
+  that spelling as written (`respell` in `schema.js`), and the script
+  formats each appended row as text before writing it (`asText`).
 - Data already on a device (an import, entries made before connecting) is
   uploaded on connecting. Sample data never is.
 - The Sheet is the record. A local ledger row missing from it is kept only if

@@ -99,7 +99,7 @@ function rewrite(ss, name, values) {
   if (!sheet) throw new Error('There is no "' + name + '" tab.');
   var width = values.length ? values[0].length : sheet.getLastColumn();
   if (sheet.getLastRow() > 1) sheet.getRange(2, 1, sheet.getLastRow() - 1, Math.max(width, sheet.getLastColumn())).clearContent();
-  if (values.length) sheet.getRange(2, 1, values.length, width).setValues(values);
+  if (values.length) { asText(sheet, 2, values); sheet.getRange(2, 1, values.length, width).setValues(values); }
 }
 
 function append(ss, name, rows) {
@@ -107,5 +107,15 @@ function append(ss, name, rows) {
   if (!sheet) throw new Error('There is no "' + name + '" tab.');
   var width = rows[0].length, start = sheet.getLastRow() + 1;
   if (sheet.getMaxRows() < start + rows.length - 1) sheet.insertRowsAfter(sheet.getMaxRows(), start + rows.length - 1 - sheet.getMaxRows());
+  asText(sheet, start, rows);
   sheet.getRange(start, 1, rows.length, width).setValues(rows);
+}
+
+// Rows added below the last formatted row are not plain text yet, and Sheets would turn a
+// timestamp written there into a date. Format every column that holds only text first.
+function asText(sheet, start, rows) {
+  for (var c = 0; c < rows[0].length; c++) {
+    var text = rows.every(function (r) { return typeof r[c] === 'string'; });
+    if (text) sheet.getRange(start, c + 1, rows.length, 1).setNumberFormat('@');
+  }
 }

@@ -552,6 +552,16 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('#act-sort'); await p.click('.selectopt:has-text("Oldest first")');
   check((await p.textContent('.dayhead >> nth=0')) !== firstDay && (await p.locator('.daylist.flat').count()) === 0, 'oldest first puts the month\'s first day on top');
   await p.click('#act-sort'); await p.click('.selectopt:has-text("Newest first")');
+  // A timestamp Sheets took for a date comes back with a space and a one-digit hour. It is read
+  // as written, and its updated_at must still sort after an earlier version spelt with a T.
+  const respelt = await p.evaluate(async () => {
+    const { fromCells, problem } = await import('./js/schema.js'); const S = await import('./js/store.js');
+    const ids = new Set(S.realAccounts().map((a) => a.id)), acc = S.realAccounts()[0].id;
+    const cells = (ts, at) => ['respell1', ts, 'expense', '10', 'INR', acc, '', '', 'food', '', 'x', '', 'app', at, 'FALSE'];
+    const a = fromCells('ledger', cells('2026-12-17 1:48', '2026-12-17 1:48:24')), b = fromCells('ledger', cells('2026-02-08 0:00', '2026-12-17T01:44:52'));
+    return { whyA: problem('ledger', a, ids), whyB: problem('ledger', b, ids), ts: a.ts, at: a.updated_at, midnight: b.ts, later: a.updated_at > b.updated_at };
+  });
+  check(respelt.whyA === '' && respelt.whyB === '' && respelt.ts === '2026-12-17T01:48' && respelt.at === '2026-12-17T01:48:24' && respelt.midnight === '2026-02-08T00:00' && respelt.later, 'a timestamp Sheets turned into a date is read as it was written, and still orders correctly: ' + JSON.stringify(respelt));
   // Recently added: by when an entry arrived, not when the money moved. One logged now for a day
   // three months back is missing from this month's list and leads that one, whatever the range.
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.saveTransaction({ id: 'lateone1', ts: S.addDays(S.today(), -95) + 'T10:15', type: 'expense', amount: 77, currency: 'INR', account: S.realAccounts()[0].id, category: S.categories('expense')[0].id, note: 'Logged late' }); });

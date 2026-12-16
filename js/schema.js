@@ -67,11 +67,18 @@ export function fromCells(tab, cells) {
 
 export const isBlank = (cells) => !cells || cells.every((v) => v === '' || v == null);
 
+const respell = (v) => { const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(v || '')); return m ? `${m[1]}T${m[2].padStart(2, '0')}:${m[3]}${m[4] ? ':' + m[4] : ''}` : String(v || ''); };
+
 // Returns why a row cannot be used, or '' if it is fine. May tidy the row.
 export function problem(tab, r, accountIds) {
   if (tab === 'ledger') {
     if (!r.id) return 'no id';
-    r.ts = r.ts.replace(' ', 'T').slice(0, 16);
+    // Sheets can take a timestamp for a date and hand it back as "2026-12-17 1:48:24": a space, and
+    // an hour of one digit. Read that as what was written. This matters most for updated_at: it
+    // decides which version of an entry is the latest, and a space sorts before a T.
+    r.ts = respell(r.ts).slice(0, 16);
+    r.updated_at = respell(r.updated_at);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(r.updated_at)) r.updated_at += 'T00:00:00';
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.ts)) r.ts += 'T00:00';   // a bare date: the time of day is not known
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.ts)) return 'ts is not YYYY-MM-DDTHH:MM';
     if (!TYPES.includes(r.type)) return `type "${r.type}" is not expense, income, transfer, refund or set`;
