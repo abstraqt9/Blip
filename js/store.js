@@ -183,6 +183,13 @@ export function transactions() {
   });
 }
 
+// When each entry was first written: the earliest stamp among the versions of its id. An edit, a
+// confirmation or a refile adds a later version; none of them makes the entry new.
+export const addedAt = () => cached('added', () => {
+  const first = new Map();
+  for (const r of state.ledger) { const c = first.get(r.id); if (!c || r.updated_at < c) first.set(r.id, r.updated_at); }
+  return first;
+});
 export const ledgerRowCount = () => state.ledger.length;
 // The months the ledger covers, oldest first, always reaching the current month: ['2026-01', ...].
 export function monthsCovered() {

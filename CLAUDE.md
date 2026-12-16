@@ -70,7 +70,12 @@ their MoneyThings workflow. Expect large changes.
   entry, no filter and no search.
 - **Activity can be sorted** by date (grouped into days) or by amount (one
   flat list, each row carrying its date; a balance set by hand is left out
-  of a ranking by amount). The choice sits above the list.
+  of a ranking by amount). The choice sits above the list. Its last option,
+  "Recently added", is for reviewing what chat logged: it orders entries by
+  when they first arrived (`addedAt` in `store.js`: the earliest version of
+  an id, so an edit or a refile does not make an entry new), looks across
+  every date whatever the range, groups them by the day they were added and
+  says who wrote each. The owner asked for it tucked away, as a rare view.
 - **Keys** (the owner asked): N starts a new entry and 1 to 7 open the
   sections in sidebar order. They are ignored while typing in a field or on
   the amount keypad, while a sheet or a list is open, and with Cmd, Ctrl or

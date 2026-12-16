@@ -512,6 +512,16 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('#act-sort'); await p.click('.selectopt:has-text("Oldest first")');
   check((await p.textContent('.dayhead >> nth=0')) !== firstDay && (await p.locator('.daylist.flat').count()) === 0, 'oldest first puts the month\'s first day on top');
   await p.click('#act-sort'); await p.click('.selectopt:has-text("Newest first")');
+  // Recently added: by when an entry arrived, not when the money moved. One logged now for a day
+  // three months back is missing from this month's list and leads that one, whatever the range.
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.saveTransaction({ id: 'lateone1', ts: S.addDays(S.today(), -95) + 'T10:15', type: 'expense', amount: 77, currency: 'INR', account: S.realAccounts()[0].id, category: S.categories('expense')[0].id, note: 'Logged late' }); });
+  const inMonth = /Logged late/.test(await p.textContent('.actmain'));
+  await p.click('#act-sort'); await p.click('.selectopt:has-text("Recently added")');
+  const lateTop = await p.evaluate(() => ({ head: document.querySelector('.dayhead').textContent, row: document.querySelector('.daylist .row.tx').textContent, bar: document.querySelector('.listbar').textContent }));
+  check(!inMonth && /^Added today/.test(lateTop.head) && /Logged late/.test(lateTop.row) && /every date/.test(lateTop.bar) && (await p.locator('#act-reset').count()) === 1, 'recently added lists entries by when they arrived, across every date: ' + JSON.stringify(lateTop).slice(0, 200));
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.deleteTransaction('lateone1'); });
+  await p.click('#act-reset');
+  check((await p.getAttribute('#act-sort', 'data-value')) === 'new' && !/Added/.test(await p.textContent('.dayhead >> nth=0')), 'Reset leaves the recently-added order');
   await p.click('.chip:has-text("All")');
   const tones = await p.evaluate(() => { const of = (sel) => { const el = document.querySelector(sel); return el ? el.className : 'missing'; }; return { out: of('.row.tx:not(:has(.pos)):not(:has(.move)) .amt .title'), all: [...new Set([...document.querySelectorAll('.daylist .row.tx .amt .title')].map((x) => x.className.replace('title', '').trim()))].sort().join() }; });
   check(/out/.test(tones.out) && /move/.test(tones.all) && /pos/.test(tones.all), 'expenses, income and transfers each have their own colour');

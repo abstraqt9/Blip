@@ -523,9 +523,12 @@ export function Activity({ ui, filters, setFilters }) {
   useEffect(() => { const on = document.querySelector('.actmain .chips .chip.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [filters.type]);
   useEffect(() => { setLimit(200); }, [range, month, filters.type, filters.account, filters.category, filters.cls, filters.tag, filters.q, filters.sort]);
   const q = filters.q.trim().toLowerCase();
+  // "Recently added" is about when an entry arrived, not when the money moved: an expense from
+  // last month logged today belongs at the top. So that order looks across every date.
+  const byAdded = (filters.sort || 'new') === 'added';
   const rows = S.transactions().filter((t) => {
     if (filters.type === 'review') return !!t.flag;
-    if (!inRange(t)) return false;
+    if (!byAdded && !inRange(t)) return false;
     // By the monthly budget: what it counts, or what it leaves out. Either still obeys the other filters.
     const byBudget = filters.type === 'budget' || filters.type === 'outside';
     if (byBudget && ((t.type !== 'expense' && t.type !== 'refund') || S.inBudget(t) !== (filters.type === 'budget'))) return false;
@@ -547,17 +550,19 @@ export function Activity({ ui, filters, setFilters }) {
   // A balance set by hand is not a movement of money, so it has no place in a ranking by amount.
   const sort = filters.sort || 'new', byAmount = sort === 'big' || sort === 'small';
   const worth = (t) => S.toInr(t.amount, t.currency, S.dayKey(t.ts));
-  const listed = sort === 'old' ? [...rows].reverse()
+  const added = S.addedAt(), addedOn = (t) => added.get(t.id) || t.updated_at;
+  const listed = byAdded ? [...rows].sort((a, b) => (addedOn(a) < addedOn(b) ? 1 : addedOn(a) > addedOn(b) ? -1 : a.ts < b.ts ? 1 : -1))
+    : sort === 'old' ? [...rows].reverse()
     : byAmount ? rows.filter((t) => t.type !== 'set').sort((a, b) => (sort === 'big' ? worth(b) - worth(a) : worth(a) - worth(b))) : rows;
   const shown = listed.slice(0, limit);
   const days = [];
   for (const t of byAmount ? [] : shown) {
-    const k = S.dayKey(t.ts);
+    const k = S.dayKey(byAdded ? addedOn(t) : t.ts);
     let g = days[days.length - 1];
     if (!g || g.day !== k) { g = { day: k, rows: [], spent: 0 }; days.push(g); }
     g.rows.push(t);
-    if (t.type === 'expense') g.spent += S.toInr(t.amount, t.currency, k);
-    else if (t.type === 'refund') g.spent -= S.toInr(t.amount, t.currency, k);
+    if (t.type === 'expense') g.spent += S.toInr(t.amount, t.currency, S.dayKey(t.ts));
+    else if (t.type === 'refund') g.spent -= S.toInr(t.amount, t.currency, S.dayKey(t.ts));
   }
   const [filtering, setFiltering] = useState(false);
   const acc = filters.account && S.account(filters.account);
@@ -599,7 +604,7 @@ export function Activity({ ui, filters, setFilters }) {
   const big = months.reduce((best, m) => { const b = S.largestExpense(m); return b && (!best || b.value > best.value) ? b : best; }, null);
   // Jumping to a day needs the list to be in days: sorted by amount, go back to by date first.
   const jump = (i) => { const go = () => { const el = document.getElementById('day-' + strip[i].day); if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
-    if (byAmount) { setFilters({ sort: 'new' }); setTimeout(go, 60); } else go(); };
+    if (byAmount || byAdded) { setFilters({ sort: 'new' }); setTimeout(go, 60); } else go(); };
   // Back to how Activity opens: this month, newest first, everything shown, no search.
   const changed = range !== 'month' || month !== thisMonth || sort !== 'new' || filters.type !== 'all' || !!(filters.account || filters.category || filters.cls || filters.tag || filters.q);
   const reset = () => { setSearching(false); setFilters({ type: 'all', account: '', category: '', cls: '', tag: '', q: '', month: thisMonth, sort: 'new', range: 'month' }); };
@@ -677,10 +682,10 @@ export function Activity({ ui, filters, setFilters }) {
       <${ConfirmButton} cls="btn primary" label=${`Approve all ${rows.length}`} confirmLabel=${`Tap again: all ${rows.length} look right`} onConfirm=${() => { const n = S.confirmFlags(rows.map((t) => t.id)); toast(`${n} ${n === 1 ? 'entry' : 'entries'} approved`); }} />
     </div>`}
     ${(listed.length > 0 || changed) && html`<div class="listbar">
-      <span class="meta">${listed.length.toLocaleString('en-IN')} ${listed.length === 1 ? 'entry' : 'entries'}${range === 'month' ? '' : ' · ' + rangeName}</span>
+      <span class="meta">${listed.length.toLocaleString('en-IN')} ${listed.length === 1 ? 'entry' : 'entries'}${byAdded ? ' · every date, by when it was added' : range === 'month' ? '' : ' · ' + rangeName}</span>
       <span class="listacts">
         ${changed && html`<button type="button" class="more plain" id="act-reset" onClick=${reset}>Reset</button>`}
-        ${listed.length > 0 && html`<${Select} compact id="act-sort" label="Sort the list" value=${sort} onChange=${(s) => setFilters({ sort: s })} options=${[['new', 'Newest first'], ['old', 'Oldest first'], ['big', 'Largest first'], ['small', 'Smallest first']]} />`}
+        ${listed.length > 0 && html`<${Select} compact id="act-sort" label="Sort the list" value=${sort} onChange=${(s) => setFilters({ sort: s })} options=${[['new', 'Newest first'], ['old', 'Oldest first'], ['big', 'Largest first'], ['small', 'Smallest first'], ['added', 'Recently added']]} />`}
       </span>
     </div>`}
     ${listed.length === 0 && html`<p class="empty">${filters.type === 'review' ? 'Nothing left to check.' : `Nothing here for ${rangeName} with these filters.`}</p>`}
@@ -688,9 +693,9 @@ export function Activity({ ui, filters, setFilters }) {
       ${shown.map((t) => html`<${TxRow} key=${t.id} t=${t} onOpen=${ui.editTx} day />`)}
     </section></div>`}
     <div class="daylist">
-      ${days.map((g) => html`<section id=${'day-' + g.day}>
-        <div class="dayhead"><span>${dayName(g.day)}</span><span>${g.spent ? F.rupees(-g.spent) : ''}</span></div>
-        ${g.rows.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} time />`)}
+      ${days.map((g) => html`<section id=${(byAdded ? 'added-' : 'day-') + g.day}>
+        <div class="dayhead"><span>${byAdded ? 'Added ' + dayName(g.day).replace(/^(Today|Yesterday)/, (w) => w.toLowerCase()) : dayName(g.day)}</span><span>${byAdded ? `${g.rows.length} ${g.rows.length === 1 ? 'entry' : 'entries'}` : g.spent ? F.rupees(-g.spent) : ''}</span></div>
+        ${g.rows.map((t) => (byAdded ? html`<${TxRow} key=${t.id} t=${t} onOpen=${ui.editTx} time day by />` : html`<${TxRow} t=${t} onOpen=${ui.editTx} time />`))}
       </section>`)}
     </div>
     ${listed.length > shown.length && html`<button type="button" class="btn wide" id="act-more" onClick=${() => setLimit(limit + 200)}>Show ${Math.min(200, listed.length - shown.length)} more · ${(listed.length - shown.length).toLocaleString('en-IN')} not shown yet</button>`}
