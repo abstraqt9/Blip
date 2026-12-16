@@ -250,7 +250,7 @@ function GoalsCard({ onAdd, onOpen }) {
   </section>`;
 }
 
-const BLANK_GOAL = { text: '', kind: 'less', category: '', subcategory: '', word: '', period: 'month', limit: '', days: '' };
+const BLANK_GOAL = { text: '', kind: 'less', category: '', subcategory: '', word: '', period: 'month', limit: '', days: '', class: '' };
 
 // Write a goal, or look at one. Typing the sentence fills in the rule; every field can be corrected.
 // `preset` starts a new goal from a rule instead of a sentence (the Budgets screen adds a month's limit this way).
@@ -281,20 +281,20 @@ function GoalSheet({ goal, preset, onClose }) {
     <//>`;
   }
   const set = (patch) => { setOwn(true); setF((x) => ({ ...x, ...patch })); };
-  const subs = f.category ? S.subcategories(f.category) : [];
+  const subs = f.category ? S.subcategories(f.category).filter((x) => !x.archived) : [];
   const save = (e) => {
     e.preventDefault();
     if (!f.text.trim() && !own) return setError('Write the goal in a few words.');
     if (f.kind !== 'less' && !(Number(f.limit) > 0)) return setError(f.kind === 'earn' ? 'Enter the amount to earn in a month.' : 'Enter the limit in rupees.');
     S.addGoal({ ...f, text: f.text.trim() || I.goalText(f) }); onClose();
   };
-  const scope = { category: f.category, subcategory: f.subcategory, word: f.word.trim() };
-  const usual = f.kind === 'cap' && f.period === 'month' && (f.category || scope.word) ? I.usualMonth(scope) : null;
-  const wholeMonth = f.kind === 'cap' && f.period === 'month' && !f.category && !scope.word;
+  const scope = { category: f.category, subcategory: f.subcategory, word: f.word.trim(), class: f.class };
+  const usual = f.kind === 'cap' && f.period === 'month' && (f.category || scope.word || f.class) ? I.usualMonth(scope) : null;
+  const wholeMonth = f.kind === 'cap' && f.period === 'month' && !f.category && !scope.word && !f.class;
   return html`<${Sheet} title=${preset ? 'New limit' : 'New goal'} onClose=${onClose}>
     <form class="form" onSubmit=${save}>
       <label for="goal-text">${preset ? 'In your own words (optional)' : 'Your goal, in your own words'}</label>
-      <input id="goal-text" type="text" value=${f.text} placeholder=${!preset ? 'e.g. Spend less on coffee' : Number(f.limit) > 0 ? I.goalText(f) : 'Leave empty and Blip words it'} onInput=${(e) => { const text = e.target.value; setF((x) => (own ? { ...x, text } : { ...I.guessGoal(text), text })); }} />
+      <input id="goal-text" type="text" value=${f.text} placeholder=${!preset ? 'e.g. Spend less on coffee' : Number(f.limit) > 0 ? I.goalText(f) : 'Leave empty and Blip words it'} onInput=${(e) => { const text = e.target.value; setF((x) => (own ? { ...x, text } : { class: x.class || '', ...I.guessGoal(text), text })); }} />
       ${!preset && html`<span class="formlabel">How Blip should check it</span>
       <${Seg} small options=${[['less', 'Spend less than usual'], ['cap', 'Stay under a limit'], ['earn', 'Earn at least']]} value=${f.kind} onPick=${(kind) => set({ kind })} />`}
       ${f.kind === 'earn' && html`<label for="goal-earn">Income in a month (₹)</label>
@@ -309,9 +309,11 @@ function GoalSheet({ goal, preset, onClose }) {
         <${Seg} small id="goal-days" options=${[['', 'Every day'], ['weekdays', 'Weekdays only']]} value=${f.days} onPick=${(days) => set({ days })} />`}
       ${f.kind !== 'earn' && html`<span class="formlabel">What it covers</span>
       <${Select} id="goal-cat" label="Category" value=${f.category} onChange=${(category) => set({ category, subcategory: '' })}
-        options=${[['', 'All spending'], ...S.categories('expense').map((c) => [c.id, iconed(c.icon, c.name)])]} />
+        options=${[['', 'All spending'], ...S.categories('expense').filter((c) => !c.archived).map((c) => [c.id, iconed(c.icon, c.name)])]} />
       ${subs.length > 0 && html`<${Select} id="goal-sub" label="Sub-category" value=${f.subcategory} onChange=${(subcategory) => set({ subcategory })}
         options=${[['', `All of ${S.category(f.category).name}`], ...subs.map((x) => [x.id, iconed(x.icon, x.name)])]} />`}
+      <span class="formlabel">Needs or wants</span>
+      <${Seg} small id="goal-class" options=${[['', 'Both'], ['need', 'Needs only'], ['want', 'Wants only']]} value=${f.class} onPick=${(cls) => set({ class: cls })} />
       <label for="goal-word">Only expenses whose note contains (optional)</label>
       <input id="goal-word" type="text" value=${f.word} placeholder="e.g. chocolate" onInput=${(e) => set({ word: e.target.value })} />`}
       <p class="meta">${f.kind === 'earn' ? 'Counts income entries in the month. It is only called slipping late in the month, because income arrives in lumps.' : f.kind === 'less' ? 'Compared with what you usually spend on this by the same day of the month, over the last three months.'
@@ -699,7 +701,7 @@ function FilterSheet({ filters, setFilters, count, onClose }) {
         options=${[['', 'Any account'], ...S.realAccounts().map((a) => [a.id, iconed(a.icon, a.name)]), ...S.people().map((a) => [a.id, a.name])]} />
       <span class="formlabel">Category</span>
       <${Select} id="filter-category" label="Category" value=${filters.category} onChange=${(category) => setFilters({ category })}
-        options=${[['', 'Any category'], ...S.categories().map((c) => [c.id, iconed(c.icon, c.name)])]} />
+        options=${[['', 'Any category'], ...S.categories().filter((c) => !c.archived || c.id === filters.category).map((c) => [c.id, iconed(c.icon, c.name)])]} />
       <span class="formlabel">Need or want</span>
       <${Seg} small id="filter-class" options=${[['', 'Any'], ['need', 'Needs'], ['want', 'Wants'], ['none', 'Neither']]} value=${filters.cls} onPick=${(cls) => setFilters({ cls })} />
       ${tags.length > 0 && html`<span class="formlabel">Tag</span>

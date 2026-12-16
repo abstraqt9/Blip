@@ -228,6 +228,8 @@ their MoneyThings workflow. Expect large changes.
   Activity as the log). The owner has not answered yet. Do not build one,
   and do not treat it as ruled out, until they do.
 - **Goals** are a sentence plus a checkable rule (`goals` tab in `SCHEMA.md`).
+  A rule's scope is a category, a sub-category, a word in the note, and (the
+  owner asked: "keep food wants under 3,000") need or want, in any mix.
   The sentence is optional when the owner sets the rule directly: the app
   words it (`goalText` in `insights.js`).
   "Got it" on a notice is shared between the owner's devices through the
@@ -251,8 +253,12 @@ their MoneyThings workflow. Expect large changes.
   time (a client, "monthly"). MoneyThings scenes are imported as bundles.
 - **Categories** are cards: tapping one opens its editor (name, icon,
   colour, need or want, its sub-categories), and sub-categories are chips on
-  the card. A category is never deleted, only hidden (`archived`): it leaves
-  the pickers, while its history still counts everywhere.
+  the card. The app never deletes a category, only hides it (`archived`): it
+  leaves every chooser, while its history still counts everywhere. After the
+  redesign the owner asked for the hidden, unused ones to be deleted outright
+  ("I don't mind"); that was done once, in the Sheet from chat, after checking
+  that no live entry, goal or repeat was filed under any of them. Only delete
+  a category row on those terms.
 - **A redesign of the categories is carried out by the app, from a refile
   file** (`refile` in `store.js`; layout in `skill/blip/references/tabs.md`).
   The owner redesigned their categories in another chat and handed over a

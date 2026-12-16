@@ -187,12 +187,25 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('.btn:has-text("Change monthly budget")');
   await p.fill('#budget-amount', '30000'); await p.click('.form .btn.primary');
   // A limit on one kind of spending is a goal: added here, it is the same object Home lists under Goals.
+  // A limit can be narrowed to wants (or needs) inside a category: only expenses classed that way count.
+  const narrowed = await p.evaluate(async () => {
+    const S = await import('./js/store.js'), I = await import('./js/insights.js');
+    const g = S.addGoal({ text: '', kind: 'cap', category: 'food', period: 'month', limit: 3000, class: 'want' }); g.text = I.goalText(g);
+    const month = S.currentMonth(), mine = (cls) => S.transactions().filter((t) => (t.type === 'expense' || t.type === 'refund') && S.monthKey(t.ts) === month && t.category === 'food' && (!cls || S.classOf(t) === cls)).reduce((s, t) => s + (t.type === 'refund' ? -1 : 1) * S.toInr(t.amount, t.currency, S.dayKey(t.ts)), 0);
+    const row = I.monthLimits(month).find((x) => x.goal === g);
+    const out = { text: g.text, label: I.scopeLabel(g), spent: Math.round(row.spent), wants: Math.round(mine('want')), all: Math.round(mine('')), allWants: I.scopeLabel({ kind: 'cap', class: 'want' }) };
+    S.archiveGoal(g); return out;
+  });
+  check(narrowed.text === 'Keep Food (wants) under ₹3,000 a month' && narrowed.spent === narrowed.wants && narrowed.wants < narrowed.all && narrowed.allWants === 'Wants', 'a limit can cover only the wants inside a category: ' + JSON.stringify(narrowed));
   const limitsBefore = await p.locator('.limits .budgetrow').count();
   check(limitsBefore === 3 && /Food/.test(await p.textContent('.limits')) && /Cabs/.test(await p.textContent('.limits')), 'the Budgets screen lists the goals that cap a month');
   await p.click('.limits button:has-text("Add a limit")');
   await p.click('.sheet button[type="submit"]');
   check(/Enter the limit/.test(await p.textContent('.sheet .error')), 'a new limit needs an amount');
-  await p.click('#goal-cat'); await p.click('.selectopt:has-text("Travel")');
+  await p.click('#goal-cat'); await p.waitForSelector('.selectopt');
+  const offered = await p.locator('.selectopt').allTextContents();
+  await p.click('.selectopt:has-text("Travel")');
+  check((await p.locator('#goal-class button').count()) === 3 && offered.length > 3, 'a new limit offers needs only or wants only, beside the category: ' + offered.length + ' ' + (await p.locator('#goal-class button').count()));
   check(/a month on this over the last three months|Nothing was spent on this/.test(await p.textContent('.sheet')), 'the sheet says what you usually spend there');
   await p.fill('#goal-limit', '2500'); await p.click('.sheet button[type="submit"]');
   check((await p.locator('.limits .budgetrow').count()) === limitsBefore + 1 && /of ₹2,500/.test(await p.textContent('.limits')), 'a new limit appears on the Budgets screen');

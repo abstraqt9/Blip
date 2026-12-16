@@ -178,6 +178,7 @@ the ledger. The sentence is what is shown; the rule is what is scored.
 | `days` | Daily `cap` only: `weekdays` counts Monday to Friday; blank counts every day. |
 | `created` | `YYYY-MM-DD` the goal was set. |
 | `archived` | TRUE retires the goal. |
+| `class` | `need` or `want`: narrows it to expenses classed that way (the expense's own mark, else its category's). Blank covers both. Combines with the three columns above: `category` food with `class` want is "wants within Food". |
 
 How the app scores a goal (in `js/insights.js`):
 

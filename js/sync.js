@@ -10,7 +10,7 @@ import { TABLES, DATA_TABS, SCHEMA_DOC } from './schema.js';
 
 // Raise this whenever tabs or columns change: the app then asks the script to
 // add what is missing before the next sync.
-const SETUP = 14;
+const SETUP = 15;
 
 // phase: idle | syncing | key (password rejected) | offline | error
 const state = { phase: 'idle', message: '' };

@@ -75,7 +75,7 @@ marked `out`. An entry marked `in` always counts.
 ## goals and limits
 
 Columns: `id`, `text`, `kind`, `category`, `subcategory`, `word`, `period`, `limit`, `days`,
-`created`, `archived`.
+`created`, `archived`, `class`.
 
 A goal is the owner's sentence plus a rule the app can check. Turning a loose wish into a rule
 is the judgement you are here for.
@@ -88,8 +88,9 @@ is the judgement you are here for.
   - `cap`: stay under `limit` rupees per `period` (`day`, `week` or `month`). For a daily cap,
     `days` = `weekdays` counts Monday to Friday only; it is met when 7 days in 10 stay under.
   - `earn`: income of at least `limit` in the month (`period` = `month`).
-- Scope, all optional: `category`, `subcategory` (ids), and `word` (only expenses whose note
-  contains it, such as `chocolate`). All blank means all spending. A `subcategory` needs its
+- Scope, all optional: `category`, `subcategory` (ids), `word` (only expenses whose note
+  contains it, such as `chocolate`) and `class` (`need` or `want`: only expenses classed that
+  way, so "keep wants in Food under 3,000" is `category` food, `class` want). All blank means all spending. A `subcategory` needs its
   `category` filled too, since sub-category ids are only unique inside their parent.
 - Sub-category or word? Use the sub-category when the owner files the thing there consistently
   (check the recent rows). Use `word` when it turns up across categories (a chocolate bought

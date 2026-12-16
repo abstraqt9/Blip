@@ -58,7 +58,7 @@ export function goalStatus(g) {
   const today = S.today();
   const month = S.currentMonth();
   const dom = Number(today.slice(8));
-  const scope = { category: g.category, subcategory: g.subcategory, word: g.word };
+  const scope = { category: g.category, subcategory: g.subcategory, word: g.word, class: g.class };
   const sum = (m) => { let t = 0; m.forEach((v) => { t += v; }); return t; };
 
   if (g.kind === 'earn') {
@@ -105,9 +105,9 @@ export function goalStatus(g) {
 // what was spent in that month. A cap on all spending is the month's budget itself, so it is left out.
 export function monthLimits(month) {
   const to = month === S.currentMonth() ? S.today() : `${month}-${pad(S.daysInMonth(month))}`;
-  return S.goals().filter((g) => g.kind === 'cap' && g.period === 'month' && g.limit > 0 && (g.category || g.word)).map((g) => {
+  return S.goals().filter((g) => g.kind === 'cap' && g.period === 'month' && g.limit > 0 && (g.category || g.word || g.class)).map((g) => {
     let spent = 0;
-    S.scopedByDay({ category: g.category, subcategory: g.subcategory, word: g.word }, monthStart(month), to).forEach((v) => { spent += v; });
+    S.scopedByDay({ category: g.category, subcategory: g.subcategory, word: g.word, class: g.class }, monthStart(month), to).forEach((v) => { spent += v; });
     const c = g.category && S.category(g.category), sub = g.subcategory && S.subcategory(g.category, g.subcategory);
     return { goal: g, label: scopeLabel(g), icon: (sub && sub.icon) || (c && c.icon) || '', spent, limit: g.limit };
   });
@@ -152,7 +152,7 @@ export function notices() {
   // out of the budget (a one-off, a trip) must not be named as the reason the budget is over.
   const driver = compare(true).moves.filter((m) => m.diff > 0).sort((a, b) => b.diff - a.diff)[0];
   // A goal on exactly one sub-category already reports on it; do not say the same thing twice.
-  const held = new Set(S.goals().filter((g) => g.category && g.subcategory && !g.word).map((g) => `${g.category}/${g.subcategory}`));
+  const held = new Set(S.goals().filter((g) => g.category && g.subcategory && !g.word && !g.class).map((g) => `${g.category}/${g.subcategory}`));
   ups.filter((m) => !held.has(m.key)).slice(0, 2).forEach((m) => {
     const l = labelFor(m.key);
     out.push({
@@ -427,6 +427,8 @@ export function guessGoal(text) {
 export function scopeLabel(g) {
   if (g.kind === 'earn') return 'Income';
   const c = g.category && S.category(g.category), sub = g.subcategory && S.subcategory(g.category, g.subcategory);
-  const base = sub ? sub.name : c ? c.name : 'All spending';
+  // Narrowed to needs or to wants: "Wants" for all spending, "Food (wants)" inside a category.
+  const kind = g.class === 'need' ? 'needs' : g.class === 'want' ? 'wants' : '';
+  const base = sub || c ? (sub || c).name + (kind ? ` (${kind})` : '') : kind ? kind[0].toUpperCase() + kind.slice(1) : 'All spending';
   return g.word ? `${base}, notes with “${g.word}”` : base;
 }

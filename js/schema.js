@@ -10,7 +10,7 @@ export const TABLES = {
   categories: { cols: ['id', 'name', 'parent', 'type', 'color', 'icon', 'class', 'archived', 'budget'], numeric: [], bool: ['archived'] },
   budgets: { cols: ['category', 'amount'], numeric: ['amount'], bool: [] },
   rates: { cols: ['date', 'usd_inr', 'source'], numeric: ['usd_inr'], bool: [] },
-  goals: { cols: ['id', 'text', 'kind', 'category', 'subcategory', 'word', 'period', 'limit', 'days', 'created', 'archived'], numeric: ['limit'], bool: ['archived'] },
+  goals: { cols: ['id', 'text', 'kind', 'category', 'subcategory', 'word', 'period', 'limit', 'days', 'created', 'archived', 'class'], numeric: ['limit'], bool: ['archived'] },
   pots: { cols: ['id', 'name', 'icon', 'account', 'saved', 'target', 'archived'], numeric: ['saved', 'target'], bool: ['archived'] },
   bundles: { cols: ['id', 'name', 'icon', 'from', 'to', 'archived', 'budget'], numeric: [], bool: ['archived'] },
   notes: { cols: ['id', 'created', 'from', 'tone', 'tag', 'title', 'body', 'facts', 'q', 'expires', 'seen'], numeric: [], bool: [] },
@@ -116,6 +116,7 @@ export function problem(tab, r, accountIds) {
     if (!r.id) return 'no id';
     if (!r.text) return 'no text';
     if (!['less', 'cap', 'earn'].includes(r.kind)) return `kind "${r.kind}" is not less, cap or earn`;
+    if (r.class !== 'need' && r.class !== 'want') r.class = '';
     if (r.kind === 'earn') { r.period = 'month'; if (!(Number.isFinite(r.limit) && r.limit > 0)) return 'limit is not a number above zero'; }
     if (r.kind === 'cap') {
       if (!(Number.isFinite(r.limit) && r.limit > 0)) return 'limit is not a number above zero';
@@ -238,6 +239,7 @@ export const SCHEMA_DOC = [
   ['goals', 'days', 'weekdays or blank', 'cap per day only: count only Monday to Friday. A daily cap is met when most days (seven in ten) are under it.'],
   ['goals', 'created', 'YYYY-MM-DD', 'When the goal was set.'],
   ['goals', 'archived', 'TRUE | FALSE', 'TRUE retires the goal.'],
+  ['goals', 'class', 'need | want | blank', 'Narrow the goal to expenses that are a need, or a want (as each expense is classed: its own mark, else its category\'s). Combines with category, sub-category and word.'],
   ['pots', '(rule)', 'money set aside inside a real account', 'A pot earmarks part of an account for a purpose. The money stays in the account and in net worth; the app shows it as set aside and the rest as free. Changing a pot is an edit to its row, not a ledger entry.'],
   ['pots', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
   ['pots', 'name', 'text', 'What the money is for, such as Guitar.'],

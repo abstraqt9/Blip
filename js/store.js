@@ -75,7 +75,7 @@ function foldBudgets() {
   for (const b of state.budgets) {
     if (b.category === '*' || !(b.amount > 0)) continue;
     const c = state.categories.find((x) => !x.parent && x.id === b.category);
-    const has = state.goals.some((g) => !g.archived && g.kind === 'cap' && g.period === 'month' && g.category === b.category && !g.subcategory && !g.word);
+    const has = state.goals.some((g) => !g.archived && g.kind === 'cap' && g.period === 'month' && g.category === b.category && !g.subcategory && !g.word && !g.class);
     if (c && !has) state.goals.push({ id: newId(), text: `Keep ${c.name} under ₹${Number(b.amount).toLocaleString('en-IN')} a month`, kind: 'cap', category: b.category, subcategory: '', word: '', period: 'month', limit: b.amount, days: '', created: today(), archived: false });
     b.amount = 0;
     folded = true;
@@ -421,7 +421,7 @@ export function addGoal(g) {
     id: newId(), text: g.text.trim(), kind: g.kind,
     category: earn ? '' : g.category || '', subcategory: earn ? '' : g.subcategory || '', word: earn ? '' : (g.word || '').trim(),
     period: earn ? 'month' : g.kind === 'cap' ? g.period : '', limit: g.kind === 'less' ? '' : Number(g.limit), days: g.kind === 'cap' && g.period === 'day' ? g.days || '' : '',
-    created: today(), archived: false,
+    created: today(), archived: false, class: !earn && (g.class === 'need' || g.class === 'want') ? g.class : '',
   };
   state.goals.push(row);
   dirty('goals');
@@ -1043,6 +1043,7 @@ export function inScope(t, scope) {
   if (scope.category && t.category !== scope.category) return false;
   if (scope.subcategory && t.subcategory !== scope.subcategory) return false;
   if (scope.word && !(t.note || '').toLowerCase().includes(scope.word.toLowerCase())) return false;
+  if (scope.class && classOf(t) !== scope.class) return false;
   return true;
 }
 
