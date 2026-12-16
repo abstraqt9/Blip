@@ -320,9 +320,9 @@ their MoneyThings workflow. Expect large changes.
   larger than the tile it replaces, with no grey square behind it (the tile
   keeps its size so rows still line up). Rows with no category (a transfer,
   a balance set by hand, lending) use the pictures named `transfer`,
-  `balance` and `lending` once the owner supplies them (`DEFAULT_PIC` in
-  `components.js`); until then they keep their line glyph. Sample data
-  still uses emoji.
+  `balance` and `lending` (`DEFAULT_PIC` in `components.js`), which the
+  owner supplied along with four for trips. People keep their letter
+  avatars. Sample data still uses emoji.
 
 ## Layout
 

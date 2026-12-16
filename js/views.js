@@ -662,7 +662,7 @@ export function Activity({ ui, filters, setFilters }) {
         <${CardHead} title="Coming up" href="#repeats" link="Repeats" />
         ${soon.map(({ rule: r, day }) => { const a = S.account(r.account), c = S.category(r.category), sub = r.subcategory && S.subcategory(r.category, r.subcategory);
           return html`<a class="row slim" href="#repeats">
-            <${Glyph} row=${(sub && hasIcon(sub.icon) ? sub : c) || {}} fallback="transfer" size=${32} /><span class="grow"><span class="title">${repeatName(r)}</span><span class="meta">${F.dayLong(day)} · ${inDays(day)}</span></span>
+            <${Glyph} row=${(sub && hasIcon(sub.icon) ? sub : c) || { icon: DEFAULT_PIC.transfer }} fallback="transfer" size=${32} /><span class="grow"><span class="title">${repeatName(r)}</span><span class="meta">${F.dayLong(day)} · ${inDays(day)}</span></span>
             <span class=${'title fixed' + (r.type === 'income' ? ' pos' : '')}>${r.type === 'income' ? '+' : r.type === 'expense' ? '−' : ''}${F.money(r.amount, a ? a.currency : 'INR')}</span>
           </a>`; })}
       </section>`}
@@ -760,7 +760,7 @@ export function Repeats({ ui }) {
   const listCard = html`<section class="card list">
     ${rules.map(({ r, next, acc }) => { const c = S.category(r.category), sub = r.subcategory && S.subcategory(r.category, r.subcategory);
       return html`<button type="button" class="row repeatrow" onClick=${() => setSheet(r)}>
-        ${r.type === 'transfer' ? html`<span class="tile"><${Icon} name="transfer" size=${18} /></span>` : html`<${Glyph} row=${(sub && hasIcon(sub.icon) ? sub : c) || {}} />`}
+        ${r.type === 'transfer' ? html`<${Glyph} row=${{ icon: DEFAULT_PIC.transfer }} fallback="transfer" />` : html`<${Glyph} row=${(sub && hasIcon(sub.icon) ? sub : c) || {}} />`}
         <span class="grow"><span class="title">${repeatName(r)}</span><span class="meta">${F.every(r.every, r.step)}${next ? ' · next ' + F.shortDate(next + 'T00:00') : ' · ended'}${r.check ? ' · you check it' : ''}</span></span>
         <span class="amt"><span class=${'title ' + (r.type === 'income' ? 'pos' : r.type === 'expense' ? 'out' : 'move')}>${r.type === 'income' ? '+' : r.type === 'expense' ? '−' : ''}${F.money(r.amount, acc ? acc.currency : 'INR')}</span>${next && html`<span class="meta">${days(next)}</span>`}</span>
       </button>`; })}
@@ -847,7 +847,8 @@ function RepeatSheet({ rule, onClose }) {
 // account's or a category's. The owner uses no emoji, so none are offered; one already in the
 // Sheet is still drawn.
 function IconChoices({ value, onPick, first = 'categories' }) {
-  const pics = first === 'accounts' ? [...PICS.accounts, ...PICS.categories] : [...PICS.categories, ...PICS.accounts];
+  const groups = ['categories', 'accounts', 'trips', 'other'];
+  const pics = [first, ...groups.filter((g) => g !== first)].flatMap((g) => PICS[g] || []);
   return html`<div class="picgrid">${pics.map((n) => html`<button type="button" class=${'piccell' + (value === n ? ' on' : '')} aria-label=${`Use the ${n.replace(/-/g, ' ')} picture`} aria-pressed=${value === n} title=${n.replace(/-/g, ' ')} onClick=${() => onPick(n)}>${ico(n)}</button>`)}</div>`;
 }
 
@@ -1251,7 +1252,7 @@ function BundleSheet({ bundle, onClose, onSaved, onRemoved }) {
           <input id="bundle-name" class="nameinput" type="text" value=${f.name} placeholder="e.g. Shangarh trip" onInput=${(e) => { setError(''); setF({ ...f, name: e.target.value }); }} />
           <span class="meta">${spanLabel(f)} · ${F.count(S.bundleDays(f), 'day')}</span></div></div>
       <span class="formlabel">Icon</span>
-      <${IconChoices} value=${f.icon} onPick=${(icon) => setF({ ...f, icon })} />
+      <${IconChoices} value=${f.icon} onPick=${(icon) => setF({ ...f, icon })} first="trips" />
       <div class="pair">
         <div class="stack"><span class="formlabel">First day</span><button type="button" id="bundle-from" class="selectbtn" onClick=${() => setPicking('from')}><span>${F.dayLong(f.from)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
         <div class="stack"><span class="formlabel">Last day</span><button type="button" id="bundle-to" class="selectbtn" onClick=${() => setPicking('to')}><span>${F.dayLong(f.to)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>

@@ -1,5 +1,5 @@
 // Offline app shell. Bump CACHE when any file changes so phones pick up the new version.
-const CACHE = 'blip-v54';
+const CACHE = 'blip-v55';
 const FILES = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './privacy.html', './js/app.js', './js/motion.js', './js/schema.js', './js/sync.js', './js/store.js', './js/seed.js', './js/format.js', './js/components.js', './js/txsheet.js', './js/views.js',
@@ -14,7 +14,7 @@ const FILES = [
 const PICTURES = '/icons/pack/';
 const pictures = () => fetch(new Request('./js/pack.js', { cache: 'reload' })).then((r) => r.text()).then((text) => {
   const m = /PICS = (\{[^;]*\});/.exec(text), p = m ? JSON.parse(m[1]) : {};
-  return [...(p.categories || []), ...(p.accounts || [])].map((n) => `./icons/pack/${n}.webp`);
+  return Object.values(p).flat().map((n) => `./icons/pack/${n}.webp`);
 }).catch(() => []);
 
 self.addEventListener('install', (e) => {
