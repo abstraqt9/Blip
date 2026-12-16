@@ -3,7 +3,7 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, ico, iconed, isPic, hasIcon, firstIcon } from './components.js';
+import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, ico, iconed, isPic, hasIcon, firstIcon, DEFAULT_PIC } from './components.js';
 import { PICS } from './pack.js';
 import { Num, reduced, toast } from './motion.js';
 import { newDraft, WhenPicker } from './txsheet.js';
@@ -375,11 +375,12 @@ export function Home({ ui }) {
   const facts = highlights(month);
   // Accounts by broad kind, in rupees: what sits in banks, in cash, in wallets, in investments.
   // Each account has its own row on Wallet; Home only needs the shape of it.
-  const groups = [['bank', 'Bank', '🏦'], ['cash', 'Cash', '💵'], ['wallet', 'Wallets', '📲'], ['investment', 'Investments', '📈']].map(([kind, label, icon]) => {
+  const groups = [['bank', 'Bank'], ['cash', 'Cash'], ['wallet', 'Wallets'], ['investment', 'Investments']].map(([kind, label]) => {
     const list = S.realAccounts().filter((a) => a.kind === kind);
     const inr = (a, x) => S.toInr(x || 0, a.currency);
-    const pictured = list.filter((a) => isPic(a.icon)).sort((a, b) => inr(b, bal[b.id]) - inr(a, bal[a.id]))[0];
-    return { kind, label, icon: pictured ? pictured.icon : icon, count: list.length, total: list.reduce((sum, a) => sum + inr(a, bal[a.id]), 0), moved: list.reduce((sum, a) => sum + inr(a, moved[a.id]), 0) };
+    // A group shows the picture of the largest account in it that has one.
+    const pictured = list.filter((a) => hasIcon(a.icon)).sort((a, b) => inr(b, bal[b.id]) - inr(a, bal[a.id]))[0];
+    return { kind, label, icon: pictured ? pictured.icon : '', count: list.length, total: list.reduce((sum, a) => sum + inr(a, bal[a.id]), 0), moved: list.reduce((sum, a) => sum + inr(a, moved[a.id]), 0) };
   }).filter((g) => g.count > 0);
   const empty = S.transactions().length === 0;
   const flow = [];
@@ -453,7 +454,7 @@ export function Home({ ui }) {
       <p class=${'moodline ' + feel.tone} key=${feel.line}><${Mark} size=${22} tone=${feel.tone} /><span>${feel.line}</span></p>
       ${calm && html`<${QuietActions} />`}
     </div>
-    ${live && html`<a class="strip bundlestrip" href="#bundles"><span><span aria-hidden="true">${live.icon || '🧳'}</span> <b>${live.name}</b> · day ${S.bundleDays({ from: live.from, to: today })} of ${S.bundleDays(live)}</span><span><b>${F.rupees(S.bundleStats(live).total)}</b> so far</span><${Icon} name="right" size=${16} stroke=${2} /></a>`}
+    ${live && html`<a class="strip bundlestrip" href="#bundles"><span><span aria-hidden="true">${ico(live.icon, ico(DEFAULT_PIC.bundle))}</span> <b>${live.name}</b> · day ${S.bundleDays({ from: live.from, to: today })} of ${S.bundleDays(live)}</span><span><b>${F.rupees(S.bundleStats(live).total)}</b> so far</span><${Icon} name="right" size=${16} stroke=${2} /></a>`}
 
     <div class="dash">
       ${!empty && html`<${NoticeCard} ui=${ui} />`}
@@ -841,29 +842,20 @@ function RepeatSheet({ rule, onClose }) {
   <//>`;
 }
 
-const ICONS = ['🏦', '💵', '💳', '📲', '👛', '💼', '📈', '🔒', '🛟', '🪙', '💰', '🇺🇸', '🇮🇳', '🏠', '🍽️', '🍜', '🛒', '☕', '🍛', '🍕', '🚌', '🚕', '🚇', '🛺', '⛽', '🛍️', '👕', '🎧', '🛋️', '🧾', '📱', '🌐', '💡', '🔁', '💻', '🎵', '☁️', '🎬', '🍿', '🎮', '🎟️', '❤️', '💊', '🏋️', '🩺', '🎓', '📚', '📝', '🧳', '🚆', '🏨', '✈️', '🧼', '💈', '🧴', '🎁', '🎉', '📦', '🐾', '🧑‍💻'];
 
-// The icons to choose from: the app's own pictures first, then emoji. `first` says which pictures
-// lead, an account's or a category's.
-function IconChoices({ value, onPick, emojis, first = 'categories', tight }) {
+// The icons to choose from: the app's own pictures (icons/pack). `first` says which lead, an
+// account's or a category's. The owner uses no emoji, so none are offered; one already in the
+// Sheet is still drawn.
+function IconChoices({ value, onPick, first = 'categories' }) {
   const pics = first === 'accounts' ? [...PICS.accounts, ...PICS.categories] : [...PICS.categories, ...PICS.accounts];
-  const cell = (v, label, body) => html`<button type="button" class=${'iconcell' + (value === v ? ' on' : '')} aria-label=${label} aria-pressed=${value === v} onClick=${() => onPick(v)}>${body}</button>`;
-  return html`
-    ${pics.length > 0 && html`<div class=${'icongrid pics' + (tight ? ' tight' : '')}>${pics.map((n) => cell(n, `Use the ${n.replace(/-/g, ' ')} picture`, ico(n)))}</div>`}
-    <div class=${'icongrid' + (tight ? ' tight' : '')}>${emojis.map((e) => cell(e, 'Use ' + e, e))}</div>`;
+  return html`<div class="picgrid">${pics.map((n) => html`<button type="button" class=${'piccell' + (value === n ? ' on' : '')} aria-label=${`Use the ${n.replace(/-/g, ' ')} picture`} aria-pressed=${value === n} title=${n.replace(/-/g, ' ')} onClick=${() => onPick(n)}>${ico(n)}</button>`)}</div>`;
 }
 
-// Choose the picture for an account or a category: one of the app's pictures, or any emoji.
+// Choose the picture for an account or a category.
 function IconSheet({ row, onClose }) {
-  const [v, setV] = useState(isPic(row.icon) ? '' : row.icon || '');
   const use = (icon) => { S.setIcon(row, icon); onClose(); };
   return html`<${Sheet} title=${'Icon · ' + row.name} onClose=${onClose}>
-    <form class="inline" onSubmit=${(e) => { e.preventDefault(); use(v.trim()); }}>
-      <label class="sr" for="icon-any">Type or paste any emoji</label>
-      <input id="icon-any" class="iconinput" type="text" maxlength="8" placeholder="Type or paste any emoji" value=${v} onInput=${(e) => setV(e.target.value)} />
-      <button type="submit" class="btn primary">Use</button>
-    </form>
-    <${IconChoices} value=${row.icon} onPick=${use} emojis=${ICONS} first=${S.account(row.id) === row ? 'accounts' : 'categories'} />
+    <${IconChoices} value=${row.icon} onPick=${use} first=${S.account(row.id) === row ? 'accounts' : 'categories'} />
     ${row.icon && html`<button type="button" class="btn wide" onClick=${() => use('')}>Remove the icon</button>`}
   <//>`;
 }
@@ -918,7 +910,7 @@ export function Wallet({ ui }) {
       <div class="between grouphead"><h2 class="grouplabel">Pots</h2><button type="button" class="more plain" onClick=${() => setPot('new')}><${Icon} name="plus" size=${14} stroke=${2.25} />Add a pot</button></div>
       ${S.pots().length === 0 ? html`<p class="meta para">A pot sets money aside inside one of your accounts for something you are saving towards. The money stays where it is; Blip shows it as not yours to spend.</p>`
         : html`<section class="card list pots">${S.pots().map((p) => { const a = S.account(p.account) || { name: '?', currency: 'INR' }; return html`<button type="button" class="row potrow" onClick=${() => setPot(p)}>
-          <span class="tile emoji" aria-hidden="true">${p.icon || '🫙'}</span>
+          <span class="tile emoji" aria-hidden="true">${ico(p.icon, ico(DEFAULT_PIC.pot))}</span>
           <span class="grow"><span class="between"><span class="title">${p.name}</span><span class="title">${F.money(p.saved, a.currency, { whole: true })}</span></span>
             ${p.target > 0 && html`<${Bar} used=${p.saved} total=${p.target} color="var(--accent)" />`}
             <span class="between"><span class="meta">in ${a.name}</span><span class="meta">${p.target > 0 ? (p.saved >= p.target ? 'Full' : `${F.percent(p.saved / p.target)} of ${F.money(p.target, a.currency, { whole: true })}`) : 'No target'}</span></span></span>
@@ -959,7 +951,7 @@ export function Wallet({ ui }) {
 function PotSheet({ pot, onClose }) {
   const holders = S.realAccounts().filter((a) => a.kind !== 'investment');
   const [f, setF] = useState(pot ? { name: pot.name, icon: pot.icon, account: pot.account, saved: String(pot.saved), target: pot.target === '' ? '' : String(pot.target) }
-    : { name: '', icon: '🎯', account: holders[0] ? holders[0].id : '', saved: '', target: '' });
+    : { name: '', icon: DEFAULT_PIC.pot, account: holders[0] ? holders[0].id : '', saved: '', target: '' });
   const [error, setError] = useState('');
   const acc = S.account(f.account);
   const others = acc ? S.potted(acc.id) - (pot && pot.account === acc.id ? Number(pot.saved) || 0 : 0) : 0;
@@ -978,7 +970,7 @@ function PotSheet({ pot, onClose }) {
       <label for="pot-name">What it is for</label>
       <input id="pot-name" type="text" value=${f.name} placeholder="e.g. Guitar" onInput=${(e) => setF({ ...f, name: e.target.value })} />
       <span class="formlabel">Icon</span>
-      <div class="chips wrap">${['🎯', '🎸', '💻', '📱', '✈️', '🎁', '🏠', '🎓', '🛟'].map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => setF({ ...f, icon: e })}>${e}</button>`)}</div>
+      <${IconChoices} value=${f.icon} onPick=${(icon) => setF({ ...f, icon })} first="accounts" />
       <span class="formlabel">Kept in</span>
       <${Select} id="pot-acc" label="Account" value=${f.account} onChange=${(account) => setF({ ...f, account })} options=${holders.map((a) => [a.id, iconed(a.icon, a.name)])} />
       <div class="pair">
@@ -995,11 +987,10 @@ function PotSheet({ pot, onClose }) {
 }
 
 const ACCOUNT_KINDS = [['bank', 'Bank'], ['cash', 'Cash'], ['wallet', 'Wallet'], ['investment', 'Investment']];
-const ACCOUNT_ICONS = ['🏦', '💵', '💳', '📲', '👛', '💼', '📈', '🔒'];
 
 // Add an account, or manage one: rename it, change its icon or type, see its entries, archive it.
 function AccountSheet({ account, onClose, ui }) {
-  const [f, setF] = useState(account ? { name: account.name, kind: account.kind, currency: account.currency, opening: '', icon: account.icon || '' } : { name: '', kind: 'bank', currency: 'INR', opening: '', icon: '🏦' });
+  const [f, setF] = useState(account ? { name: account.name, kind: account.kind, currency: account.currency, opening: '', icon: account.icon || '' } : { name: '', kind: 'bank', currency: 'INR', opening: '', icon: '' });
   const [error, setError] = useState('');
   const [rate, setRate] = useState('');
   const needsRate = !account && f.currency === 'USD' && !S.hasRate();
@@ -1024,7 +1015,7 @@ function AccountSheet({ account, onClose, ui }) {
       <label for="acc-name">Name</label>
       <input id="acc-name" type="text" value=${f.name} onInput=${(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Salary account" />
       <span class="formlabel">Icon</span>
-      <${IconChoices} tight value=${f.icon} onPick=${(icon) => setF({ ...f, icon })} emojis=${[...new Set([...(f.icon && !isPic(f.icon) ? [f.icon] : []), ...ACCOUNT_ICONS])].slice(0, 12)} first="accounts" />
+      <${IconChoices} value=${f.icon} onPick=${(icon) => setF({ ...f, icon: f.icon === icon ? '' : icon })} first="accounts" />
       <span class="formlabel">Type</span>
       <${Seg} small id="acc-kind" options=${ACCOUNT_KINDS} value=${f.kind} onPick=${(kind) => setF({ ...f, kind })} />
       ${!account && html`<span class="formlabel">Currency</span>
@@ -1166,7 +1157,6 @@ function spanLabel(b) {
   if (b.from === b.to) return `${F.shortDate(b.from)} ${y}`;
   return b.from.slice(0, 7) === b.to.slice(0, 7) ? `${Number(b.from.slice(8))} to ${F.shortDate(b.to)} ${y}` : `${F.shortDate(b.from)} to ${F.shortDate(b.to)} ${y}`;
 }
-const BUNDLE_ICONS = ['🧳', '✈️', '🏖️', '🏔️', '🚆', '🎉', '🎓', '🏠', '💼', '🎁'];
 
 // Trips, events and other stretches of days: what each cost, and on what.
 function BundlesTab({ ui }) {
@@ -1186,7 +1176,7 @@ function BundlesTab({ ui }) {
       ${list.length === 0 && html`<section class="card"><h2>No bundles yet</h2><p class="meta para">Make one for your next trip, or tell Claude the dates in chat. Past entries inside those dates join it at once.</p></section>`}
       <div class="catcols">
         ${list.map((x) => { const st = S.bundleStats(x); const state = today < x.from ? 'Upcoming' : today <= x.to ? `Day ${S.bundleDays({ from: x.from, to: today })} of ${st.days}` : ''; return html`<button type="button" class="card bundlecard" aria-label=${'Open ' + x.name} onClick=${() => { setOpenId(x.id); setDayAt(null); setShowLeft(false); }}>
-          <span class="cathead"><span class="cattile" aria-hidden="true">${x.icon || '🧳'}</span>
+          <span class="cathead"><span class="cattile" aria-hidden="true">${ico(x.icon, ico(DEFAULT_PIC.bundle))}</span>
             <span class="grow"><span class="title">${x.name}</span><span class="meta">${spanLabel(x)} · ${F.count(st.days, 'day')}</span></span>
             ${state && html`<span class="classchip need">${state}</span>`}
             <span class="amt"><span class="num">${F.rupees(st.total)}</span></span></span>
@@ -1205,7 +1195,7 @@ function BundlesTab({ ui }) {
     <section class="card big span2 bundlehead">
       <div class="between"><button type="button" class="more plain" onClick=${() => setOpenId('')}><${Icon} name="left" size=${14} stroke=${2} />All bundles</button>
         <button type="button" class="btn sm" onClick=${() => setEdit(b)}><${Icon} name="pencil" size=${14} />Edit</button></div>
-      <div class="cathead static"><span class="cattile lg" aria-hidden="true">${b.icon || '🧳'}</span>
+      <div class="cathead static"><span class="cattile lg" aria-hidden="true">${ico(b.icon, ico(DEFAULT_PIC.bundle))}</span>
         <span class="grow"><h2 class="bundlename">${b.name}</h2><span class="meta">${spanLabel(b)} · ${F.count(st.days, 'day')}${today < b.from ? ' · upcoming' : today <= b.to ? ' · happening now' : ''} · ${b.budget === 'in' ? 'counts toward the budget' : 'outside the monthly budget'}</span></span></div>
       <div class="stats3 wide3">
         <div class="stack"><span class="meta">Spent</span><${Num} cls="num xl" value=${st.total} fmt=${F.rupees} /><span class="tiny dim">${F.count(st.count, 'expense')}</span></div>
@@ -1242,7 +1232,7 @@ function BundlesTab({ ui }) {
 // Name a stretch of days.
 function BundleSheet({ bundle, onClose, onSaved, onRemoved }) {
   const today = S.today();
-  const [f, setF] = useState(bundle ? { name: bundle.name, icon: bundle.icon || '', from: bundle.from, to: bundle.to, budget: bundle.budget || '' } : { name: '', icon: '🧳', from: today, to: today, budget: '' });
+  const [f, setF] = useState(bundle ? { name: bundle.name, icon: bundle.icon || '', from: bundle.from, to: bundle.to, budget: bundle.budget || '' } : { name: '', icon: DEFAULT_PIC.bundle, from: today, to: today, budget: '' });
   const [picking, setPicking] = useState('');   // '', 'from' or 'to'
   const [error, setError] = useState('');
   if (picking) return html`<${Sheet} title=${picking === 'from' ? 'First day' : 'Last day'} onClose=${() => setPicking('')}>
@@ -1256,12 +1246,12 @@ function BundleSheet({ bundle, onClose, onSaved, onRemoved }) {
   };
   return html`<${Sheet} title=${bundle ? 'Bundle' : 'New bundle'} onClose=${onClose}>
     <form class="form catform" onSubmit=${save} style=${{ '--cat': 'var(--accent)' }}>
-      <div class="catpreview"><span class="cattile lg" aria-hidden="true">${f.icon || '🧳'}</span>
+      <div class="catpreview"><span class="cattile lg" aria-hidden="true">${ico(f.icon, ico(DEFAULT_PIC.bundle))}</span>
         <div class="grow"><label class="sr" for="bundle-name">Name</label>
           <input id="bundle-name" class="nameinput" type="text" value=${f.name} placeholder="e.g. Shangarh trip" onInput=${(e) => { setError(''); setF({ ...f, name: e.target.value }); }} />
           <span class="meta">${spanLabel(f)} · ${F.count(S.bundleDays(f), 'day')}</span></div></div>
       <span class="formlabel">Icon</span>
-      <div class="chips wrap">${BUNDLE_ICONS.map((e) => html`<button type="button" class=${'iconcell' + (f.icon === e ? ' on' : '')} aria-label=${'Use ' + e} aria-pressed=${f.icon === e} onClick=${() => setF({ ...f, icon: e })}>${e}</button>`)}</div>
+      <${IconChoices} value=${f.icon} onPick=${(icon) => setF({ ...f, icon })} />
       <div class="pair">
         <div class="stack"><span class="formlabel">First day</span><button type="button" id="bundle-from" class="selectbtn" onClick=${() => setPicking('from')}><span>${F.dayLong(f.from)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
         <div class="stack"><span class="formlabel">Last day</span><button type="button" id="bundle-to" class="selectbtn" onClick=${() => setPicking('to')}><span>${F.dayLong(f.to)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
@@ -1549,7 +1539,6 @@ function NetWorthTab() {
 // ---- Categories and tags ------------------------------------------------
 
 const CAT_COLORS = ['#FF9153', '#F2B84B', '#E5C852', '#8FD694', '#4FD1C5', '#6FD3F2', '#7DB0FF', '#B79CFF', '#F2A6FF', '#F78FB3', '#FF7A8A', '#8B9199'];
-const CAT_ICONS = { expense: ['🍽️', '🛒', '☕', '🍫', '🚌', '🚕', '🛍️', '👕', '🏠', '💡', '📱', '🔁', '🎬', '🎮', '❤️', '💊', '🎓', '📚', '🧳', '✈️', '🎁', '🧼', '🐾', '📦'], income: ['💼', '💰', '🏦', '📈', '🎀', '🧑‍💻', '🎉', '🪙', '🏷️', '🤝', '📦', '✨'] };
 const CLASS_LABEL = { need: 'Need', want: 'Want' };
 
 export function Categories({ ui }) {
@@ -1642,7 +1631,6 @@ function CategorySheet({ target, type, ui, amountOf, entriesOf, onSwitch, onClos
   const set = (patch) => { setError(''); setF((x) => ({ ...x, ...patch })); };
   const tint = isSub ? parent.color || 'var(--muted)' : f.color;
   const subs = row && !isSub ? S.subcategories(row.id).filter((x) => !x.archived) : [];
-  const icons = [...new Set([...(f.icon && !isPic(f.icon) ? [f.icon] : []), ...CAT_ICONS[kind === 'income' ? 'income' : 'expense']])];
   const save = (e) => {
     e.preventDefault();
     if (!f.name.trim()) return setError('Give it a name.');
@@ -1662,9 +1650,7 @@ function CategorySheet({ target, type, ui, amountOf, entriesOf, onSwitch, onClos
       </div>
 
       <span class="formlabel">Icon</span>
-      <${IconChoices} tight value=${f.icon} onPick=${(e) => set({ icon: f.icon === e ? '' : e })} emojis=${icons.slice(0, 24)} />
-      <label class="sr" for="cat-icon">Any other emoji</label>
-      <input id="cat-icon" type="text" maxlength="8" value=${icons.slice(0, 24).includes(f.icon) || isPic(f.icon) ? '' : f.icon} placeholder="Or type any other emoji" onInput=${(e) => set({ icon: e.target.value.trim() })} />
+      <${IconChoices} value=${f.icon} onPick=${(e) => set({ icon: f.icon === e ? '' : e })} />
 
       ${!isSub && html`<span class="formlabel">Colour</span>
         <div class="swatches">${CAT_COLORS.map((c) => html`<button type="button" class=${'swatch' + (f.color === c ? ' on' : '')} style=${{ background: c }} aria-label=${'Colour ' + c} aria-pressed=${f.color === c} onClick=${() => set({ color: c })}></button>`)}</div>`}

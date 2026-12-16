@@ -3,7 +3,7 @@
 import { html, useState, useEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, Glyph, Seg, Sheet, ConfirmButton, ico, hasIcon } from './components.js';
+import { Icon, Glyph, Seg, Sheet, ConfirmButton, ico, hasIcon, DEFAULT_PIC } from './components.js';
 import { toast, markFresh, buzz } from './motion.js';
 import { afterSave } from './voice.js';
 import * as Quick from './quick.js';
@@ -171,7 +171,7 @@ export function TxSheet({ initial, onClose }) {
       <div class="picker">
         <button type="button" class="row" onClick=${() => choose('')}><span class="tile">↻</span><span class="grow"><span class="title">Decide by date</span><span class="meta">${byDate ? `Its date falls in ${byDate.name}` : 'Its date falls in no bundle'}</span></span>${d.bundle === '' && html`<${Icon} name="check" size=${18} stroke=${2.25} />`}</button>
         <button type="button" class="row" onClick=${() => choose('-')}><span class="tile">–</span><span class="grow"><span class="title">No bundle</span><span class="meta">Ordinary spending, whatever the date</span></span>${d.bundle === '-' && html`<${Icon} name="check" size=${18} stroke=${2.25} />`}</button>
-        ${S.bundles().map((b) => html`<button type="button" class="row" onClick=${() => choose(b.id)}><span class="tile emoji" aria-hidden="true">${b.icon || '🧳'}</span><span class="grow"><span class="title">${b.name}</span><span class="meta">${F.shortDate(b.from)} to ${F.shortDate(b.to)}</span></span>${d.bundle === b.id && html`<${Icon} name="check" size=${18} stroke=${2.25} />`}</button>`)}
+        ${S.bundles().map((b) => html`<button type="button" class="row" onClick=${() => choose(b.id)}><span class="tile emoji" aria-hidden="true">${ico(b.icon, ico(DEFAULT_PIC.bundle))}</span><span class="grow"><span class="title">${b.name}</span><span class="meta">${F.shortDate(b.from)} to ${F.shortDate(b.to)}</span></span>${d.bundle === b.id && html`<${Icon} name="check" size=${18} stroke=${2.25} />`}</button>`)}
       </div>
     <//>`;
   }

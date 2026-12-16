@@ -204,7 +204,7 @@ a ledger entry, so pots have no history.
 |---|---|
 | `id` | Unique id, 8 random lower-case letters and digits. |
 | `name` | What the money is for (Guitar). |
-| `icon` | A single emoji, or blank. |
+| `icon` | A picture's name (see "Pictures for icons"), a single emoji, or blank. |
 | `account` | The account `id` that holds the money. |
 | `saved` | How much is set aside now, in the account's currency. |
 | `target` | Optional: how much the pot is meant to reach. |
@@ -225,7 +225,7 @@ one wins. A bundle is not a tag: it has dates and it ends.
 |---|---|
 | `id` | Stable lower-case id (`goa-trip`). |
 | `name` | What it is called. |
-| `icon` | A single emoji, or blank. |
+| `icon` | A picture's name (see "Pictures for icons"), a single emoji, or blank. |
 | `from` | First day, `YYYY-MM-DD`. |
 | `to` | Last day, on or after `from`. |
 | `archived` | TRUE removes the bundle; its entries go back to being ordinary spending. |
@@ -367,4 +367,7 @@ is listed once, under the new one, once nothing is filed under the old pair.
 The `icon` of an account or a category is either an emoji or the name of a picture that ships
 with the app: lower-case letters, digits and hyphens, such as `food` or `private-ride`. The
 names are listed in `js/pack.js` and the pictures are `icons/pack/<name>.webp`. A name the app
-has no picture for is shown as no icon. Pots and bundles take an emoji only.
+has no picture for is shown as no icon. Pots and bundles take a picture's name too; with none,
+a pot shows `jar` and a bundle `trips` when the set has them. The app's choosers offer pictures
+only; an emoji already in the Sheet is still drawn. Three names are used by the app itself when
+the set has them: `transfer`, `balance` (a balance set by hand) and `lending`.

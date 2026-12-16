@@ -135,11 +135,11 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(/Vet visits/.test(await p.textContent('.catcard:has-text("Pets")')) && /Need/.test(await p.textContent('.catcard:has-text("Pets") .cathead')), 'a category and a sub-category can be added, with a colour and need or want');
 
   await p.click('[aria-label="Edit Pets"]');
-  await p.click('.sheet .iconcell:has-text("🐾")');
+  await p.click('.sheet [aria-label="Use the hobbies picture"]');
   await p.fill('#cat-sub', 'Food and treats'); await p.click('.subadd .btn');
   check((await p.locator('.sublist .row').count()) === 2, 'sub-categories can be added from inside the category');
   await p.fill('#cat-name', 'Pets & co'); await p.click('.sheet button[type="submit"]');
-  check((await p.textContent('[aria-label="Edit Pets & co"] .cattile')).includes('🐾') && /Food and treats/.test(await p.textContent('.catcard:has-text("Pets & co")')), 'a category can be renamed and given an icon');
+  check((await p.getAttribute('[aria-label="Edit Pets & co"] .cattile img.pic', 'src')).includes('hobbies') && (await p.locator('.sheet input[placeholder*="emoji"]').count()) === 0 && /Food and treats/.test(await p.textContent('.catcard:has-text("Pets & co")')), 'a category can be renamed and given an icon');
 
   // An icon can be one of the app's own pictures instead of an emoji: stored by its name, drawn as an image.
   await p.click('[aria-label="Edit Pets & co"]');
@@ -151,7 +151,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
     await img.decode().catch(() => {});
     return { icon: S.categories('expense').find((c) => c.name === 'Pets & co').icon, src: img.getAttribute('src'), drawn: img.naturalWidth, size: Math.round(img.getBoundingClientRect().width) };
   });
-  check(petPic.icon === 'groceries' && /icons\/pack\/groceries\.webp$/.test(petPic.src) && petPic.drawn > 0 && petPic.size >= 28 && petPic.size <= 44, 'a category can be given one of the app\'s pictures, stored by its name: ' + JSON.stringify(petPic));
+  check(petPic.icon === 'groceries' && /icons\/pack\/groceries\.webp$/.test(petPic.src) && petPic.drawn > 0 && petPic.size >= 46 && petPic.size <= 56, 'a category can be given one of the app\'s pictures, stored by its name: ' + JSON.stringify(petPic));
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.setIcon(S.categories('expense').find((c) => c.name === 'Pets & co'), 'no-such-picture'); });
   await p.waitForFunction(() => !document.querySelector('[aria-label="Edit Pets & co"] .cattile img'));
   check(!/no-such-picture/.test(await p.textContent('main')) && (await p.textContent('[aria-label="Edit Pets & co"] .cattile')).trim() === 'P', 'an icon naming a picture this version lacks shows as no icon, never as a word');

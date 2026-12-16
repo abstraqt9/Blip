@@ -89,6 +89,10 @@ export const hasIcon = (v) => !!v && (!named(v) || PACK.has(v));
 export const ico = (v, fallback = '') => (isPic(v) ? html`<img class="pic" src=${`./icons/pack/${v}.webp`} alt="" decoding="async" draggable=${false} onError=${(e) => { e.target.style.visibility = 'hidden'; }} />` : hasIcon(v) ? v : fallback);
 // A name with its icon in front, for lists and menus (plain text when the icon is an emoji).
 export const iconed = (icon, name) => (isPic(icon) ? html`<span class="iconed">${ico(icon)}<span>${name}</span></span>` : hasIcon(icon) ? `${icon} ${name}` : name);
+// Pictures the app reaches for by itself, when the set has them: the icon of a pot or a trip that
+// has none, and of the rows that belong to no category (a transfer, a balance set by hand, lending).
+const own = (name) => (PACK.has(name) ? name : '');
+export const DEFAULT_PIC = { pot: own('jar'), bundle: own('trips'), transfer: own('transfer'), set: own('balance'), people: own('lending') };
 // The first of these that can be drawn: a sub-category's own icon, else its category's.
 export const firstIcon = (...vs) => vs.find(hasIcon) || '';
 
@@ -144,7 +148,7 @@ export function txView(t) {
   const foreign = t.currency === 'USD';
   const approx = foreign ? '≈ ' + F.rupees(S.toInr(t.amount, 'USD', S.dayKey(t.ts))) : '';
   if (t.type === 'set') {
-    return { title: t.note || 'Balance set', meta: `${accName} · balance from here on`, amount: F.money(t.amount, t.currency), sub: '', positive: false, tone: '', emoji: '🎯', color: 'var(--muted)', icon: 'dot' };
+    return { title: t.note || 'Balance set', meta: `${accName} · balance from here on`, amount: F.money(t.amount, t.currency), sub: '', positive: false, tone: '', emoji: DEFAULT_PIC.set, color: 'var(--muted)', icon: 'dot' };
   }
   if (t.type === 'expense' || t.type === 'income' || t.type === 'refund') {
     const c = S.category(t.category);
@@ -153,7 +157,7 @@ export function txView(t) {
     const back = t.type === 'refund';
     return {
       title: t.note || (back ? 'Refund' : sub ? sub.name : c ? c.name : 'Transaction'),
-      meta: [back ? 'Refund' : '', path, t.place, accName, (() => { const b = S.bundleOf(t); return b ? `${isPic(b.icon) ? '' : b.icon || ''} ${b.name}`.trim() : ''; })(), hiddenTags(t)].filter(Boolean).join(' · '),
+      meta: [back ? 'Refund' : '', path, t.place, accName, (() => { const b = S.bundleOf(t); return b ? `${named(b.icon) ? '' : b.icon || ''} ${b.name}`.trim() : ''; })(), hiddenTags(t)].filter(Boolean).join(' · '),
       amount: F.money(t.type === 'expense' ? -t.amount : t.amount, t.currency, { sign: 'always' }),
       sub: approx,
       positive: t.type !== 'expense',
@@ -170,13 +174,13 @@ export function txView(t) {
     const other = d.person.id === t.account ? to : acc;
     return {
       title: d.label, meta: [t.note, other ? other.name : '', hiddenTags(t)].filter(Boolean).join(' · '),
-      amount: F.money(t.amount, t.currency), sub: 'not spending', positive: false, tone: 'move', color: 'var(--muted)', icon: 'people',
+      amount: F.money(t.amount, t.currency), sub: 'not spending', positive: false, tone: 'move', color: 'var(--muted)', icon: 'people', emoji: DEFAULT_PIC.people,
     };
   }
   return {
     title: d.label, meta: [t.note || 'Transfer', hiddenTags(t)].filter(Boolean).join(' · '),
     amount: F.money(t.amount, t.currency), sub: cross ? '→ ' + F.money(Number(t.to_amount), to.currency) : '',
-    positive: false, tone: 'move', color: 'var(--muted)', icon: 'transfer',   // moved, neither spent nor received
+    positive: false, tone: 'move', color: 'var(--muted)', icon: 'transfer', emoji: DEFAULT_PIC.transfer,   // moved, neither spent nor received
   };
 }
 

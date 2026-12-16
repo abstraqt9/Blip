@@ -306,8 +306,16 @@ their MoneyThings workflow. Expect large changes.
   decision, with the credit shown in Preferences. If thiings ever objects,
   the fix is to remove `icons/pack` and serve the pictures from the owner's
   Drive through the Sheet's script. A name the app has no picture for draws
-  as no icon, so an older version never shows the word. Pots and bundles
-  stay emoji.
+  as no icon, so an older version never shows the word.
+  The owner then asked for pictures everywhere and no emoji: the choosers
+  offer pictures only (an emoji already in the Sheet is still drawn), pots
+  and bundles take pictures too, and a picture is drawn bare and a little
+  larger than the tile it replaces, with no grey square behind it (the tile
+  keeps its size so rows still line up). Rows with no category (a transfer,
+  a balance set by hand, lending) use the pictures named `transfer`,
+  `balance` and `lending` once the owner supplies them (`DEFAULT_PIC` in
+  `components.js`); until then they keep their line glyph. Sample data
+  still uses emoji.
 
 ## Layout
 
