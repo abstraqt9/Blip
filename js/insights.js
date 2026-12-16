@@ -395,7 +395,11 @@ const STOP = new Set(['spend', 'spends', 'spending', 'spent', 'less', 'more', 'm
 // It fills the form; the owner corrects anything it got wrong before saving.
 export function guessGoal(text) {
   const s = text.toLowerCase().replace(/,/g, '');
-  const out = { kind: 'less', category: '', subcategory: '', word: '', period: 'month', limit: '', days: '' };
+  const out = { kind: 'less', category: '', subcategory: '', word: '', period: 'month', limit: '', days: '', class: '' };
+  // "wants" or "needs" narrows whatever else is found. The plural only (or "type want"): "I want
+  // to spend less" and "this needs to drop" are not about the kind of spending.
+  if (/\bwants\b|\btype want\b|\bwant type\b/.test(s)) out.class = 'want';
+  else if (/\bneeds\b(?! to\b)|\btype need\b|\bneed type\b/.test(s)) out.class = 'need';
   const num = s.match(/(\d+(?:\.\d+)?)\s*(k\b|l\b|lakh|lac\b)?/);
   if (num) { out.kind = 'cap'; out.limit = String(Number(num[1]) * (num[2] === 'k' ? 1000 : num[2] ? 100000 : 1)); }
   if (/\b(earn|earning|income|make|freelance)\b/.test(s)) { out.kind = 'earn'; return out; }

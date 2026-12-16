@@ -272,6 +272,11 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check((await p.inputValue('#goal-limit')) === '150' && (await p.getAttribute('#goal-period', 'data-value')) === 'day' && (await p.getAttribute('#goal-days', 'data-value')) === 'weekdays', 'a goal sentence is read into a limit, a period and days');
   await p.fill('#goal-text', 'Spend less on coffee please');
   check((await p.getAttribute('#goal-cat', 'data-value')) === 'food' && (await p.getAttribute('#goal-sub', 'data-value')) === 'coffee' && (await p.locator('#goal-limit').count()) === 0, 'a goal sentence is matched to a sub-category');
+  // The sentence can say wants or needs, and the sheet says back what it understood before saving.
+  const readBack = [];
+  for (const [text, cls] of [['Limit 3000 for food under type wants monthly', 'want'], ['I want to spend less on coffee', ''], ['Keep needs under 9000', 'need']]) { await p.fill('#goal-text', text); readBack.push([(await p.getAttribute('#goal-class', 'data-value')) === cls, await p.textContent('#goal-read')]); }
+  check(readBack.every((r) => r[0]) && /Keep Food \(wants\) under ₹3,000 a month/.test(readBack[0][1]) && /Keep Needs under ₹9,000 a month/.test(readBack[2][1]), 'a goal sentence can name wants or needs, and the sheet shows how it was read: ' + JSON.stringify(readBack));
+  await p.fill('#goal-text', 'Spend less on coffee');
   await p.fill('#goal-text', 'Eating out under 2k a month');
   await p.click('.sheet button[type="submit"]');
   check((await p.locator('.goalrow').count()) === goalsBefore + 1 && /of ₹2,000 this month/.test(await p.textContent('.goals')), 'a new goal is added and scored at once');

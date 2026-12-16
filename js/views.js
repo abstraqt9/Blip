@@ -295,6 +295,7 @@ function GoalSheet({ goal, preset, onClose }) {
     <form class="form" onSubmit=${save}>
       <label for="goal-text">${preset ? 'In your own words (optional)' : 'Your goal, in your own words'}</label>
       <input id="goal-text" type="text" value=${f.text} placeholder=${!preset ? 'e.g. Spend less on coffee' : Number(f.limit) > 0 ? I.goalText(f) : 'Leave empty and Blip words it'} onInput=${(e) => { const text = e.target.value; setF((x) => (own ? { ...x, text } : { class: x.class || '', ...I.guessGoal(text), text })); }} />
+      ${!preset && f.text.trim() && html`<p class="meta" id="goal-read">Blip reads this as: <b>${I.goalText(f)}</b>${f.kind === 'cap' && !(Number(f.limit) > 0) ? ' (no amount yet)' : ''}. Change anything below if that is not what you meant.</p>`}
       ${!preset && html`<span class="formlabel">How Blip should check it</span>
       <${Seg} small options=${[['less', 'Spend less'], ['cap', 'Stay under a limit'], ['earn', 'Earn at least']]} value=${f.kind} onPick=${(kind) => set({ kind })} />`}
       ${f.kind === 'earn' && html`<label for="goal-earn">Income in a month (₹)</label>
