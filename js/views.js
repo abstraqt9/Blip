@@ -1058,6 +1058,13 @@ export function People({ ui }) {
   const sort = (list) => [...list].sort((a, b) => Number(open(b)) - Number(open(a)));
   const owed = sort(S.people().filter((p) => p.kind === 'receivable'));
   const owing = sort(S.people().filter((p) => p.kind === 'payable'));
+  // Settled and closed loans are history: kept out of the way until asked for (the owner's choice).
+  const [past, setPast] = useState(false);
+  const settledCount = [...owed, ...owing].filter((p) => !open(p)).length;
+  const column = (list, none) => {
+    const shown = past ? list : list.filter(open);
+    return shown.length ? shown.map(card) : html`<p class="empty">${list.length ? 'Nothing open.' : none}</p>`;
+  };
   return html`<div class="view">
     <${Header} title="Lent and borrowed" back="#wallet">
       <button type="button" class="iconbtn" aria-label="Record lending or borrowing" onClick=${() => ui.openTx(newDraft({ mode: 'people' }))}><${Icon} name="plus" /></button>
@@ -1067,9 +1074,10 @@ export function People({ ui }) {
       <div class="card"><span class="meta">You owe · ${owing.filter(open).length} open</span><${Num} cls="num xl warn" value=${nw.youOwe} fmt=${F.rupees} /></div>
     </div>
     <div class="cols">
-      <div class="stack gap"><h2 class="grouplabel">Owed to you</h2>${owed.length ? owed.map(card) : html`<p class="empty">Nobody owes you anything.</p>`}</div>
-      <div class="stack gap"><h2 class="grouplabel">You owe</h2>${owing.length ? owing.map(card) : html`<p class="empty">You owe nobody.</p>`}</div>
+      <div class="stack gap"><h2 class="grouplabel">Owed to you</h2>${column(owed, 'Nobody owes you anything.')}</div>
+      <div class="stack gap"><h2 class="grouplabel">You owe</h2>${column(owing, 'You owe nobody.')}</div>
     </div>
+    ${settledCount > 0 && html`<button type="button" class="btn wide" id="people-past" aria-expanded=${past} onClick=${() => setPast(!past)}>${past ? 'Hide settled' : `Show ${settledCount} settled`}</button>`}
   </div>`;
 }
 

@@ -470,6 +470,9 @@ const text = (p) => p.textContent('main');
   }
   check(broken.length === 0 && e.errors.length === 0, 'every screen draws import-shaped data' + (broken.length || e.errors.length ? ': ' + [...broken, ...e.errors].join(' | ') : ''));
   await e.goto(base + '#people');
+  const hiddenFirst = !/Sayan/.test(await text(e)) && /Show \d+ settled/.test(await text(e));
+  await e.click('#people-past');
+  check(hiddenFirst, 'settled loans are kept out of the way until asked for');
   check(/written off/.test(await text(e)) && /settled|closed/.test(await text(e)), 'written-off and repaid loans both show on Lent and borrowed');
   await e.goto(base + '#bundles'); await e.waitForSelector('.bundlecard');
   check(/Hill trip/.test(await text(e)) && /₹2,250/.test(await e.textContent('.bundlecard')), 'an imported bundle gathers the spending on its days (250 + the 2,000 written off)');

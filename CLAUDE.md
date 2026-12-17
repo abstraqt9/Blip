@@ -36,7 +36,9 @@ their MoneyThings workflow. Expect large changes.
 - **Local-first:** the app reads from its local store and syncs in the
   background, so no tap waits on the network.
 - **Lending is a transfer** to or from a person, and a person is an account
-  (`kind` receivable or payable). It never counts as spending.
+  (`kind` receivable or payable). It never counts as spending. On Lent and borrowed,
+  settled and closed loans are hidden behind "Show N settled" at the foot
+  (the owner asked); open ones are always shown.
 - **Look:** dark graphite, one lime accent, Space Grotesk for numbers and
   headings, Inter for text. The owner approved this direction.
 - **Amounts are coloured by which way the money went** (the owner asked):
