@@ -26,39 +26,51 @@ what they meant and write it, not to interview them.
 
 ## Start of a conversation: find the Sheet and learn the names
 
-Do this once per conversation, before the first write or answer.
+Do this once per conversation, before the first write or answer. It is two rounds of reads.
+Send the reads within a round together, in one step: each read is a round trip to Google, and
+sent one after another they are most of the time a simple entry takes.
 
-1. **Find the Sheet.** If your instructions or memory give its id, use that. Otherwise search
-   Drive for spreadsheets with "Blip" in the title and open the candidates. The right one has
-   tabs named `ledger`, `accounts`, `categories`, `schema` (and more) **and its ledger has rows**.
-   An empty look-alike can exist; rows appended to it are silently lost, so do not write to a
-   Sheet with an empty ledger unless the owner confirms it is new. If no Sheet with data is
-   visible, stop and tell the owner: the Sheet is not shared with the Google account your tools
-   use, and sharing it with that account (as editor) fixes it.
-2. **Read `accounts!A:H` and `categories!A:I`.** These are small. They give you the ids to write
-   and the names the owner uses. People the owner lends to are accounts too (`kind` receivable or
-   payable).
-3. **Read the `claude` tab if there is one** (`claude!A:B`). It holds the owner's standing
-   instructions to you in plain words: default account, habits, things they have corrected
-   before. They outrank the defaults in this skill. See "Standing instructions" below.
-4. **Read the ledger's header row and its last 150 rows or so.** To reach the end without
-   reading everything: the spreadsheet's properties give the `ledger` tab's row count; read
-   `ledger!A1:Z1`, then the last 150 rows up to that count (if they come back empty, the tab has
-   spare rows at the bottom: step further up). Build every row by column name from the header,
-   not from a remembered order: the app adds columns over time, always at the end. Leave any
-   column you do not recognise blank.
+**Find the Sheet first, if you do not already know it.** If your instructions or memory give
+its id, use that. Otherwise search Drive for spreadsheets with "Blip" in the title and open the
+candidates. The right one has tabs named `ledger`, `accounts`, `categories`, `schema` (and
+more) **and its ledger has rows**. An empty look-alike can exist; rows appended to it are
+silently lost, so do not write to a Sheet with an empty ledger unless the owner confirms it is
+new. If no Sheet with data is visible, stop and tell the owner: the Sheet is not shared with the
+Google account your tools use, and sharing it with that account (as editor) fixes it.
 
-   The recent rows are worth their cost. They show how the owner files things (the best guide
-   to a category or an account), they are where corrections land, and they are how you notice
-   that something is already logged.
-5. **Read `status!A:C`.** A short copy of the headline figures that the app writes after each
-   sync: what each account holds (`balance:<account id>`, and `free:<account id>` where it has
-   pots), net worth, this month's spending, the monthly budget and what is left. It saves you
-   adding up the ledger. It is only as fresh as the last sync: `ledger_rows` says how many
-   ledger rows it covers, so any rows after that (yours from this conversation, or ones you see
-   at the end of the ledger) are not in it yet; adjust for them yourself. If the tab is missing
-   or empty, the app has not been updated or synced yet: read `budgets!A:B` for the monthly
-   budget and see `references/reading.md` for working figures out from the ledger.
+**Round 1, all at once:**
+
+- **`accounts!A:H` and `categories!A:I`.** Small. They give you the ids to write and the names
+  the owner uses. People the owner lends to are accounts too (`kind` receivable or payable).
+- **`claude!A:B`**, if the tab exists. The owner's standing instructions to you in plain words:
+  default account, filing rules, things they have corrected before. They outrank the defaults
+  in this skill. See "Standing instructions" below.
+- **`status!A:C`.** A short copy of the headline figures that the app writes after each sync:
+  what each account holds (`balance:<account id>`, and `free:<account id>` where it has pots),
+  net worth, this month's spending, the monthly budget and what is left. It saves you adding up
+  the ledger. It is only as fresh as the last sync: `ledger_rows` says how many ledger rows it
+  covers, so any rows after that are not in it yet; adjust for them yourself. If the tab is
+  missing or empty, the app has not been updated or synced yet: read `budgets!A:B` for the
+  monthly budget and see `references/reading.md` for working figures out from the ledger.
+- **`ledger!A1:Z1`**, the header row. Build every row by column name from it, not from a
+  remembered order: the app adds columns over time, always at the end. Leave any column you do
+  not recognise blank.
+
+**Round 2: the end of the ledger.** `ledger_rows` in `status` is the number of rows under the
+header when the app last synced, so the last of them is sheet row `ledger_rows + 1`. Read from
+60 rows above that to well past it: `ledger!A<ledger_rows - 58>:T<ledger_rows + 300>` (empty
+rows past the end come back as nothing; rows added since the sync are included). Without a
+`status` tab, the spreadsheet's properties give the `ledger` tab's row count; if the rows come
+back empty, the tab has spare rows at the bottom: step further up.
+
+The recent rows are where corrections land and how you notice that something is already logged
+(see "Is it already there?"). They also show how the owner files things. Sixty rows is a few
+days. When filing something the `claude` tab's rules do not settle and the recent rows do not
+show, read further back for the last time that note was logged, rather than guessing.
+
+Within one conversation, do not read the same things again for each new entry. Re-read only
+the end of the ledger, and only when you need to: for a correction, or to check for a duplicate
+of something the owner may have logged in the app meanwhile.
 
 The Sheet's own `schema` tab (`schema!A:D`, one line per column, written by the app) is the
 full, current contract. This skill summarises it. You do not need to read it routinely; read
