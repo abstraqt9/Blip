@@ -96,7 +96,7 @@ Append one row to `ledger`. The columns:
 | `note` | The thing itself in the owner's words, short: `brownie`, `auto to station`. Their notes are items, not shops. For what is not a purchase, what it was: `lent to Rohan`, `Upwork withdrawal`, `client payment`; for a refund, the item that came back (`tshirt`). |
 | `tags` | Comma-separated, no `#`, only if the owner gives a tag. |
 | `source` | `claude` |
-| `updated_at` | Now, `YYYY-MM-DDTHH:MM:SS`. |
+| `updated_at` | Now, `YYYY-MM-DDTHH:MM:SS`, and never later than now. See "The stamp" below. |
 | `deleted` | FALSE |
 | `place` | Only if the owner says where ("at Blue Tokai"). Never inferred. |
 | `flag` | Blank, or one short reason when you guessed something. See "Guessing and flags". |
@@ -111,6 +111,20 @@ choice of input mode, use raw (store exactly what is sent): it is the mode that 
 text, and the apostrophe is not part of the value. Read the row back after writing. A `ts` that
 comes back as `2026-12-12 9:15` was turned into a date: write those two cells again, in place,
 with the apostrophe. Do not append the row a second time.
+
+### The stamp (`updated_at`)
+
+The app takes the row with the latest `updated_at` as the current version of an entry. So a
+stamp that is ahead of the real time is harmful: until the clock catches up, the owner's own
+edit, delete or approval of that entry counts as older and is undone at the next sync.
+
+- If you can read the real time (a clock tool, a shell), use it, in India time.
+- If you cannot, do not estimate and do not round up. Stamp the row one second after the
+  latest `updated_at` among the ledger rows you have read. That is always in the past.
+- Several rows in one write may share the stamp, unless two of them have the same `id`.
+
+The same goes for a correction or a deletion: its stamp must be later than the version it
+replaces, and not later than now. One second after that version's stamp is always right.
 
 ### Which type
 

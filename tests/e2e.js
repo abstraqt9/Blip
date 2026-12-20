@@ -563,6 +563,20 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   for (const route of ['home', 'activity', 'insights', 'wallet', 'categories', 'prefs']) { await p.goto(base + '#' + route); await p.waitForSelector('h1'); await p.waitForTimeout(100); if (await p.evaluate(() => document.scrollingElement.scrollHeight > innerHeight + 2)) tall.push(route); }
   check(tall.length === 0, 'the window never scrolls past the app' + (tall.length ? ': ' + tall.join(', ') : ''));
   await p.goto(base + '#activity'); await p.waitForSelector('#act-sort');
+  // Another writer's version can be stamped ahead of this device's clock (chat guesses the time).
+  // Deleting, approving or editing it must still win, at once.
+  const ahead = await p.evaluate(async () => {
+    const S = await import('./js/store.js'); const acc = S.realAccounts()[0].id, cat = S.categories('expense')[0].id;
+    const d = new Date(Date.now() + 10 * 60000), future = S.isoLocal(d) + ':00';
+    const plant = (id, flag) => { S.saveTransaction({ id, ts: S.today() + 'T09:00', type: 'expense', amount: 11, currency: 'INR', account: acc, category: cat, note: 'from the future' }); const row = S.versions(id).pop(); row.updated_at = future; row.flag = flag; row.source = 'claude'; };
+    plant('ahead001', ''); plant('ahead002', 'guessed'); plant('ahead003', '');
+    S.deleteTransaction('ahead001'); S.confirmFlag('ahead002'); S.saveTransaction({ ...S.transactions().find((t) => t.id === 'ahead003'), note: 'edited' });
+    const live = (id) => S.transactions().find((t) => t.id === id);
+    const out = { deleted: !live('ahead001'), approved: live('ahead002') && live('ahead002').flag === '', edited: live('ahead003') && live('ahead003').note === 'edited', stamp: live('ahead003').updated_at > future };
+    S.deleteTransaction('ahead002'); S.deleteTransaction('ahead003');
+    return out;
+  });
+  check(ahead.deleted && ahead.approved && ahead.edited && ahead.stamp, 'a delete, an approval and an edit win over a version stamped in the future: ' + JSON.stringify(ahead));
   // A timestamp Sheets took for a date comes back with a space and a one-digit hour. It is read
   // as written, and its updated_at must still sort after an earlier version spelt with a T.
   const respelt = await p.evaluate(async () => {

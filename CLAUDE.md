@@ -434,6 +434,12 @@ next sync. The script refuses a tab whose existing header disagrees.
 - Rows the app cannot read are skipped and listed in Preferences. The app
   never alters or removes them, and will not rewrite a tab that contains one.
 - A rejected password or no network leaves changes waiting on the device.
+- The latest `updated_at` wins, so a stamp ahead of the clock is poison:
+  chat has no clock and wrote "now" a few minutes high, and until real time
+  caught up the owner's deletes and approvals of those entries were undone
+  at every sync ("it shows syncing, then is not deleted"). The app now
+  stamps a new version after the one it replaces (`stampAfter` in
+  `store.js`), and the skill tells chat never to stamp ahead.
 - Known gap: pull, merge and push are three steps, and a reference tab is
   rewritten whole. Two devices pushing the same tab within the second or
   two between one's pull and its push can each overwrite the other's row.

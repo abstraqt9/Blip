@@ -191,6 +191,8 @@ export const addedAt = () => cached('added', () => {
   return first;
 });
 export const ledgerRowCount = () => state.ledger.length;
+// Every version of one entry, oldest first as written.
+export const versions = (id) => state.ledger.filter((r) => r.id === id);
 // The months the ledger covers, oldest first, always reaching the current month: ['2026-01', ...].
 export function monthsCovered() {
   return cached('span', () => {
@@ -212,7 +214,7 @@ export function confirmFlags(ids) {
   const rows = transactions().filter((t) => t.flag && want.has(t.id));
   for (const cur of rows) {
     const { _p, ...row } = cur;
-    const next = { ...row, flag: '', updated_at: at };
+    const next = { ...row, flag: '', updated_at: stampAfter(row.id, at) };
     if (state.mode === 'real') next._p = true;
     state.ledger.push(next);
   }
@@ -220,7 +222,18 @@ export function confirmFlags(ids) {
   return rows.length;
 }
 
+// The stamp for a new version of an entry: now, or one second after the newest version it
+// replaces, whichever is later. The latest stamp wins, and another writer's can be ahead of this
+// device's clock (chat has no clock and guesses "now" a few minutes high): without this, a delete
+// or an approval made straight after chat logged something ranked as older and was undone.
+function stampAfter(id, now = stamp()) {
+  let last = '';
+  for (const r of state.ledger) if (r.id === id && r.updated_at > last) last = r.updated_at;
+  return last >= now ? secondAfter(last) : now;
+}
+
 function append(row) {
+  row.updated_at = stampAfter(row.id, row.updated_at);
   if (state.mode === 'real') row._p = true;
   state.ledger.push(row);
   changed();
@@ -618,7 +631,7 @@ export function importFile(file) {
     // The same entry, described differently by a newer file. Still only on this device: correct it in
     // place. Already in the Sheet: add the corrected version as a newer row, as any edit would.
     if (mine._p) Object.assign(mine, row, { _p: true });
-    else state.ledger.push({ ...row, updated_at: stamp(), _p: true });
+    else state.ledger.push({ ...row, updated_at: stampAfter(row.id), _p: true });
     result.updated++;
   });
   foldBudgets();
