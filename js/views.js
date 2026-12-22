@@ -981,6 +981,10 @@ function AccountSheet({ account, onClose, ui }) {
   const [f, setF] = useState(account ? { name: account.name, kind: account.kind, currency: account.currency, opening: '', icon: account.icon || '' } : { name: '', kind: 'bank', currency: 'INR', opening: '', icon: '' });
   const [error, setError] = useState('');
   const [rate, setRate] = useState('');
+  // Name, icon and type are chosen once. On an account that exists they stay folded away, so the
+  // sheet opens on what one comes for: the balance, its transactions, a correction, archiving.
+  const [editing, setEditing] = useState(!account);
+  const kindName = (ACCOUNT_KINDS.find((k) => k[0] === f.kind) || ['', f.kind])[1];
   const needsRate = !account && f.currency === 'USD' && !S.hasRate();
   const balance = account ? S.balances()[account.id] || 0 : 0;
   const set = account ? S.potted(account.id) : 0;
@@ -1000,6 +1004,10 @@ function AccountSheet({ account, onClose, ui }) {
         <div class="actions"><button type="button" class="btn" onClick=${() => { onClose(); ui.showAccount(account.id); }}><${Icon} name="list" size=${16} />See its transactions</button>
           <button type="button" class="btn" onClick=${() => { onClose(); ui.setBalance(account.id); }}>Correct the balance</button></div>
       </div>`}
+      ${account && html`<button type="button" class="row detailrow" id="acc-edit" aria-expanded=${editing} onClick=${() => setEditing(!editing)}>
+        <${Glyph} row=${{ icon: f.icon }} fallback="wallet" /><span class="grow"><span class="title">${f.name || 'Unnamed'}</span><span class="meta">${kindName} · ${account.currency === 'USD' ? 'Dollars' : 'Rupees'}</span></span>
+        <span class="meta">${editing ? 'Close' : 'Edit'}</span><span class=${'chev' + (editing ? ' open' : '')}><${Icon} name="down" size=${16} stroke=${2} /></span></button>`}
+      ${editing && html`
       <label for="acc-name">Name</label>
       <input id="acc-name" type="text" value=${f.name} onInput=${(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Salary account" />
       <span class="formlabel">Icon</span>
@@ -1012,8 +1020,9 @@ function AccountSheet({ account, onClose, ui }) {
           <input id="acc-rate" type="number" inputmode="decimal" step="0.01" min="1" value=${rate} onInput=${(e) => setRate(e.target.value)} placeholder="e.g. 89.40" />`}
         <label for="acc-open">Balance today</label>
         <input id="acc-open" type="number" inputmode="decimal" step="any" value=${f.opening} onInput=${(e) => setF({ ...f, opening: e.target.value })} placeholder="0" />`}
+      `}
       ${error && html`<p class="error" role="alert">${error}</p>`}
-      <button type="submit" class="btn primary wide">${account ? 'Save changes' : 'Add account'}</button>
+      ${editing && html`<button type="submit" class="btn primary wide">${account ? 'Save changes' : 'Add account'}</button>`}
       ${account && (empty
         ? html`<${ConfirmButton} label="Archive this account" confirmLabel="Tap again to archive" onConfirm=${() => { S.archiveAccount(account); toast('Account archived. Its history stays.'); onClose(); }} />`
         : html`<p class="meta">To archive this account, empty it first${set > 0 ? ' and close its pots' : ''}: move the ${F.money(balance, account.currency, { whole: true })} out with a transfer. An archived account keeps its history and is never deleted.</p>`)}

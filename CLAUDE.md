@@ -122,6 +122,11 @@ their MoneyThings workflow. Expect large changes.
   rows, disconnect) and Data (import, CSV, reset or erase). All three
   panels stay in the page and the inactive ones are hidden, so a file can
   be imported and a message read whichever tab is showing.
+- **An account's sheet opens on what one comes for:** the balance, its
+  transactions, a correction, archiving. Name, icon and type are chosen
+  once, so on an existing account they fold behind one row ("Edit"); a new
+  account shows them all. Same reasoning as Preferences, at the owner's
+  request.
 - **No native controls.** Drop-downs are `Select` (its choices float over
   the page and must never resize what they sit in), short choices are `Seg`,
   the date and time are picked in `WhenPicker` (`txsheet.js`). The owner

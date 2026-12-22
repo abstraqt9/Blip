@@ -103,6 +103,8 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.goto(base + '#wallet');
   await p.click('.rowmain:has-text("Cash")');
   check(/Balance/.test(await p.textContent('.sheet')) && /To archive this account, empty it first/.test(await p.textContent('.sheet')), 'tapping an account opens it, and an account holding money cannot be archived');
+  check((await p.locator('#acc-name').count()) === 0 && (await p.locator('.sheet .picgrid').count()) === 0 && /Edit/.test(await p.textContent('#acc-edit')), 'an account opens on its balance, with name, icon and type folded away');
+  await p.click('#acc-edit');
   await p.fill('#acc-name', 'Pocket cash'); await p.click('.sheet button[type="submit"]');
   check((await p.textContent('main')).includes('Pocket cash'), 'an account can be renamed');
   await p.click('.rowmain:has-text("Pocket cash")');
