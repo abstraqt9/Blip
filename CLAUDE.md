@@ -112,6 +112,16 @@ their MoneyThings workflow. Expect large changes.
   worth chart's series and range), it is underlined with a short lime bar
   (`tabs` on `Seg`). A grey pill there looked like the month navigator
   under it. The large dark tabs at the top of a screen are unchanged.
+- **Preferences is ordered by how often a thing is needed** (the owner
+  asked: they rarely press Sync now or Open the Sheet). A one-line status
+  with Sync now stays at the top, so a sync problem cannot hide. Under it,
+  "Finish setting up" appears only while the Sheet or the Talk to Claude
+  address is missing, and each part leaves once filled. Then three tabs:
+  General (voice as a switch, exchange rate, the Claude address once set),
+  Sheet (open it, link for another device, copy the script, unreadable
+  rows, disconnect) and Data (import, CSV, reset or erase). All three
+  panels stay in the page and the inactive ones are hidden, so a file can
+  be imported and a message read whichever tab is showing.
 - **No native controls.** Drop-downs are `Select` (its choices float over
   the page and must never resize what they sit in), short choices are `Seg`,
   the date and time are picked in `WhenPicker` (`txsheet.js`). The owner

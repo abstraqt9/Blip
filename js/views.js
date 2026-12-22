@@ -1688,16 +1688,103 @@ const SETUP_STEPS = [
   'Copy the web app address it shows (it ends in /exec). Paste it here with your password.',
 ];
 
-// Where the owner's data lives: sample, this device only, or mirrored to their Sheet.
-function DataCard() {
+// Preferences. The owner asked for it to be organised by how often a thing is needed: a status
+// line and whatever set-up is still missing at the top, then three tabs. General holds what one
+// actually changes; Sheet and Data hold the connection and the moving of data, which are rare.
+
+const copyTo = async (text, done, say) => { try { await navigator.clipboard.writeText(text); say(done); } catch (e) { say('Copying was blocked by the browser.'); } };
+const copyScript = async (say) => { try { const res = await fetch('./script/Code.gs'); await copyTo(await res.text(), 'Script copied. Paste it into the Apps Script editor.', say); } catch (e) { say('Could not fetch the script. It is in the project under script/Code.gs.'); } };
+
+// One line on how the data stands, with the one control worth keeping at hand: sync now.
+function SyncLine() {
+  const real = S.mode() === 'real', link = S.link(), meta = S.syncMeta(), st = Sync.status(), n = S.pendingCount();
+  const text = !real ? 'Sample data, kept in this browser only.'
+    : !link ? `${F.count(S.transactions().length, 'transaction')} on this device only. Nothing is backed up and Claude cannot see it until you connect your Sheet.`
+    : st.phase === 'syncing' ? (st.message || 'Syncing…')
+    : n ? `${n} ${n === 1 ? 'change is' : 'changes are'} waiting to upload.`
+    : meta.lastSyncAt ? `Up to date. Last synced ${F.dayLabel(S.dayKey(meta.lastSyncAt))} at ${F.timeLabel(meta.lastSyncAt)}.` : 'Connected. Not synced yet.';
+  return html`<section class="card syncline">
+    <div class="between">
+      <p class="meta para" id="sync-status">${text}${real && link && link.title ? ` Sheet: ${link.title}.` : ''}</p>
+      ${real && link && html`<button type="button" class="btn" id="sync-now" disabled=${st.phase === 'syncing'} onClick=${() => Sync.sync()}>Sync now</button>`}
+    </div>
+    ${st.message && st.phase !== 'syncing' && html`<p class=${st.phase === 'error' || st.phase === 'key' ? 'error' : 'meta'} role="status">${st.message}</p>`}
+  </section>`;
+}
+
+// Connecting the Sheet: shown at the top of the page for as long as no Sheet is connected.
+function ConnectForm() {
   const [url, setUrl] = useState('');
   const [key, setKey] = useState('');
   const [help, setHelp] = useState(false);
   const [said, setSaid] = useState('');
-  const real = S.mode() === 'real', link = S.link(), meta = S.syncMeta(), st = Sync.status(), n = S.pendingCount();
+  const st = Sync.status();
+  return html`<form class="form" onSubmit=${(e) => { e.preventDefault(); Sync.connect(url, key); }}>
+      <label for="link-url">Web app address, or a link copied from a connected device</label>
+      <input id="link-url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value=${url} onInput=${(e) => setUrl(e.target.value)} />
+      <label for="link-key">Password</label>
+      <input id="link-key" type="password" autocomplete="off" placeholder=${/#connect=/.test(url) ? 'Not needed: the link carries it' : 'The one you set in the script'} value=${key} onInput=${(e) => setKey(e.target.value)} />
+      <button type="submit" class="btn primary wide" disabled=${st.phase === 'syncing'}>${st.phase === 'syncing' ? 'Connecting…' : 'Connect the Sheet'}</button>
+      <button type="button" class="btn wide" aria-expanded=${help} onClick=${() => setHelp(!help)}>${help ? 'Hide the steps' : 'How to set this up (once, about five minutes)'}</button>
+      ${help && html`<ol class="steps">${SETUP_STEPS.map((t) => html`<li>${t}</li>`)}</ol>
+        <button type="button" class="btn wide" onClick=${() => copyScript(setSaid)}>Copy the script</button>
+        <p class="meta">There is no sign-in and nothing expires. The address and the password together are the key to your Sheet's Blip tabs, so keep them to yourself.</p>`}
+      ${said && html`<p class="meta" role="status">${said}</p>`}
+    </form>`;
+}
+
+// Where "Talk to Claude" goes. Kept on this device, like the other preferences: the address is
+// the owner's own and has no place in the app's code.
+function ClaudeLink() {
+  const [v, setV] = useState(S.pref('claude') || '');
+  const [said, setSaid] = useState('');
+  const save = (e) => {
+    e.preventDefault();
+    const text = v.trim();
+    if (text && !/^(https:\/\/|claude:\/\/)\S+$/i.test(text)) return setSaid('That does not look like an address. It should start with https://');
+    S.setPref('claude', text); setSaid(''); toast(text ? 'Saved. “Talk to Claude” on Home opens it' : 'Removed');
+  };
+  return html`<div class="stack" id="claude-card">
+    <p class="meta para">Paste the address of the Claude project or chat you use for your money. “Talk to Claude” on Home then opens it. Kept on this device only.</p>
+    <form class="inline" onSubmit=${save}>
+      <label class="sr" for="claude-link">Address of your Claude project or chat</label>
+      <input id="claude-link" type="url" autocomplete="off" placeholder="https://claude.ai/…" value=${v} onInput=${(e) => { setV(e.target.value); setSaid(''); }} />
+      <button type="submit" class="btn primary">Save</button>
+    </form>
+    ${said && html`<p class="meta" role="status">${said}</p>`}
+  </div>`;
+}
+
+// A setting with two states, as a switch.
+function Switch({ id, on, label, onChange }) {
+  return html`<button type="button" id=${id} class="switchrow" role="switch" aria-checked=${on} onClick=${() => onChange(!on)}><span class="strong">${label}</span><span class="track" aria-hidden="true"></span></button>`;
+}
+
+export function Prefs() {
+  // Which version this device is actually running (the number of the offline cache in use).
+  const [version, setVersion] = useState('');
+  useEffect(() => { try { caches.keys().then((keys) => { const n = keys.map((k) => Number((/^blip-v(\d+)$/.exec(k) || [])[1])).filter(Boolean); if (n.length) setVersion(String(Math.max(...n))); }).catch(() => {}); } catch (e) { /* no cache storage here */ } }, []);
+  const [tab, setTab] = useState('general');
+  const [rate, setRate] = useState(S.hasRate() ? String(S.rateNow()) : '');
+  const [copied, setCopied] = useState('');
+  const [said, setSaid] = useState('');
+  const [sheetSaid, setSheetSaid] = useState('');
+  const real = S.mode() === 'real', link = S.link(), meta = S.syncMeta(), n = S.pendingCount();
   const count = S.transactions().length;
-  const copyText = async (text, done) => { try { await navigator.clipboard.writeText(text); setSaid(done); } catch (e) { setSaid('Copying was blocked by the browser.'); } };
-  const copyScript = async () => { try { const res = await fetch('./script/Code.gs'); await copyText(await res.text(), 'Script copied. Paste it into the Apps Script editor.'); } catch (e) { setSaid('Could not fetch the script. It is in the project under script/Code.gs.'); } };
+  const lastRate = S.lastRate(), dollars = S.accounts().some((a) => a.currency === 'USD');
+  const [checking, setChecking] = useState(false);
+  const [rateSaid, setRateSaid] = useState('');
+  const checkRate = async () => {
+    setChecking(true);
+    const n = await Rates.refresh(true);
+    setChecking(false);
+    const now = S.lastRate();
+    setRateSaid(n < 0 ? Rates.status() : n > 0 ? `Updated: ₹${now.usd_inr} for ${F.dayLong(now.date)}${n > 1 ? `, and ${n - 1} earlier ${n === 2 ? 'day' : 'days'} filled in` : ''}.` : 'Already up to date.');
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(S.ledgerCsv()); setCopied('Copied. Paste it into a spreadsheet.'); }
+    catch (e) { setCopied('Copying was blocked by the browser.'); }
+  };
   const pickFile = async (e) => {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
@@ -1718,96 +1805,34 @@ function DataCard() {
       toast(r.added || !r.updated ? `Imported ${F.count(r.added, 'transaction')}` : `Updated ${F.count(r.updated, 'transaction')}`);
     } catch (err) { setSaid(err instanceof SyntaxError ? 'That file is not readable as an import file.' : err.message); }
   };
-  const importer = html`<label class="btn wide filebtn"><input class="sr" id="import-file" type="file" accept=".json,application/json" onChange=${pickFile} />Import a file</label>`;
-  const form = html`<form class="form" onSubmit=${(e) => { e.preventDefault(); Sync.connect(url, key); }}>
-      <label for="link-url">Web app address, or a link copied from a connected device</label>
-      <input id="link-url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value=${url} onInput=${(e) => setUrl(e.target.value)} />
-      <label for="link-key">Password</label>
-      <input id="link-key" type="password" autocomplete="off" placeholder=${/#connect=/.test(url) ? 'Not needed: the link carries it' : 'The one you set in the script'} value=${key} onInput=${(e) => setKey(e.target.value)} />
-      <button type="submit" class="btn primary wide" disabled=${st.phase === 'syncing'}>${st.phase === 'syncing' ? 'Connecting…' : 'Connect the Sheet'}</button>
-      <button type="button" class="btn wide" aria-expanded=${help} onClick=${() => setHelp(!help)}>${help ? 'Hide the steps' : 'How to set this up (once, about five minutes)'}</button>
-      ${help && html`<ol class="steps">${SETUP_STEPS.map((t) => html`<li>${t}</li>`)}</ol>
-        <button type="button" class="btn wide" onClick=${copyScript}>Copy the script</button>
-        <p class="meta">There is no sign-in and nothing expires. The address and the password together are the key to your Sheet's Blip tabs, so keep them to yourself.</p>`}
-    </form>`;
-  return html`<section class="card datacard">
-    <h2>Your data</h2>
-    ${!real && html`<p class="meta para">You are looking at sample data. Bring in your own by importing a file, connecting your Google Sheet, or both. Either one replaces the sample data on this device.</p>${form}${importer}`}
-    ${real && !link && html`<p class="meta para">${F.count(count, 'transaction')} on this device only. Nothing is backed up and Claude cannot see it until you connect your Sheet.</p>${form}${importer}`}
-    ${real && link && html`
-      <p class="meta para">${st.phase === 'syncing' ? (st.message || 'Syncing…')
-        : n ? `${n} ${n === 1 ? 'change is' : 'changes are'} waiting to upload.`
-        : meta.lastSyncAt ? `Up to date. Last synced ${F.dayLabel(S.dayKey(meta.lastSyncAt))} at ${F.timeLabel(meta.lastSyncAt)}.` : 'Connected. Not synced yet.'}${link.title ? ` Sheet: ${link.title}.` : ''}</p>
-      <button type="button" class="btn wide" disabled=${st.phase === 'syncing'} onClick=${() => Sync.sync()}>Sync now</button>
-      ${link.sheet && html`<a class="btn wide" href=${link.sheet} target="_blank" rel="noopener">Open the Sheet</a>`}
-      <button type="button" class="btn wide" onClick=${() => copyText(Sync.deviceLink(), 'Link copied. Open it on the other device. It carries your password, so do not share it.')}>Copy a link for another device</button>
-      <button type="button" class="btn wide" id="copy-script" onClick=${copyScript}>Copy the script (to update it in your Sheet)</button>
-      ${importer}`}
-    ${st.message && st.phase !== 'syncing' && html`<p class=${st.phase === 'error' || st.phase === 'key' ? 'error' : 'meta'} role="status">${st.message}</p>`}
-    ${said && html`<p class="meta" role="status">${said}</p>`}
-    ${real && meta.skipped.length > 0 && html`<div class="stack">
-      <p class="error">${meta.skipped.length} ${meta.skipped.length === 1 ? 'row' : 'rows'} in the Sheet could not be read and ${meta.skipped.length === 1 ? 'is' : 'are'} left out here:</p>
-      ${meta.skipped.slice(0, 8).map((k) => html`<p class="meta">${k.tab}, row ${k.row}: ${k.reason}</p>`)}
-      ${meta.skipped.length > 8 && html`<p class="meta">and ${meta.skipped.length - 8} more.</p>`}
-    </div>`}
-    ${real && html`<${ConfirmButton} cls="btn danger wide"
-      label=${link ? 'Disconnect and go back to sample data' : 'Erase this device and go back to sample data'}
-      confirmLabel=${!link ? `Tap again: ${F.count(count, 'transaction')} on this device will be erased` : n ? `Tap again: ${n} unsynced ${n === 1 ? 'change' : 'changes'} will be lost` : 'Tap again to disconnect'}
-      onConfirm=${() => Sync.disconnect()} />`}
-  </section>`;
-}
-
-// Where "Talk to Claude" goes. Kept on this device, like the other preferences: the address is
-// the owner's own and has no place in the app's code.
-function ClaudeLinkCard() {
-  const [v, setV] = useState(S.pref('claude') || '');
-  const [said, setSaid] = useState('');
-  const save = (e) => {
-    e.preventDefault();
-    const text = v.trim();
-    if (text && !/^(https:\/\/|claude:\/\/)\S+$/i.test(text)) return setSaid('That does not look like an address. It should start with https://');
-    S.setPref('claude', text); setSaid(text ? 'Saved. “Talk to Claude” on Home opens it.' : 'Removed.');
-  };
-  return html`<section class="card" id="claude-card">
-    <${CardHead} title="Talk to Claude" />
-    <p class="meta para">Paste the address of the Claude project or chat you use for your money. “Talk to Claude” on Home then opens it. Kept on this device only.</p>
-    <form class="inline" onSubmit=${save}>
-      <label class="sr" for="claude-link">Address of your Claude project or chat</label>
-      <input id="claude-link" type="url" autocomplete="off" placeholder="https://claude.ai/…" value=${v} onInput=${(e) => { setV(e.target.value); setSaid(''); }} />
-      <button type="submit" class="btn primary">Save</button>
-    </form>
-    ${said && html`<p class="meta" role="status">${said}</p>`}
-  </section>`;
-}
-
-export function Prefs() {
-  // Which version this device is actually running (the number of the offline cache in use).
-  const [version, setVersion] = useState('');
-  useEffect(() => { try { caches.keys().then((keys) => { const n = keys.map((k) => Number((/^blip-v(\d+)$/.exec(k) || [])[1])).filter(Boolean); if (n.length) setVersion(String(Math.max(...n))); }).catch(() => {}); } catch (e) { /* no cache storage here */ } }, []);
-  const [rate, setRate] = useState(S.hasRate() ? String(S.rateNow()) : '');
-  const [copied, setCopied] = useState('');
-  const real = S.mode() === 'real';
-  const lastRate = S.lastRate(), dollars = S.accounts().some((a) => a.currency === 'USD');
-  const [checking, setChecking] = useState(false);
-  const [rateSaid, setRateSaid] = useState('');
-  const checkRate = async () => {
-    setChecking(true);
-    const n = await Rates.refresh(true);
-    setChecking(false);
-    const now = S.lastRate();
-    setRateSaid(n < 0 ? Rates.status() : n > 0 ? `Updated: ₹${now.usd_inr} for ${F.dayLong(now.date)}${n > 1 ? `, and ${n - 1} earlier ${n === 2 ? 'day' : 'days'} filled in` : ''}.` : 'Already up to date.');
-  };
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(S.ledgerCsv()); setCopied('Copied. Paste it into a spreadsheet.'); }
-    catch (e) { setCopied('Copying was blocked by the browser.'); }
-  };
+  // Set-up that is still missing comes to the top of the page, and leaves once it is done.
+  const needSheet = !(real && link), needClaude = !claudeLink();
   return html`<div class="view narrow">
     <${Header} title="Preferences" back="#home" />
 
-    <${DataCard} />
+    <${SyncLine} />
 
-    <section class="card" id="rate-card">
-      <h2>Exchange rate</h2>
+    ${(needSheet || needClaude) && html`<section class="card" id="setup-card">
+      <${CardHead} title="Finish setting up" />
+      ${needSheet && html`<div class="stack">
+        <span class="strong">Connect your Sheet</span>
+        ${!real && html`<p class="meta para">You are looking at sample data. Bring in your own by connecting your Google Sheet, or by importing a file (under Data). Either one replaces the sample data on this device.</p>`}
+        <${ConnectForm} />
+      </div>`}
+      ${needClaude && html`<div class="stack"><span class="strong">Talk to Claude</span><${ClaudeLink} /></div>`}
+    </section>`}
+
+    <${Seg} small tabs id="prefs-tabs" options=${[['general', 'General'], ['sheet', 'Sheet'], ['data', 'Data']]} value=${tab} onPick=${setTab} />
+
+    <div class="stack gap" id="prefs-general" hidden=${tab !== 'general'}>
+      <section class="card">
+        <${CardHead} title="Blip's voice" />
+        <${Switch} id="voice" on=${V.playful()} label="With character" onChange=${(on) => S.setPref('voice', on ? 'playful' : 'plain')} />
+        <p class="meta">${V.playful() ? 'Blip comments on what it sees: a line on Home, a remark when you save. Every line is built from your numbers.' : 'Blip states the figures and nothing else.'}</p>
+        <p class="voicesample"><${Mark} size=${18} tone=${V.mood().tone} />${V.mood().line}</p>
+      </section>
+      <section class="card" id="rate-card">
+        <h2>Exchange rate</h2>
       ${lastRate ? html`<div class="between end">
           <div class="stack"><span class="num xl">₹${lastRate.usd_inr}</span><span class="meta">per dollar · ${lastRate.source === 'auto' ? 'fetched' : 'set by hand'} for ${F.dayLong(lastRate.date)}</span></div>
           ${real && dollars && html`<button type="button" class="btn" disabled=${checking} onClick=${checkRate}>${checking ? 'Checking…' : 'Check now'}</button>`}
@@ -1818,24 +1843,44 @@ export function Prefs() {
         <label for="pref-rate" class="meta">Set by hand</label>
         <input id="pref-rate" type="number" step="0.01" min="1" value=${rate} onInput=${(e) => setRate(e.target.value)} /><button type="submit" class="btn">Save</button>
       </form>
-    </section>
+      </section>
+      ${!needClaude && html`<section class="card"><${CardHead} title="Talk to Claude" /><${ClaudeLink} /></section>`}
+    </div>
 
-    <section class="card">
-      <h2>On this device</h2>
-      <p class="meta para">${real ? 'A copy of your Sheet, so the app opens and records instantly and works offline' : 'Sample data, kept in this browser only'}: ${S.transactions().length} transactions, stored as ${S.ledgerRowCount()} ledger rows.</p>
-      <button type="button" class="btn wide" onClick=${copy}>Copy ledger as CSV</button>
-      ${copied && html`<p class="meta" role="status">${copied}</p>`}
-      ${!real && html`<${ConfirmButton} label="Reset the sample data" confirmLabel="Tap again to erase and reset" onConfirm=${() => S.resetToSample()} cls="btn danger wide" />`}
-    </section>
+    <div class="stack gap" id="prefs-sheet" hidden=${tab !== 'sheet'}>
+      <section class="card">
+        <h2>Your Sheet</h2>
+        ${real && link ? html`
+          <p class="meta para">Everything Blip records is kept in your Google Sheet${link.title ? `, “${link.title}”` : ''}. This device holds a copy so the app opens instantly and works offline.</p>
+          ${link.sheet && html`<a class="btn wide" href=${link.sheet} target="_blank" rel="noopener">Open the Sheet</a>`}
+          <button type="button" class="btn wide" onClick=${() => copyTo(Sync.deviceLink(), 'Link copied. Open it on the other device. It carries your password, so do not share it.', setSheetSaid)}>Copy a link for another device</button>
+          <button type="button" class="btn wide" id="copy-script" onClick=${() => copyScript(setSheetSaid)}>Copy the script (to update it in your Sheet)</button>
+          ${sheetSaid && html`<p class="meta" role="status">${sheetSaid}</p>`}`
+        : html`<p class="meta para">No Sheet is connected. Connect one under “Finish setting up” at the top of this page.</p>`}
+        ${real && meta.skipped.length > 0 && html`<div class="stack">
+          <p class="error">${meta.skipped.length} ${meta.skipped.length === 1 ? 'row' : 'rows'} in the Sheet could not be read and ${meta.skipped.length === 1 ? 'is' : 'are'} left out here:</p>
+          ${meta.skipped.slice(0, 8).map((k) => html`<p class="meta">${k.tab}, row ${k.row}: ${k.reason}</p>`)}
+          ${meta.skipped.length > 8 && html`<p class="meta">and ${meta.skipped.length - 8} more.</p>`}
+        </div>`}
+        ${real && link && html`<${ConfirmButton} cls="btn danger wide" label="Disconnect and go back to sample data"
+          confirmLabel=${n ? `Tap again: ${n} unsynced ${n === 1 ? 'change' : 'changes'} will be lost` : 'Tap again to disconnect'} onConfirm=${() => Sync.disconnect()} />`}
+      </section>
+    </div>
 
-    <${ClaudeLinkCard} />
+    <div class="stack gap" id="prefs-data" hidden=${tab !== 'data'}>
+      <section class="card">
+        <h2>On this device</h2>
+        <p class="meta para">${real ? (link ? 'A copy of your Sheet' : 'Your data, on this device only') : 'Sample data, kept in this browser only'}: ${count} transactions, stored as ${S.ledgerRowCount()} ledger rows.</p>
+        <label class="btn wide filebtn"><input class="sr" id="import-file" type="file" accept=".json,application/json" onChange=${pickFile} />Import a file</label>
+        ${said && html`<p class="meta" role="status">${said}</p>`}
+        <button type="button" class="btn wide" onClick=${copy}>Copy ledger as CSV</button>
+        ${copied && html`<p class="meta" role="status">${copied}</p>`}
+        ${!real && html`<${ConfirmButton} label="Reset the sample data" confirmLabel="Tap again to erase and reset" onConfirm=${() => S.resetToSample()} cls="btn danger wide" />`}
+        ${real && !link && html`<${ConfirmButton} cls="btn danger wide" label="Erase this device and go back to sample data"
+          confirmLabel=${`Tap again: ${F.count(count, 'transaction')} on this device will be erased`} onConfirm=${() => Sync.disconnect()} />`}
+      </section>
+    </div>
 
-    <section class="card">
-      <${CardHead} title="Blip's voice" />
-      <${Seg} small tabs id="voice" options=${[['playful', 'With character'], ['plain', 'Just the facts']]} value=${V.playful() ? 'playful' : 'plain'} onPick=${(v) => S.setPref('voice', v)} />
-      <p class="meta">${V.playful() ? 'Blip comments on what it sees: a line on Home, a remark when you save. Every line is built from your numbers.' : 'Blip states the figures and nothing else.'}</p>
-      <p class="voicesample"><${Mark} size=${18} tone=${V.mood().tone} />${V.mood().line}</p>
-    </section>
     <section class="about"><${Mark} size=${36} /><div class="stack"><span class="strong">Blip</span><span class="meta">Every expense is a blip. <a class="inlinelink" href="./privacy.html">Privacy</a> · Pictures from <a class="inlinelink" href="https://www.thiings.co" target="_blank" rel="noopener">thiings.co</a>${version && html` · <span id="app-version">Version ${version}</span>`}</span></div></section>
   </div>`;
 }

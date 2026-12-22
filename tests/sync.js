@@ -86,7 +86,7 @@ const upToDate = (p) => p.waitForFunction(() => /Up to date/.test(document.query
 async function connect(p, password = google.password) {
   await p.fill('#link-url', URL_OK); await p.fill('#link-key', password);
   await p.click('.btn:has-text("Connect the Sheet")');
-  await p.waitForSelector('.btn:has-text("Open the Sheet")', { timeout: 8000 });
+  await p.waitForSelector('#sync-now', { timeout: 8000 });
   await upToDate(p);
 }
 async function addAccount(p, name, balance) {
@@ -214,7 +214,7 @@ const text = (p) => p.textContent('main');
   const deviceLink = await a.evaluate(async () => (await import('./js/sync.js')).deviceLink());
   const b = await device(browser, base);
   await b.goto(deviceLink);
-  await b.waitForSelector('.btn:has-text("Open the Sheet")', { timeout: 8000 });
+  await b.waitForSelector('#sync-now', { timeout: 8000 });
   await upToDate(b);
   check(!b.url().includes('connect='), 'the device link is taken out of the address bar once used');
   await b.goto(base + '#activity');
@@ -298,7 +298,7 @@ const text = (p) => p.textContent('main');
   const e2 = await device(browser, base);
   await e2.fill('#link-url', await a.evaluate(async () => (await import('./js/sync.js')).deviceLink()));
   await e2.click('.btn:has-text("Connect the Sheet")');
-  await e2.waitForSelector('.btn:has-text("Open the Sheet")', { timeout: 8000 });
+  await e2.waitForSelector('#sync-now', { timeout: 8000 });
   await e2.goto(base + '#activity');
   check((await text(e2)).includes('While locked out'), 'a device link pasted as the address connects the device');
 
@@ -363,7 +363,7 @@ const text = (p) => p.textContent('main');
   // 9. Disconnecting returns to sample data and leaves the Sheet alone.
   const rowsBefore = ledgerRows().length;
   await c.goto(base + '#prefs');
-  await c.click('.btn.danger'); await c.click('.btn.danger');
+  await c.click('#prefs-tabs button:has-text("Sheet")'); await c.click('.btn.danger'); await c.click('.btn.danger');
   await c.waitForSelector('.btn:has-text("Connect the Sheet")');
   check(ledgerRows().length === rowsBefore && /sample data/.test(await text(c)), 'disconnecting does not change the Sheet');
 

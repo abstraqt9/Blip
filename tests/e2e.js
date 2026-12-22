@@ -359,11 +359,11 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await save();
   check(/of the month|of the day|number \d+/.test(await p.locator('.toast').last().textContent()), 'saving an expense can earn a remark built from the ledger');
   await p.goto(base + '#prefs'); await p.waitForSelector('#voice');
-  await p.click('#voice button:has-text("Just the facts")');
+  await p.click('#voice');
   await p.goto(base + '#home'); await p.waitForSelector('.moodline');
   const plain = (await p.textContent('.moodline')).trim();
   check(plain !== lively && /\d|Nothing|No /.test(plain), 'the voice can be switched to plain facts');
-  await p.goto(base + '#prefs'); await p.click('#voice button:has-text("With character")');
+  await p.goto(base + '#prefs'); await p.click('#voice');
 
   // A loan written off shows on the person's card, and a screen that fails does not freeze the app.
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.saveTransaction({ ts: S.isoLocal(new Date()), type: 'expense', amount: 400, currency: 'INR', account: 'zoya', category: 'other', note: 'Written off: cab share' }); });
@@ -497,6 +497,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   const budgetNow = () => p.evaluate(async () => { const S = await import('./js/store.js'); const s = S.monthStats(S.currentMonth()); return { spent: s.spent, budgeted: s.budgeted, outside: s.outside, n: s.outsideCount, today: S.dayStats(S.today()).budgeted }; });
   // Bundles made by earlier checks cover today, and a bundle keeps its days out of the budget: clear them first.
   await p.evaluate(async () => { const S = await import('./js/store.js'); const t = S.today(); S.bundles().filter((b) => b.from <= t && t <= b.to).forEach((b) => S.archiveBundle(b)); });
+  const near = (x, y) => Math.abs(x - y) < 0.005;   // sums of rupees and converted dollars are not exact
   const bud0 = await budgetNow();
   await p.goto(base + '#home');
   await p.click('.fab');
@@ -508,13 +509,13 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(/Left out · set for this one/.test(await p.textContent('#tx-budget')), 'one expense can be left out of the budget');
   await save();
   const bud1 = await budgetNow();
-  check(bud1.spent - bud0.spent === 9000 && bud1.budgeted === bud0.budgeted && bud1.outside - bud0.outside === 9000 && bud1.n === bud0.n + 1, 'it is still spending, and the budget does not count it');
+  check(near(bud1.spent - bud0.spent, 9000) && near(bud1.budgeted, bud0.budgeted) && near(bud1.outside - bud0.outside, 9000) && bud1.n === bud0.n + 1, 'it is still spending, and the budget does not count it');
   await p.goto(base + '#budgets'); await p.waitForSelector('#budget-outside');
   check(new RegExp(`^${bud0.n + 1} expenses? left out of the budget`).test(await p.textContent('#budget-outside')) && (await p.textContent('#budget-outside')).includes((bud0.outside + 9000).toLocaleString('en-IN')), 'the Budgets screen says what is left out');
   await p.click('#budget-outside'); await p.waitForSelector('.daylist');
   check((await p.locator('.daylist .row.tx').count()) === bud0.n + 1 && /Exam fee test/.test(await p.textContent('.daylist')), 'and shows those entries on their own');
   await p.click('.daylist .row.tx:has-text("Exam fee test")'); await p.click('#tx-budget'); await save();
-  check((await budgetNow()).budgeted - bud0.budgeted === 9000, 'an entry can be put back inside the budget');
+  check(near((await budgetNow()).budgeted - bud0.budgeted, 9000), 'an entry can be put back inside the budget');
   await p.click('.chip:has-text("All")');
   await p.goto(base + '#categories'); await p.waitForSelector('h1');
   await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-budget button >> nth=1'); await p.click('.sheet button[type="submit"]');
@@ -557,6 +558,15 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('#act-sort'); await p.click('.selectopt:has-text("Oldest first")');
   check((await p.textContent('.dayhead >> nth=0')) !== firstDay && (await p.locator('.daylist.flat').count()) === 0, 'oldest first puts the month\'s first day on top');
   await p.click('#act-sort'); await p.click('.selectopt:has-text("Newest first")');
+  // Preferences: whatever set-up is missing sits at the top; the rest is behind three tabs.
+  await p.goto(base + '#prefs'); await p.waitForSelector('#prefs-tabs');
+  const prefs0 = await p.evaluate(() => { const vis = (sel) => { const e = document.querySelector(sel); return !!e && e.getBoundingClientRect().height > 0; }; const top = (sel) => document.querySelector(sel).getBoundingClientRect().top; return { setup: vis('#setup-card'), form: vis('#link-url'), above: top('#setup-card') < top('#prefs-tabs'), general: vis('#voice'), sheet: vis('#prefs-sheet'), data: vis('#import-file') || vis('#prefs-data'), claudeOnce: document.querySelectorAll('#claude-link').length }; });
+  check(prefs0.setup && prefs0.form && prefs0.above && prefs0.general && !prefs0.sheet && !prefs0.data && prefs0.claudeOnce === 1, 'Preferences opens on General, with unfinished set-up above the tabs: ' + JSON.stringify(prefs0));
+  await p.click('#prefs-tabs button:has-text("Data")');
+  check(await p.isVisible('#prefs-data') && !(await p.isVisible('#voice')) && /Import a file/.test(await p.textContent('#prefs-data')) && /Reset the sample data/.test(await p.textContent('#prefs-data')), 'the Data tab holds import, export and reset');
+  await p.click('#prefs-tabs button:has-text("Sheet")');
+  check(await p.isVisible('#prefs-sheet') && /No Sheet is connected/.test(await p.textContent('#prefs-sheet')), 'the Sheet tab says so when nothing is connected');
+
   // No screen may make the window itself scroll: only the page inside it does. (Preferences once
   // did, through hidden labels placed against the whole document.)
   const tall = [];
