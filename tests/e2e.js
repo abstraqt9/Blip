@@ -357,6 +357,34 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check((await p.getAttribute('#tx-refund', 'aria-checked')) === 'true', 'a refund opens for editing as a refund');
   await p.click('.sheet [aria-label="Close"]');
 
+  // A business cost is the mirror: money out that lowers income and is not spending.
+  const stat2 = () => p.evaluate(async () => { const S = await import('./js/store.js'); const m = S.monthStats(S.currentMonth()); return { spent: Math.round(m.spent), income: Math.round(m.income), earned: Math.round(m.earned), costs: Math.round(m.costs), budgeted: Math.round(m.budgeted) }; });
+  const nwCost = num(await hero()), bc0 = await stat2();
+  await p.click('.fab');
+  await p.click('.sheet .seg button:has-text("Income")');
+  for (const k of ['4', '0', '0']) await key(k);
+  await p.click('.field:has-text("Category")'); await p.click('.picker .row:has-text("Stipend")');
+  await p.click('.field:has-text("Into")'); await p.click('.picker .row:has-text("Main Savings")');
+  await p.click('.morebtn');
+  await p.click('#tx-cost');
+  check((await p.textContent('.bignum')).includes('−') && /Paid from/.test(await p.textContent('.sheet .fields')), 'a business cost shows as money going out, paid from an account');
+  await p.fill('#tx-note', 'Cost test');
+  await save();
+  const bc1 = await stat2();
+  check(nwCost - num(await hero()) === 400, 'a business cost lowers net worth by its amount');
+  check(bc1.spent === bc0.spent && bc1.budgeted === bc0.budgeted && bc0.income - bc1.income === 400 && bc1.costs - bc0.costs === 400 && bc1.earned === bc0.earned, 'a business cost lowers income, leaves what was earned on show, and is not spending: ' + JSON.stringify([bc0, bc1]));
+  await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
+  check(/earned/.test(await p.textContent('#act-costs')) && /400 costs/.test(await p.textContent('#act-costs')), 'Activity says what was earned and what it cost beside the income figure');
+  await p.click('.chip:has-text("Income")');
+  const costRow = await p.textContent('.row.tx:has-text("Cost test")');
+  check(/Business cost/.test(costRow) && /−₹400/.test(costRow), 'a business cost is listed under Income, as a minus: ' + costRow.slice(0, 80));
+  await p.click('.row.tx:has-text("Cost test")');
+  check((await p.getAttribute('#tx-cost', 'aria-checked')) === 'true' && /Income/.test(await p.textContent('.sheet .seg button[aria-pressed="true"], .sheet .seg button.on')), 'a business cost opens for editing as one');
+  await p.click('.btn.danger'); await p.click('.btn.danger');
+  const bc2 = await stat2();
+  check(bc2.income === bc0.income && bc2.costs === bc0.costs, 'deleting it restores income');
+  await p.click('#act-reset'); await p.goto(base + '#home'); await p.waitForSelector('.hero');
+
   // Blip's voice: a line on Home, a remark on saving, and a switch to turn the character off.
   await p.goto(base + '#home'); await p.waitForSelector('.moodline');
   const lively = (await p.textContent('.moodline')).trim();

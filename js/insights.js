@@ -63,10 +63,12 @@ export function goalStatus(g) {
 
   if (g.kind === 'earn') {
     // Income arrives in lumps, so being behind an even pace mid-month means little: only call it late on.
-    const got = S.monthStats(month).income, daysIn = S.daysInMonth(month);
+    // Measured after business costs (the owner's choice): what the work brought in, not what was billed.
+    const ms = S.monthStats(month), got = ms.income, daysIn = S.daysInMonth(month);
+    const after = ms.costs > 0 ? ` after ${F.rupees(ms.costs)} costs` : '';
     const state = got >= g.limit ? 'ahead' : dom >= 22 && got < 0.75 * g.limit ? 'behind' : 'level';
     return { state, share: Math.min(1, got / g.limit), mark: dom / daysIn, amount: Math.max(0, g.limit - got), earn: true,
-      line: got >= g.limit ? `${F.rupees(got)} earned this month, ${F.rupees(got - g.limit)} past the goal` : `${F.rupees(got)} of ${F.rupees(g.limit)} earned this month, ${F.rupees(g.limit - got)} to go` };
+      line: got >= g.limit ? `${F.rupees(got)} earned this month${after}, ${F.rupees(got - g.limit)} past the goal` : `${F.rupees(got)} of ${F.rupees(g.limit)} earned this month${after}, ${F.rupees(g.limit - got)} to go` };
   }
 
   if (g.kind === 'less') {

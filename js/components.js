@@ -151,21 +151,21 @@ export function txView(t) {
   if (t.type === 'set') {
     return { title: t.note || 'Balance set', meta: `${accName} · balance from here on`, amount: F.money(t.amount, t.currency), sub: '', positive: false, tone: '', emoji: DEFAULT_PIC.set, color: 'var(--muted)', icon: 'dot' };
   }
-  if (t.type === 'expense' || t.type === 'income' || t.type === 'refund') {
+  if (t.type === 'expense' || t.type === 'income' || t.type === 'refund' || t.type === 'cost') {
     const c = S.category(t.category);
     const sub = t.subcategory && S.subcategory(t.category, t.subcategory);
     const path = [c ? c.name : 'Uncategorised', sub ? sub.name : ''].filter(Boolean).join(' › ');
-    const back = t.type === 'refund';
+    const back = t.type === 'refund', cost = t.type === 'cost', outward = t.type === 'expense' || cost;
     return {
-      title: t.note || (back ? 'Refund' : sub ? sub.name : c ? c.name : 'Transaction'),
-      meta: [back ? 'Refund' : '', path, t.place, accName, (() => { const b = S.bundleOf(t); return b ? `${named(b.icon) ? '' : b.icon || ''} ${b.name}`.trim() : ''; })(), hiddenTags(t)].filter(Boolean).join(' · '),
-      amount: F.money(t.type === 'expense' ? -t.amount : t.amount, t.currency, { sign: 'always' }),
+      title: t.note || (back ? 'Refund' : cost ? 'Business cost' : sub ? sub.name : c ? c.name : 'Transaction'),
+      meta: [back ? 'Refund' : cost ? 'Business cost' : '', path, t.place, accName, (() => { const b = S.bundleOf(t); return b ? `${named(b.icon) ? '' : b.icon || ''} ${b.name}`.trim() : ''; })(), hiddenTags(t)].filter(Boolean).join(' · '),
+      amount: F.money(outward ? -t.amount : t.amount, t.currency, { sign: 'always' }),
       sub: approx,
-      positive: t.type !== 'expense',
-      tone: t.type === 'expense' ? 'out' : 'pos',   // the amount's colour: money spent, or money received
+      positive: !outward,
+      tone: outward ? 'out' : 'pos',   // the amount's colour: money spent, or money received
       emoji: firstIcon(sub && sub.icon, c && c.icon),
-      color: t.type === 'income' ? 'var(--accent)' : (c && c.color) || 'var(--muted)',
-      icon: t.type === 'income' ? 'income' : (PATHS[t.category] ? t.category : 'dot'),
+      color: t.type === 'income' || cost ? 'var(--accent)' : (c && c.color) || 'var(--muted)',
+      icon: t.type === 'income' || cost ? 'income' : (PATHS[t.category] ? t.category : 'dot'),
     };
   }
   const d = S.describe(t);

@@ -692,7 +692,7 @@ function refile(file) {
     state.ledger.push(moved); live.set(moved.id, moved);
     result.moved++; if (flag) result.flagged++;
   };
-  const filed = (t) => t.type === 'expense' || t.type === 'refund' || t.type === 'income';
+  const filed = (t) => t.type === 'expense' || t.type === 'refund' || t.type === 'income' || t.type === 'cost';
   for (const [id, fc, fs, tc, ts, flag] of entries) {
     const cur = live.get(id);
     if (!cur || !filed(cur)) { result.missing++; continue; }
@@ -842,7 +842,7 @@ export function statusRows(ledgerRows) {
   put('month:spent', stats.spent, 'all spending this month, refunds taken off');
   put('month:counted', stats.budgeted, 'the part of it the monthly budget counts');
   put('month:outside', stats.outside, 'the part the monthly budget leaves out');
-  put('month:income', stats.income, 'income this month');
+  put('month:income', stats.income, 'income this month, business costs taken off');
   put('budget', budget, 'the monthly budget (0 means none is set)');
   if (budget > 0) put('budget:left', budget - stats.budgeted, 'the budget less what it counts');
   put('to_check', flagged().length, 'entries flagged for the owner to check');
@@ -866,7 +866,7 @@ export function commitPush(result) {
 
 // What one row does to the balances.
 function apply(bal, t) {
-  if (t.type === 'expense') bal[t.account] -= t.amount;
+  if (t.type === 'expense' || t.type === 'cost') bal[t.account] -= t.amount;
   else if (t.type === 'income' || t.type === 'refund') bal[t.account] += t.amount;
   else if (t.type === 'set') bal[t.account] = t.amount;      // the real balance was known: start again from it
   else if (t.type === 'transfer') {
@@ -912,7 +912,8 @@ export function netWorth(until) {
 export function monthStats(month) {
   return cached('month:' + month, () => {
     // budgeted: the part of `spent` the monthly budget counts. outside: the part it leaves out.
-    const out = { spent: 0, income: 0, byCat: {}, bySub: {}, byClass: { need: 0, want: 0, '': 0 }, count: 0, budgeted: 0, outside: 0, outsideCount: 0 };
+    // income: what was earned less what earning it cost. earned and costs are its two halves.
+    const out = { spent: 0, income: 0, earned: 0, costs: 0, byCat: {}, bySub: {}, byClass: { need: 0, want: 0, '': 0 }, count: 0, budgeted: 0, outside: 0, outsideCount: 0 };
     for (const t of transactions()) {
       if (monthKey(t.ts) !== month) continue;
       const v = toInr(t.amount, t.currency, dayKey(t.ts));
@@ -932,7 +933,9 @@ export function monthStats(month) {
         out.byCat[t.category] = (out.byCat[t.category] || 0) - v;
         const k = t.category + '/' + t.subcategory;
         out.bySub[k] = (out.bySub[k] || 0) - v;
-      } else if (t.type === 'income') out.income += v;
+      } else if (t.type === 'income') { out.income += v; out.earned += v; }
+      // A business cost: money out that earning the income took. Income falls; it is not spending.
+      else if (t.type === 'cost') { out.income -= v; out.costs += v; }
     }
     return out;
   });

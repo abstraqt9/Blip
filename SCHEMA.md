@@ -22,13 +22,13 @@ are equal, the lower one in the tab).
 |---|---|---|
 | `id` | text | Unique per transaction, chosen by whoever writes the row (8 random letters/digits). |
 | `ts` | `YYYY-MM-DDTHH:MM` | When it happened, local time. If the time of day is not known, write `00:00`: exactly midnight means "time unknown" and is left out when the app looks for time-of-day habits. |
-| `type` | `expense` \| `income` \| `transfer` \| `refund` \| `set` | See "How each type moves money". |
+| `type` | `expense` \| `income` \| `transfer` \| `refund` \| `cost` \| `set` | See "How each type moves money". |
 | `amount` | number > 0 | Always positive, in `currency`. Direction comes from `type`. |
 | `currency` | `INR` \| `USD` | Currency of `account`. |
-| `account` | account id | Expense: paid from. Income and refund: received into. Transfer: sent from. |
+| `account` | account id | Expense and cost: paid from. Income and refund: received into. Transfer: sent from. |
 | `to_account` | account id or blank | Transfer only: received into. |
 | `to_amount` | number or blank | Transfer between currencies only: what arrived, in the receiving account's currency. |
-| `category` | category id or blank | Expense, income and refund only. Top-level category. For a refund, the category of the expense it reverses. |
+| `category` | category id or blank | Expense, income, refund and cost only. Top-level category. For a refund, the category of the expense it reverses. For a cost, an income category. |
 | `subcategory` | category id or blank | Optional child of `category`. |
 | `note` | text | Free text. |
 | `tags` | text | Comma-separated, lower-case, no `#`. |
@@ -49,6 +49,7 @@ are equal, the lower one in the tab).
 | `income` | + amount | — | rises |
 | `transfer` | − amount | + `to_amount` (or amount) | unchanged, apart from the exchange rate |
 | `refund` | + amount | — | rises |
+| `cost` | − amount | — | falls |
 | `set` | becomes amount | — | changes by the difference |
 
 A `set` row says: at this moment the balance of `account` is `amount` (which
@@ -62,6 +63,14 @@ A refund is money coming back for an earlier expense. It lowers spending in
 its `category` for the month it arrives in and is never counted as income, so
 category totals and the savings rate stay honest. Day-by-day charts and
 expense counts leave refunds out.
+
+A cost is the mirror of a refund: money paid out in order to earn (a tool a
+freelancer pays for). It is filed under an income category, lowers income
+there for the month it is paid in, and is never counted as spending, so it
+touches neither the budget nor any spending total. Income is therefore what
+was earned less what earning it cost; the app shows the two halves beside the
+figure. Money a client pays back exactly is not a cost: that is lending
+(a transfer to a person). Something bought for oneself is an expense.
 
 ### Rows written with an assumption
 

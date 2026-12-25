@@ -50,7 +50,7 @@ The ledger has thousands of rows; reading all of it costs a lot. Read what the q
 **Balance of an account.** Start from its `opening` in `accounts`. Go through its transactions
 in `ts` order:
 
-- `expense`: subtract `amount`.
+- `expense`, `cost`: subtract `amount`.
 - `income`, `refund`: add `amount`.
 - `transfer` out of it: subtract `amount`. Into it: add `to_amount` if set, else `amount`.
 - `set`: the balance becomes `amount`. (Within the same minute, a `set` applies last.)
@@ -64,6 +64,10 @@ balance goes negative when the owner borrows: minus 500 means the owner owes the
 
 **Net worth.** The sum of every account's balance, people included (what the owner owes is
 already negative), with dollar balances valued at the latest rate in `rates`.
+
+**Income in a period.** Sum of `income` minus `cost` with `ts` in the period: what was earned
+less what earning it cost. When there are costs, give both halves ("₹40,000 earned, ₹6,000
+costs, ₹34,000 net"). A `cost` is never spending.
 
 **Spending in a period.** Sum of `expense` minus `refund` with `ts` in the period. A dollar
 amount is converted at the rate in force on its day: the latest `rates` row dated on or before

@@ -24,7 +24,7 @@ export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'go
 const lastCol = (tab) => String.fromCharCode(64 + TABLES[tab].cols.length);
 export const dataRange = (tab) => `${tab}!A2:${lastCol(tab)}`;
 
-const TYPES = ['expense', 'income', 'transfer', 'refund', 'set'];
+const TYPES = ['expense', 'income', 'transfer', 'refund', 'cost', 'set'];
 const CURRENCIES = ['INR', 'USD'];
 const KINDS = ['bank', 'cash', 'wallet', 'investment', 'receivable', 'payable'];
 
@@ -81,7 +81,7 @@ export function problem(tab, r, accountIds) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.updated_at)) r.updated_at += 'T00:00:00';
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.ts)) r.ts += 'T00:00';   // a bare date: the time of day is not known
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.ts)) return 'ts is not YYYY-MM-DDTHH:MM';
-    if (!TYPES.includes(r.type)) return `type "${r.type}" is not expense, income, transfer, refund or set`;
+    if (!TYPES.includes(r.type)) return `type "${r.type}" is not expense, income, transfer, refund, cost or set`;
     if (r.type === 'set' ? !Number.isFinite(r.amount) : !(Number.isFinite(r.amount) && r.amount > 0)) return r.type === 'set' ? 'amount is not a number' : 'amount is not a number above zero';
     if (!CURRENCIES.includes(r.currency)) return `currency "${r.currency}" is not INR or USD`;
     if (!accountIds.has(r.account)) return `account "${r.account}" is not in the accounts tab`;
@@ -191,14 +191,14 @@ export const SCHEMA_DOC = [
   ['ledger', '(rule)', 'append-only', 'Never edit or delete a row. To change a transaction, append a new row with the same id and a later updated_at. To remove it, append one with deleted TRUE. For each id, the row with the latest updated_at is the truth.'],
   ['ledger', 'id', 'text', 'Unique per transaction, chosen by whoever writes the row: 8 random lower-case letters and digits.'],
   ['ledger', 'ts', 'YYYY-MM-DDTHH:MM', 'When it happened, local time. If the time of day is not known, write 00:00: the app treats exactly midnight as "time unknown" when it looks for time-of-day habits.'],
-  ['ledger', 'type', 'expense | income | transfer | refund | set', 'Expense lowers the account. Income raises it. Transfer moves money from account to to_account and leaves net worth unchanged. Refund is money coming back for an earlier expense: it raises the account and lowers spending in its category, and is never counted as income.'],
+  ['ledger', 'type', 'expense | income | transfer | refund | cost | set', 'Expense lowers the account. Income raises it. Transfer moves money from account to to_account and leaves net worth unchanged. Refund is money coming back for an earlier expense: it raises the account and lowers spending in its category, and is never counted as income. Cost is its mirror, a business cost: money paid out to earn income. It lowers the account and lowers income in its (income) category, and is never counted as spending.'],
   ['ledger', 'amount', 'number above 0', 'Always positive, in the currency column. Direction comes from type. The one exception is type set, where amount is the balance itself and may be zero or negative.'],
   ['ledger', '(rule)', 'setting a balance', 'A row of type set says: at this moment the balance of account is amount. Entries dated after it add to or subtract from that figure; balances before it are untouched. Use it when the real balance is known (a bank statement, the market value of an investment) instead of inventing an income or expense to make the numbers agree. It is never spending or income.'],
   ['ledger', 'currency', 'INR | USD', 'Currency of the account column.'],
-  ['ledger', 'account', 'account id', 'Expense: paid from. Income and refund: received into. Transfer: sent from. Must exist in the accounts tab.'],
+  ['ledger', 'account', 'account id', 'Expense and cost: paid from. Income and refund: received into. Transfer: sent from. Must exist in the accounts tab.'],
   ['ledger', 'to_account', 'account id or blank', 'Transfer only: received into.'],
   ['ledger', 'to_amount', 'number or blank', "Transfer between currencies only: what arrived, in the receiving account's currency."],
-  ['ledger', 'category', 'category id or blank', 'Expense, income and refund only. A top-level category id. For a refund, the category of the expense it reverses.'],
+  ['ledger', 'category', 'category id or blank', 'Expense, income, refund and cost only. A top-level category id. For a refund, the category of the expense it reverses. For a cost, an income category: the income it is set against.'],
   ['ledger', 'subcategory', 'category id or blank', 'Optional child of category.'],
   ['ledger', 'note', 'text', 'Free text.'],
   ['ledger', 'tags', 'text', 'Comma-separated, lower-case, without the # sign.'],

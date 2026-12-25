@@ -85,13 +85,13 @@ Append one row to `ledger`. The columns:
 |---|---|
 | `id` | 8 random lower-case letters and digits, starting with a letter. New for every transaction. (This goes for every id you make in any tab: one that is all digits, or looks like `12e45678`, can be turned into a number by Sheets.) |
 | `ts` | When it happened, the owner's local time, `YYYY-MM-DDTHH:MM`. See "When" below. |
-| `type` | `expense`, `income`, `transfer`, `refund` or `set`. See "Which type". |
+| `type` | `expense`, `income`, `transfer`, `refund`, `cost` or `set`. See "Which type". |
 | `amount` | A number above zero, in the currency of `account`. Never negative: direction comes from `type`. |
 | `currency` | `INR` or `USD`: always the currency of `account`. |
-| `account` | Account id. Expense: paid from. Income, refund: received into. Transfer: sent from. |
+| `account` | Account id. Expense, cost: paid from. Income, refund: received into. Transfer: sent from. |
 | `to_account` | Transfer only: the account id it went to. Else blank. |
 | `to_amount` | Transfer between currencies only: what arrived, in the receiving account's currency. Else blank. |
-| `category` | Top-level category id: one of type `expense` for an expense or refund, of type `income` for income. Blank for transfers. |
+| `category` | Top-level category id: one of type `expense` for an expense or refund, of type `income` for income or a cost. Blank for transfers. |
 | `subcategory` | Sub-category id under that category, or blank. |
 | `note` | The thing itself in the owner's words, short: `brownie`, `auto to station`. Their notes are items, not shops. For what is not a purchase, what it was: `lent to Rohan`, `Upwork withdrawal`, `client payment`; for a refund, the item that came back (`tshirt`). |
 | `tags` | Comma-separated, no `#`, only if the owner gives a tag. |
@@ -135,6 +135,14 @@ replaces, and not later than now. One second after that version's stamp is alway
   there and is not income. The test: was the original outflow logged as an expense here? Look
   for it in the recent rows; if it is not there and they do not say it was logged, ask. If it
   never was (a tax refund on tax never logged), it is `income`.
+- **Money paid out in order to earn** (a tool or service their paid work needs) → `cost`, a
+  business cost: filed under an *income* category, paid from the account that paid. It lowers
+  income there and is never spending, so it stays out of the budget and every spending total.
+  Use it only where the owner's rules in the `claude` tab say so, or they call it a business
+  cost; otherwise an outflow is an `expense`. The test they chose: would this cost exist if
+  they stopped doing the paid work? If a purchase is part business and part personal, write
+  two rows with the split they gave (a `cost` and an `expense`), and say so in the reply.
+  Money a client pays back exactly is lending, not a cost.
 - **Money moved between their own accounts** (bank to wallet, bank to investments, a payout
   service to the bank) → `transfer`. It never counts as spending.
 - **Lending and borrowing** → `transfer` too, with the person as one side. This matters: money

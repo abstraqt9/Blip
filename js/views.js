@@ -62,7 +62,7 @@ function highlights(month) {
   const stats = S.monthStats(month);
   const big = S.largestExpense(month);
   if (big) out.push({ k: 'Biggest expense', v: F.rupees(big.value), d: `${txView(big.t).title} · ${F.shortDate(big.t.ts)}` });
-  if (stats.income > 0) out.push({ k: 'Savings rate', v: F.percent(Math.max(0, stats.income - stats.spent) / stats.income), d: `${F.rupees(stats.income - stats.spent)} kept of ${F.rupees(stats.income)}` });
+  if (stats.income > 0) out.push({ k: 'Savings rate', v: F.percent(Math.max(0, stats.income - stats.spent) / stats.income), d: `${F.rupees(stats.income - stats.spent)} kept of ${F.rupees(stats.income)}${stats.costs > 0 ? ' after costs' : ''}` });
   const days = S.monthDays(month).filter((d) => !d.future);
   if (days.length) out.push({ k: 'No-spend days', v: String(days.filter((d) => d.spent === 0).length), d: `of ${days.length} days so far` });
   const freq = new Map();
@@ -371,7 +371,7 @@ export function Home({ ui }) {
   }).filter((g) => g.count > 0);
   const empty = S.transactions().length === 0;
   const flow = [];
-  for (let i = 5; i >= 0; i--) { const m = S.shiftMonth(month, -i); const st = S.monthStats(m); flow.push({ m, label: F.monthShort(m).slice(0, 1), name: F.monthLabel(m), a: st.income, b: st.spent }); }
+  for (let i = 5; i >= 0; i--) { const m = S.shiftMonth(month, -i); const st = S.monthStats(m); flow.push({ m, label: F.monthShort(m).slice(0, 1), name: F.monthLabel(m), a: st.income, b: st.spent, earned: st.earned, costs: st.costs }); }
   const picked6 = flow[flowAt];
   const openPeople = S.people().map((p) => ({ p, owes: p.kind === 'receivable', amount: Math.abs(bal[p.id] || 0) })).filter((x) => x.amount > 0.004).sort((a, b) => b.amount - a.amount);
 
@@ -407,7 +407,7 @@ export function Home({ ui }) {
         <${CardHead} title="Cash flow"><div class="legend"><span><i class="dot" style=${{ background: 'var(--accent)' }}></i>In</span><span><i class="dot" style=${{ background: 'var(--text)' }}></i>Out</span></div><//>
         <${PairColumns} fill items=${flow} on=${flowAt} pick=${setFlowAt} height=${92} />
         <div class="stats3 wide3">
-          <div class="stack"><span class="meta">${picked6.name.split(' ')[0]} in</span><span class="strong pos">${F.rupees(picked6.a)}</span></div>
+          <div class="stack"><span class="meta">${picked6.name.split(' ')[0]} in</span><span class="strong pos">${F.rupees(picked6.a)}</span>${picked6.costs > 0 && html`<span class="tiny dim" id="flow-costs">after ${F.rupees(picked6.costs)} costs</span>`}</div>
           <div class="stack"><span class="meta">Out</span><span class="strong">${F.rupees(picked6.b)}</span></div>
           <div class="stack"><span class="meta">Kept</span><span class=${'strong' + (picked6.a - picked6.b < 0 ? ' warn' : '')}>${F.rupees(picked6.a - picked6.b)}</span></div>
         </div>
@@ -503,7 +503,7 @@ export function Activity({ ui, filters, setFilters }) {
   const covered = S.monthsCovered();
   const months = range === 'month' ? [month] : range === 'year' ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`) : covered;
   const inRange = (t) => range === 'all' || (range === 'year' ? t.ts.slice(0, 4) === year : S.monthKey(t.ts) === month);
-  const stats = months.reduce((sum, m) => { const s = S.monthStats(m); sum.income += s.income; sum.spent += s.spent; sum.count += s.count; sum.outsideCount += s.outsideCount; return sum; }, { income: 0, spent: 0, count: 0, outsideCount: 0 });
+  const stats = months.reduce((sum, m) => { const s = S.monthStats(m); sum.income += s.income; sum.earned += s.earned; sum.costs += s.costs; sum.spent += s.spent; sum.count += s.count; sum.outsideCount += s.outsideCount; return sum; }, { income: 0, earned: 0, costs: 0, spent: 0, count: 0, outsideCount: 0 });
   const rangeName = range === 'month' ? F.monthLabel(month) : range === 'year' ? year : 'all time';
   // A long range can hold thousands of entries: draw them a couple of hundred at a time.
   const [limit, setLimit] = useState(200);
@@ -526,7 +526,7 @@ export function Activity({ ui, filters, setFilters }) {
     // 'none': expenses marked neither a need nor a want, so the owner can find and settle them.
     if (filters.cls === 'none' ? (t.type !== 'expense' && t.type !== 'refund') || S.classOf(t) !== '' : filters.cls && S.classOf(t) !== filters.cls) return false;
     if (filters.tag && !(t.tags || '').split(',').includes(filters.tag)) return false;
-    const kind = t.type === 'transfer' ? S.describe(t).kind : t.type === 'refund' ? 'expense' : t.type;
+    const kind = t.type === 'transfer' ? S.describe(t).kind : t.type === 'refund' ? 'expense' : t.type === 'cost' ? 'income' : t.type;
     if (filters.type !== 'all' && !byBudget && kind !== filters.type) return false;
     if (q) {
       const c = S.category(t.category), a = S.account(t.account);
@@ -574,15 +574,16 @@ export function Activity({ ui, filters, setFilters }) {
   const groups = new Map();
   let sideTotal = 0, sideCount = 0;
   for (const t of rows) {
-    if (t.type !== sideKind && !(sideKind === 'expense' && t.type === 'refund')) continue;
-    const v = S.toInr(t.amount, t.currency, S.dayKey(t.ts)) * (t.type === 'refund' ? -1 : 1);
+    if (t.type !== sideKind && !(sideKind === 'expense' && t.type === 'refund') && !(sideKind === 'income' && t.type === 'cost')) continue;
+    const v = S.toInr(t.amount, t.currency, S.dayKey(t.ts)) * (t.type === 'refund' || t.type === 'cost' ? -1 : 1);
     const c = S.category(t.category), sub = t.subcategory && S.subcategory(t.category, t.subcategory);
     const g = fcat ? { key: 's:' + t.subcategory, name: sub ? sub.name : `Other ${fcat.name}`, row: sub && hasIcon(sub.icon) ? sub : c, color: c && c.color } : { key: 'c:' + t.category, id: t.category, name: c ? c.name : 'No category', row: c, color: c && c.color };
     const cur = groups.get(g.key) || { ...g, value: 0, count: 0 };
     cur.value += v; if (t.type !== 'refund') { cur.count++; sideCount++; }
     groups.set(g.key, cur); sideTotal += v;
   }
-  const split = [...groups.values()].filter((g) => g.value > 0).sort((a, b) => b.value - a.value);
+  // Under Income a category of business costs comes out below zero, and is shown so: it is part of the sum.
+  const split = [...groups.values()].filter((g) => (sideKind === 'income' ? Math.abs(g.value) > 0.004 : g.value > 0)).sort((a, b) => b.value - a.value);
   const soon = S.repeatsBetween(S.addDays(S.today(), 1), S.addDays(S.today(), 30)).slice(0, 3);
   const inDays = (day) => { const n = Math.round((new Date(day) - new Date(S.today())) / 864e5); return n === 1 ? 'tomorrow' : `in ${n} days`; };
   // The bars beside the list: the days of a month, or the months of a longer range.
@@ -624,7 +625,7 @@ export function Activity({ ui, filters, setFilters }) {
           ${range === 'all' && html`<div class="monthnav"><span class="monthname">${covered.length > 1 ? `${F.monthShort(covered[0])} ${covered[0].slice(0, 4)} to ${F.monthShort(covered[covered.length - 1])} ${covered[covered.length - 1].slice(0, 4)}` : F.monthLabel(covered[0])}</span></div>`}
         </div>
         <div class="three">
-          <div class="stack"><span class="meta">In</span><span class="strong pos">${F.rupees(stats.income, { sign: 'always' })}</span></div>
+          <div class="stack"><span class="meta">In</span><span class="strong pos">${F.rupees(stats.income, { sign: 'always' })}</span>${stats.costs > 0 && html`<span class="tiny dim" id="act-costs">${F.rupees(stats.earned)} earned, ${F.rupees(stats.costs)} costs</span>`}</div>
           <div class="stack"><span class="meta">Out</span><span class="strong out">${F.rupees(-stats.spent)}</span></div>
           <div class="stack"><span class="meta">Saved</span><span class="strong">${F.rupees(stats.income - stats.spent)}</span></div>
         </div>
@@ -644,8 +645,8 @@ export function Activity({ ui, filters, setFilters }) {
       ${split.length > 0 && html`<section class="card list wideonly" id="act-split">
         <${CardHead} title=${sideKind === 'income' ? 'Where it came from' : fcat ? `Inside ${fcat.name}` : 'Where it went'}><span class="meta">${sideCount.toLocaleString('en-IN')} ${sideKind === 'income' ? (sideCount === 1 ? 'entry' : 'entries') : sideCount === 1 ? 'expense' : 'expenses'} shown · ${F.rupees(sideTotal)}</span><//>
         ${split.slice(0, 6).map((g) => html`<${g.id ? 'button' : 'div'} type=${g.id ? 'button' : null} class=${'row slim' + (g.id ? '' : ' static')} onClick=${g.id ? () => setFilters({ category: g.id }) : null}>
-          <${Glyph} row=${g.row || {}} size=${32} /><span class="grow"><span class="title">${g.name}</span><span class="catbar"><i style=${{ width: (g.value / split[0].value) * 100 + '%', background: g.color || 'var(--muted)' }}></i></span></span>
-          <span class="meta share">${Math.round((g.value / sideTotal) * 100)}%</span><span class="title fixed">${F.rupees(g.value)}</span>
+          <${Glyph} row=${g.row || {}} size=${32} /><span class="grow"><span class="title">${g.name}</span><span class="catbar"><i style=${{ width: Math.max(0, g.value / split[0].value) * 100 + '%', background: g.color || 'var(--muted)' }}></i></span></span>
+          <span class="meta share">${g.value > 0 && sideTotal > 0 ? Math.round((g.value / sideTotal) * 100) + '%' : ''}</span><span class=${'title fixed' + (g.value < 0 ? ' out' : '')}>${F.rupees(g.value)}</span>
         <//>`)}
         ${split.length > 6 && html`<p class="meta more-line">and ${split.length - 6} smaller, ${F.rupees(split.slice(6).reduce((sum, g) => sum + g.value, 0))} in all</p>`}
       </section>`}
@@ -1592,8 +1593,8 @@ export function Categories({ ui }) {
     if (!t.category) continue;
     entries[t.category] = (entries[t.category] || 0) + 1;
     entries[t.category + '/' + t.subcategory] = (entries[t.category + '/' + t.subcategory] || 0) + 1;
-    if (t.type === 'income' && S.monthKey(t.ts) === month) {
-      const v = S.toInr(t.amount, t.currency, S.dayKey(t.ts));
+    if ((t.type === 'income' || t.type === 'cost') && S.monthKey(t.ts) === month) {
+      const v = S.toInr(t.amount, t.currency, S.dayKey(t.ts)) * (t.type === 'cost' ? -1 : 1);
       incomeBy[t.category] = (incomeBy[t.category] || 0) + v;
       incomeBy[t.category + '/' + t.subcategory] = (incomeBy[t.category + '/' + t.subcategory] || 0) + v;
     }
@@ -1603,7 +1604,7 @@ export function Categories({ ui }) {
   const all = tab === 'tags' ? [] : S.categories(tab);
   const shown = all.filter((c) => !c.archived), hidden = all.filter((c) => c.archived);
   const hiddenSubs = shown.flatMap((c) => S.subcategories(c.id).filter((x) => x.archived).map((x) => [x, c]));
-  const total = shown.reduce((sum, c) => sum + Math.max(0, amountOf(c)), 0);
+  const total = shown.reduce((sum, c) => sum + (tab === 'income' ? amountOf(c) : Math.max(0, amountOf(c))), 0);
   const tags = S.allTags();
 
   const card = (c) => {
@@ -1613,7 +1614,7 @@ export function Categories({ ui }) {
       <button type="button" class="cathead" aria-label=${'Edit ' + c.name} onClick=${() => setEdit({ row: c })}>
         <span class="cattile" aria-hidden="true">${ico(c.icon, c.name.slice(0, 1).toUpperCase())}</span>
         <span class="grow"><span class="title">${c.name}</span>
-          <span class="meta">${amount > 0 ? F.rupees(amount) + ' this month' : 'Nothing this month'}${n ? ` · ${n} ${n === 1 ? 'entry' : 'entries'}` : ''}</span></span>
+          <span class="meta">${amount > 0 ? F.rupees(amount) + ' this month' : amount < -0.004 ? F.rupees(amount) + ' this month, in costs' : 'Nothing this month'}${n ? ` · ${n} ${n === 1 ? 'entry' : 'entries'}` : ''}</span></span>
         ${tab === 'expense' && c.class && html`<span class=${'classchip ' + c.class}>${CLASS_LABEL[c.class]}</span>`}
         ${tab === 'expense' && c.budget === 'out' && html`<span class="classchip">Outside budget</span>`}
         <span class="chev"><${Icon} name="right" size=${16} stroke=${2} /></span>
@@ -1632,7 +1633,7 @@ export function Categories({ ui }) {
       ${tab !== 'tags' && html`<button type="button" class="iconbtn" aria-label=${'Add ' + (tab === 'income' ? 'an income' : 'an expense') + ' category'} onClick=${() => setEdit({ type: tab })}><${Icon} name="plus" /></button>`}
     <//>
     <div class="toolbar"><${Seg} options=${[['expense', 'Expense'], ['income', 'Income'], ['tags', 'Tags']]} value=${tab} onPick=${(t) => { setTab(t); setShowHidden(false); }} />
-      ${tab !== 'tags' && html`<span class="meta">${F.count(shown.length, 'categor').replace(/rs$/, 'ries').replace(/r$/, 'ry')} · ${F.rupees(total)} ${tab === 'income' ? 'received' : 'spent'} in ${F.monthLabel(month).split(' ')[0]}</span>`}</div>
+      ${tab !== 'tags' && html`<span class="meta">${F.count(shown.length, 'categor').replace(/rs$/, 'ries').replace(/r$/, 'ry')} · ${F.rupees(total)} ${tab === 'income' ? 'received, after costs,' : 'spent'} in ${F.monthLabel(month).split(' ')[0]}</span>`}</div>
 
     ${tab !== 'tags' && shown.length === 0 && html`<section class="card"><h2>No ${tab} categories yet</h2><p class="meta para">Add one with the + button. A category can hold sub-categories, an icon, a colour, and for expenses whether it is a need or a want.</p></section>`}
     ${tab !== 'tags' && html`<div class="catcols">${shown.map(card)}</div>`}

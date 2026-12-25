@@ -314,6 +314,22 @@ their MoneyThings workflow. Expect large changes.
   editing `opening` or inventing an entry.
 - **Refunds** are their own ledger type: money in, spending in the category
   down, never income.
+- **A business cost is the mirror of a refund** (ledger type `cost`): money
+  out, income in its (income) category down, never spending. The owner's
+  case: a subscription their freelance work needs was doubling the month's
+  "spent". They proposed negative income; amounts stay positive everywhere
+  (the app, the script and the skill all rely on it), so it is a type, as a
+  refund is. Income (`monthStats().income`) is now earned less costs, and
+  everything built on it follows: the savings rate, cash flow on Home, and
+  the income goal, which the owner chose to measure after costs. What was
+  earned is never hidden: wherever income is shown and there were costs,
+  the two halves are written beside it (the owner asked to be told where:
+  Activity's summary, Home's cash flow, the goal's line, Categories >
+  Income). It is entered under Income with a switch in "More details", and
+  listed under Activity's Income filter. Not a repeat yet. The test for
+  what belongs here, agreed with the owner: would the cost exist if they
+  stopped the paid work? A purchase that is part personal is split by them
+  into a cost and an expense.
 - **Place** is an optional column on a transaction, filled only when the owner
   says where. The owner's notes are items ("coffee", "chocolate"), not shops.
 - **Chat works through a skill** (`skill/blip/`): how an assistant with

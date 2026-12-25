@@ -59,7 +59,7 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     const inr = (t) => S.toInr(t.amount, t.currency, S.dayKey(t.ts));
     const catName = (c, s) => { const a = S.category(c), b = s && S.subcategory(c, s); return [a ? a.name : c, b ? b.name : s].filter(Boolean).join(' › '); };
     const accName = (id) => (S.account(id) || { name: id }).name;
-    const filed = (t) => t.type === 'expense' || t.type === 'refund' || t.type === 'income';
+    const filed = (t) => t.type === 'expense' || t.type === 'refund' || t.type === 'income' || t.type === 'cost';
     const everFlagged = new Set(tabs.ledger.filter((r) => r[16]).map((r) => r[0]));
     const row = (t) => ({ id: t.id, date: t.ts, added: added.get(t.id), type: t.type, amount: t.amount, currency: t.currency, account: accName(t.account), ...(t.to_account ? { to: accName(t.to_account), to_amount: t.to_amount || undefined } : {}),
       ...(filed(t) ? { filed: catName(t.category, t.subcategory), ids: `${t.category}/${t.subcategory}`, class: S.classOf(t) || undefined, budget: S.inBudget(t) ? undefined : 'left out' } : {}),
@@ -124,7 +124,7 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
       const sum = (type) => win.filter((t) => t.type === type).reduce((s, t) => s + inr(t), 0);
       const before = (ts) => { const d = new Date(ts); d.setMinutes(d.getMinutes() - 1); return S.isoLocal(d); };
       const sets = win.filter((t) => t.type === 'set').reduce((s, t) => { const acc = S.account(t.account); const was = S.balances(before(t.ts))[t.account] || 0; return s + S.toInr(t.amount - was, acc ? acc.currency : 'INR', S.dayKey(t.ts)); }, 0);
-      const spent = sum('expense') - sum('refund'), income = sum('income'), change = nw.total - a.total;
+      const spent = sum('expense') - sum('refund'), income = sum('income') - sum('cost'), change = nw.total - a.total;
       return { days, from: R0(a.total), to: R0(nw.total), change: R0(change), spending: R0(-spent), income: R0(income), balancesSetByHand: R0(sets), exchangeRateAndConversions: R0(change + spent - income - sets) };
     };
     out.netWorthMoved = [moved(7), moved(30)];

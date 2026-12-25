@@ -29,14 +29,15 @@ export function newDraft(patch = {}) {
     id: '', mode: 'expense', expr: '0', ts: S.isoLocal(new Date()), note: '',
     account: lastExpense ? lastExpense.account : first ? first.id : '', to_account: '',
     category: lastExpense ? lastExpense.category : '', subcategory: lastExpense ? lastExpense.subcategory : '',
-    dir: 'lend', person: '', arrives: '', refund: false, place: '', flag: '', cls: '', bundle: '', budget: '', repeat: '', rate: '', ...patch,
+    dir: 'lend', person: '', arrives: '', refund: false, cost: false, place: '', flag: '', cls: '', bundle: '', budget: '', repeat: '', rate: '', ...patch,
   };
 }
 
 export function draftFrom(t) {
-  const base = { id: t.id, expr: String(t.amount), ts: t.ts, note: t.note || '', to_account: '', category: '', subcategory: '', dir: 'lend', person: '', arrives: '', refund: false, place: t.place || '', flag: t.flag || '', cls: t.class || '', bundle: t.bundle || '', budget: t.budget || '' };
+  const base = { id: t.id, expr: String(t.amount), ts: t.ts, note: t.note || '', to_account: '', category: '', subcategory: '', dir: 'lend', person: '', arrives: '', refund: false, cost: false, place: t.place || '', flag: t.flag || '', cls: t.class || '', bundle: t.bundle || '', budget: t.budget || '' };
   if (t.type === 'expense' || t.type === 'income') return { ...base, mode: t.type, account: t.account, category: t.category, subcategory: t.subcategory };
   if (t.type === 'refund') return { ...base, mode: 'expense', refund: true, account: t.account, category: t.category, subcategory: t.subcategory };
+  if (t.type === 'cost') return { ...base, mode: 'income', cost: true, account: t.account, category: t.category, subcategory: t.subcategory };
   const from = S.account(t.account), to = S.account(t.to_account);
   const arrives = t.to_amount === '' ? '' : String(t.to_amount);
   if (S.isPerson(to)) return { ...base, mode: 'people', dir: to.kind === 'receivable' ? 'lend' : 'repay', person: to.id, account: from.id, arrives };
@@ -55,7 +56,7 @@ export function TxSheet({ initial, onClose }) {
   const [d, setD] = useState(initial);
   const [picking, setPicking] = useState(null);
   const [error, setError] = useState('');
-  const [more, setMore] = useState(!!(initial.id && (initial.place || initial.refund || initial.cls || initial.bundle || initial.budget)));
+  const [more, setMore] = useState(!!(initial.id && (initial.place || initial.refund || initial.cost || initial.cls || initial.bundle || initial.budget)));
   const padRef = useRef(null);
   // The line at the top of a new entry: type what happened and the form fills itself (quick.js).
   // A field the owner then changes by hand is theirs: later typing no longer overrides it.
@@ -95,7 +96,9 @@ export function TxSheet({ initial, onClose }) {
   const fair = usd * rate, lost = from && from.currency === 'USD' ? fair - inr : inr - fair;
 
   const back = d.mode === 'expense' && d.refund;
-  const sign = back ? '+' : d.mode === 'expense' ? '−' : d.mode === 'income' ? '+' : '';
+  // A business cost is entered under Income, as its mirror: money out that lowers what was earned.
+  const cost = d.mode === 'income' && d.cost;
+  const sign = back ? '+' : d.mode === 'expense' || cost ? '−' : d.mode === 'income' ? '+' : '';
 
   const press = (k) => {
     let e = d.expr;
@@ -116,7 +119,7 @@ export function TxSheet({ initial, onClose }) {
   };
 
   // A new expense, income or same-currency transfer can be set to come round again.
-  const canRepeat = !d.id && !back && (d.mode === 'expense' || d.mode === 'income' || (d.mode === 'transfer' && !cross));
+  const canRepeat = !d.id && !back && !cost && (d.mode === 'expense' || d.mode === 'income' || (d.mode === 'transfer' && !cross));
   const partOf = d.id ? S.repeatOf({ id: d.id }) : null;
   // Whether the monthly budget counts this expense: its category decides unless this entry says otherwise.
   const usual = S.budgetRule({ type: 'expense', ts: d.ts, category: d.category, subcategory: d.subcategory, bundle: d.bundle, budget: '' });
@@ -132,7 +135,7 @@ export function TxSheet({ initial, onClose }) {
     if (d.mode === 'expense' || d.mode === 'income') {
       if (!d.account) return setError('Choose an account.');
       if (!d.category) return setError('Choose a category.');
-      row = S.saveTransaction({ ...common, type: back ? 'refund' : d.mode, currency: S.account(d.account).currency, account: d.account, category: d.category, subcategory: d.subcategory });
+      row = S.saveTransaction({ ...common, type: back ? 'refund' : cost ? 'cost' : d.mode, currency: S.account(d.account).currency, account: d.account, category: d.category, subcategory: d.subcategory });
     } else {
       if (!from || !to) return setError(d.mode === 'people' ? 'Choose a person and an account.' : 'Choose both accounts.');
       if (from.id === to.id) return setError('Pick two different accounts.');
@@ -198,14 +201,14 @@ export function TxSheet({ initial, onClose }) {
   const lacking = [!(amount > 0) && 'an amount', (d.mode === 'expense' || d.mode === 'income') && !d.category && 'a category (add /name, like /food)',
     d.mode === 'transfer' && !d.to_account && 'the account it went to', d.mode === 'people' && !d.person && 'the person'].filter(Boolean);
   const nameOf = (id) => (S.account(id) || { name: '?' }).name;
-  const kindName = back ? 'Refund' : d.mode === 'people' ? DIRS.find((x) => x[0] === d.dir)[1] : d.mode[0].toUpperCase() + d.mode.slice(1);
+  const kindName = back ? 'Refund' : cost ? 'Business cost' : d.mode === 'people' ? DIRS.find((x) => x[0] === d.dir)[1] : d.mode[0].toUpperCase() + d.mode.slice(1);
   const readLine = [kindName, amount > 0 && `${sign}${F.money(amount, cur)}`,
     (d.mode === 'expense' || d.mode === 'income') && d.category && catName(),
     d.mode === 'transfer' ? `${nameOf(d.account)} → ${nameOf(d.to_account)}${cross ? ` (${F.money(arrival, to.currency)} arrives)` : ''}`
       : d.mode === 'people' ? `${nameOf(d.person)} · ${nameOf(d.account)}` : nameOf(d.account),
     whenLabel(d.ts)].filter(Boolean).join(' · ');
   const field = (label, value, open, id) => html`<button type="button" id=${id} class="field" onClick=${open}><span class="meta">${label}</span><span class="strong">${value}</span></button>`;
-  const summary = [whenLabel(d.ts), d.mode === 'expense' && !counted && 'Outside budget', canRepeat && d.repeat && repeatName(d.repeat), d.mode === 'expense' && d.place, d.mode === 'expense' && d.refund && 'Refund', d.mode === 'expense' && d.cls && CLASS_NAME[d.cls], d.mode === 'expense' && d.bundle && d.bundle !== '-' && (S.bundle(d.bundle) || {}).name].filter(Boolean).join(' · ');
+  const summary = [whenLabel(d.ts), d.mode === 'expense' && !counted && 'Outside budget', canRepeat && d.repeat && repeatName(d.repeat), d.mode === 'expense' && d.place, d.mode === 'expense' && d.refund && 'Refund', cost && 'Business cost', d.mode === 'expense' && d.cls && CLASS_NAME[d.cls], d.mode === 'expense' && d.bundle && d.bundle !== '-' && (S.bundle(d.bundle) || {}).name].filter(Boolean).join(' · ');
   const hasOp = /[+-]/.test(d.expr.slice(1));
   const keys = ['1', '2', '3', 'del', '4', '5', '6', '+', '7', '8', '9', '-', '.', '0', '00', '='];
   const keyLabel = { del: 'Delete last digit', '+': 'Plus', '-': 'Minus', '=': 'Equals', '.': 'Decimal point' };
@@ -226,7 +229,7 @@ export function TxSheet({ initial, onClose }) {
 
     <div class="amountpad" tabindex="0" ref=${padRef} onKeyDown=${onKey} aria-label="Amount. Type digits or use the keypad.">
       <span class="meta expr">${hasOp ? d.expr.replace(/-/g, ' − ').replace(/\+/g, ' + ') : ' '}</span>
-      <span key=${d.expr} class=${'bignum pop' + (d.mode === 'income' || back ? ' pos' : '')}>${sign}${F.money(amount, cur)}</span>
+      <span key=${d.expr} class=${'bignum pop' + ((d.mode === 'income' && !cost) || back ? ' pos' : '')}>${sign}${F.money(amount, cur)}</span>
       <span class="meta">${cross ? '' : cur === 'USD' ? `≈ ${F.rupees(amount * rate)} at ${rate}` : ' '}</span>
     </div>
 
@@ -235,7 +238,7 @@ export function TxSheet({ initial, onClose }) {
     <div class="card fields">
       ${(d.mode === 'expense' || d.mode === 'income') && field('Category', catName(), () => setPicking({ kind: 'category', title: 'Category' }))}
       ${d.mode === 'expense' && field(back ? 'Back into' : 'Account', accName(d.account), () => setPicking({ kind: 'account', title: back ? 'Refunded into' : 'Paid from', key: 'account' }))}
-      ${d.mode === 'income' && field('Into', accName(d.account), () => setPicking({ kind: 'account', title: 'Received into', key: 'account' }))}
+      ${d.mode === 'income' && field(cost ? 'Paid from' : 'Into', accName(d.account), () => setPicking({ kind: 'account', title: cost ? 'Paid from' : 'Received into', key: 'account' }))}
       ${d.mode === 'transfer' && field('From', accName(d.account), () => setPicking({ kind: 'account', title: 'From account', key: 'account' }))}
       ${d.mode === 'transfer' && field('To', accName(d.to_account), () => setPicking({ kind: 'account', title: 'To account', key: 'to_account', exclude: d.account }))}
       ${d.mode === 'people' && field('Person', S.account(d.person) ? S.account(d.person).name : 'Choose', () => setPicking({ kind: 'person', title: personKind(d.dir) === 'receivable' ? 'Who owes you' : 'Who you owe' }))}
@@ -261,6 +264,7 @@ export function TxSheet({ initial, onClose }) {
           <span class="meta">Monthly budget</span><span class="strong">${counted ? 'Counts' : 'Left out'}${d.budget ? ' · set for this one' : usual.by === 'bundle' ? ` · ${usual.bundle.name} is` : usual.by === 'category' ? ' · from the category' : ''}</span></button>`}
         ${d.mode === 'expense' && S.bundles().length > 0 && field('Bundle', bundleText, () => setPicking({ kind: 'bundle' }), 'tx-bundle')}
         ${d.mode === 'expense' && html`<button type="button" id="tx-refund" class="field" role="switch" aria-checked=${d.refund} onClick=${() => set({ refund: !d.refund })}><span class="meta">Refund</span><span class="strong">${d.refund ? 'Yes: money back, lowers this category' : 'No'}</span></button>`}
+        ${d.mode === 'income' && html`<button type="button" id="tx-cost" class="field" role="switch" aria-checked=${d.cost} onClick=${() => set({ cost: !d.cost })}><span class="meta">Business cost</span><span class="strong">${d.cost ? 'Yes: money out, lowers this income' : 'No'}</span></button>`}
       </div>`}
     </div>
 
