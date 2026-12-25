@@ -254,7 +254,7 @@ const BLANK_GOAL = { text: '', kind: 'less', category: '', subcategory: '', word
 
 // Write a goal, or look at one. Typing the sentence fills in the rule; every field can be corrected.
 // `preset` starts a new goal from a rule instead of a sentence (the Budgets screen adds a month's limit this way).
-function GoalSheet({ goal, preset, onClose }) {
+function GoalSheet({ goal, preset, onClose, ui }) {
   const [f, setF] = useState({ ...BLANK_GOAL, ...(preset || {}) });
   const [own, setOwn] = useState(!!preset);   // true once the owner edits the rule by hand: stop guessing
   const [error, setError] = useState('');
@@ -276,6 +276,7 @@ function GoalSheet({ goal, preset, onClose }) {
           : goal.kind === 'less' ? 'Counts as on track when you spend at least 10% less than your usual by this day of the month.'
           : goal.period === 'day' ? `Counts as on track when at least 7 in 10 ${goal.days === 'weekdays' ? 'weekdays' : 'days'} stay under ${F.rupees(goal.limit)}.`
           : `Counts as on track while the ${goal.period}'s total stays under ${F.rupees(goal.limit)}.`} Covers: ${I.scopeLabel(goal)}.</p>
+        ${ui && html`<button type="button" class="btn wide" id="goal-entries" onClick=${() => { onClose(); ui.showGoal(goal); }}><${Icon} name="list" size=${16} />See what it counts this month</button>`}
         <${ConfirmButton} label="Remove this goal" confirmLabel="Tap again to remove" onConfirm=${() => { S.archiveGoal(goal); onClose(); }} />
       </div>
     <//>`;
@@ -488,7 +489,7 @@ export function Home({ ui }) {
 
     </div>
     <${Stack} cols=${cols} cards=${stack} />
-    ${goalSheet && html`<${GoalSheet} goal=${goalSheet === 'new' ? null : goalSheet} onClose=${() => setGoalSheet(null)} />`}
+    ${goalSheet && html`<${GoalSheet} goal=${goalSheet === 'new' ? null : goalSheet} ui=${ui} onClose=${() => setGoalSheet(null)} />`}
   </div>`;
 }
 
@@ -508,7 +509,7 @@ export function Activity({ ui, filters, setFilters }) {
   const [limit, setLimit] = useState(200);
   // Where the filter chips sit on one scrolling line, keep the chosen one in sight.
   useEffect(() => { const on = document.querySelector('.actmain .chips .chip.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [filters.type]);
-  useEffect(() => { setLimit(200); }, [range, month, filters.type, filters.account, filters.category, filters.cls, filters.tag, filters.q, filters.sort]);
+  useEffect(() => { setLimit(200); }, [range, month, filters.type, filters.account, filters.category, filters.sub, filters.cls, filters.tag, filters.q, filters.sort]);
   const q = filters.q.trim().toLowerCase();
   // "Recently added" is about when an entry arrived, not when the money moved: an expense from
   // last month logged today belongs at the top. So that order looks across every date.
@@ -521,6 +522,7 @@ export function Activity({ ui, filters, setFilters }) {
     if (byBudget && ((t.type !== 'expense' && t.type !== 'refund') || S.inBudget(t) !== (filters.type === 'budget'))) return false;
     if (filters.account && t.account !== filters.account && t.to_account !== filters.account) return false;
     if (filters.category && t.category !== filters.category) return false;
+    if (filters.category && filters.sub && t.subcategory !== filters.sub) return false;
     // 'none': expenses marked neither a need nor a want, so the owner can find and settle them.
     if (filters.cls === 'none' ? (t.type !== 'expense' && t.type !== 'refund') || S.classOf(t) !== '' : filters.cls && S.classOf(t) !== filters.cls) return false;
     if (filters.tag && !(t.tags || '').split(',').includes(filters.tag)) return false;
@@ -555,10 +557,12 @@ export function Activity({ ui, filters, setFilters }) {
   const [filtering, setFiltering] = useState(false);
   const acc = filters.account && S.account(filters.account);
   const fcat = filters.category && S.category(filters.category);
+  const fsub = fcat && filters.sub && S.subcategory(filters.category, filters.sub);
   // The filters that are on, each with what turning it off means.
   const active = [
     acc && [`${acc.name} only`, { account: '' }],
-    fcat && [fcat.name, { category: '' }],
+    fcat && [fcat.name, { category: '', sub: '' }],
+    fsub && [fsub.name, { sub: '' }],
     filters.cls && [filters.cls === 'need' ? 'Needs' : filters.cls === 'want' ? 'Wants' : 'Neither need nor want', { cls: '' }],
     filters.tag && ['#' + filters.tag, { tag: '' }],
   ].filter(Boolean);
@@ -594,8 +598,8 @@ export function Activity({ ui, filters, setFilters }) {
   const jump = (i) => { const go = () => { const el = document.getElementById('day-' + strip[i].day); if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
     if (byAmount || byAdded) { setFilters({ sort: 'new' }); setTimeout(go, 60); } else go(); };
   // Back to how Activity opens: this month, newest first, everything shown, no search.
-  const changed = range !== 'month' || month !== thisMonth || sort !== 'new' || filters.type !== 'all' || !!(filters.account || filters.category || filters.cls || filters.tag || filters.q);
-  const reset = () => { setSearching(false); setFilters({ type: 'all', account: '', category: '', cls: '', tag: '', q: '', month: thisMonth, sort: 'new', range: 'month' }); };
+  const changed = range !== 'month' || month !== thisMonth || sort !== 'new' || filters.type !== 'all' || !!(filters.account || filters.category || filters.sub || filters.cls || filters.tag || filters.q);
+  const reset = () => { setSearching(false); setFilters({ type: 'all', account: '', category: '', sub: '', cls: '', tag: '', q: '', month: thisMonth, sort: 'new', range: 'month' }); };
   const stepYear = (n) => { const m = S.shiftMonth(month, 12 * n); setFilters({ month: m > thisMonth ? thisMonth : m }); };
   const dayName = (day) => F.dayLabel(day) + (day.slice(0, 4) === thisMonth.slice(0, 4) ? '' : ' ' + day.slice(0, 4));
   return html`<div class="view">
@@ -660,7 +664,7 @@ export function Activity({ ui, filters, setFilters }) {
     </div>
     ${active.length > 0 && html`<div class="chips">
       ${active.map(([label, clear]) => html`<button type="button" class="chip on filterchip" aria-label=${'Remove filter: ' + label} onClick=${() => setFilters(clear)}>${label}<${Icon} name="close" size=${14} stroke=${2.25} /></button>`)}
-      ${active.length > 1 && html`<button type="button" class="chip" onClick=${() => setFilters({ account: '', category: '', cls: '', tag: '' })}>Clear all</button>`}
+      ${active.length > 1 && html`<button type="button" class="chip" onClick=${() => setFilters({ account: '', category: '', sub: '', cls: '', tag: '' })}>Clear all</button>`}
     </div>`}
     ${filtering && html`<${FilterSheet} filters=${filters} setFilters=${setFilters} count=${rows.length} onClose=${() => setFiltering(false)} />`}
     ${filters.type === 'budget' && html`<p class="meta para">What the monthly budget counts: spending and refunds, less trips and other bundles, one-offs, and categories you left out.</p>`}
@@ -692,23 +696,27 @@ export function Activity({ ui, filters, setFilters }) {
   </div>`;
 }
 
-// Narrow Activity by account, category, need or want, and tag. Changes apply as they are made.
+// Narrow Activity by account, category and its sub-category, need or want, and tag. Changes apply as they are made.
 function FilterSheet({ filters, setFilters, count, onClose }) {
   const tags = S.allTags();
+  const fcat = filters.category && S.category(filters.category);
+  const fsubs = fcat ? S.subcategories(fcat.id).filter((x) => !x.archived || x.id === filters.sub) : [];
   return html`<${Sheet} title="Filters" onClose=${onClose}>
     <div class="form">
       <span class="formlabel">Account</span>
       <${Select} id="filter-account" label="Account" value=${filters.account} onChange=${(account) => setFilters({ account })}
         options=${[['', 'Any account'], ...S.realAccounts().map((a) => [a.id, iconed(a.icon, a.name)]), ...S.people().map((a) => [a.id, a.name])]} />
       <span class="formlabel">Category</span>
-      <${Select} id="filter-category" label="Category" value=${filters.category} onChange=${(category) => setFilters({ category })}
+      <${Select} id="filter-category" label="Category" value=${filters.category} onChange=${(category) => setFilters({ category, sub: '' })}
         options=${[['', 'Any category'], ...S.categories().filter((c) => !c.archived || c.id === filters.category).map((c) => [c.id, iconed(c.icon, c.name)])]} />
+      ${fsubs.length > 0 && html`<${Select} id="filter-sub" label="Sub-category" value=${filters.sub || ''} onChange=${(sub) => setFilters({ sub })}
+        options=${[['', `All of ${fcat.name}`], ...fsubs.map((x) => [x.id, iconed(x.icon, x.name)])]} />`}
       <span class="formlabel">Need or want</span>
       <${Seg} small id="filter-class" options=${[['', 'Any'], ['need', 'Needs'], ['want', 'Wants'], ['none', 'Neither']]} value=${filters.cls} onPick=${(cls) => setFilters({ cls })} />
       ${tags.length > 0 && html`<span class="formlabel">Tag</span>
         <${Select} id="filter-tag" label="Tag" value=${filters.tag} onChange=${(tag) => setFilters({ tag })} options=${[['', 'Any tag'], ...tags.map(([t, n]) => [t, `#${t} · ${n}`])]} />`}
       <button type="button" class="btn primary wide" onClick=${onClose}>Show ${F.count(count, 'transaction')}</button>
-      <button type="button" class="btn wide" onClick=${() => setFilters({ account: '', category: '', cls: '', tag: '' })}>Clear filters</button>
+      <button type="button" class="btn wide" onClick=${() => setFilters({ account: '', category: '', sub: '', cls: '', tag: '' })}>Clear filters</button>
       <span class="formlabel">The marks on a row</span>
       <div class="legendmarks">${MARKS.map(([kind, icon, say]) => html`<span><span class=${'mark-' + kind}><${Icon} name=${icon} size=${14} stroke=${2} /></span>${say.split(':')[0]}</span>`)}</div>
     </div>
@@ -1386,6 +1394,16 @@ function Budgets({ month, ui }) {
   const signed = (t) => S.toInr(t.amount, t.currency, S.dayKey(t.ts)) * (t.type === 'refund' ? -1 : 1);
   const counted = S.transactions().filter((t) => S.monthKey(t.ts) === month && (t.type === 'expense' || t.type === 'refund') && S.inBudget(t));
   const countedTop = (order === 'big' ? [...counted].sort((a, b) => signed(b) - signed(a)) : counted).slice(0, 6);
+  // The same entries added up by where they were filed: each category, and inside it each sub-category.
+  const [openCat, setOpenCat] = useState('');
+  const byCat = new Map();
+  for (const t of counted) {
+    const g = byCat.get(t.category) || { id: t.category, value: 0, subs: new Map() };
+    g.value += signed(t); g.subs.set(t.subcategory || '', (g.subs.get(t.subcategory || '') || 0) + signed(t));
+    byCat.set(t.category, g);
+  }
+  const countedCats = [...byCat.values()].filter((g) => g.value > 0).sort((a, b) => b.value - a.value);
+  const countedSum = countedCats.reduce((x, g) => x + g.value, 0);
   const limits = I.monthLimits(month);
   // "Left to spend" overstates what is free while known bills are still to come this month.
   const coming = isNow ? S.repeatsBetween(S.addDays(S.today(), 1), `${month}-${String(total).padStart(2, '0')}`).filter((x) => x.rule.type === 'expense') : [];
@@ -1429,13 +1447,28 @@ function Budgets({ month, ui }) {
         : html`<div class="budgetlist">${limits.map(row)}</div>`}
     </section>
     <section class="card span2 counted">
-      <${CardHead} title="Counted toward the budget">${counted.length > 1 && html`<${Seg} small tabs id="counted-order" options=${[['big', 'Largest'], ['new', 'Latest']]} value=${order} onPick=${setOrder} />`}<//>
+      <${CardHead} title="Counted toward the budget" />
+      ${counted.length > 1 && html`<${Seg} small tabs id="counted-order" options=${[['big', 'Largest'], ['new', 'Latest'], ['cat', 'By category']]} value=${order} onPick=${setOrder} />`}
       ${counted.length === 0 ? html`<p class="meta">Nothing in ${F.monthLabel(month)} counts toward the budget yet.</p>`
-        : html`<div class="countedlist">${countedTop.map((t) => html`<${TxRow} key=${t.id} t=${t} onOpen=${ui.editTx} day />`)}</div>
-          <button type="button" class="btn wide" id="counted-all" onClick=${() => ui.showBudget(month, order)}>${counted.length > countedTop.length ? `View all ${counted.length} in Activity` : 'Open these in Activity'}</button>`}
+        : html`${order === 'cat' ? html`<div class="countedcats">
+            ${countedCats.map((g) => {
+              const c = S.category(g.id) || { id: g.id, name: g.id || 'Uncategorised', color: '', icon: '' }, isOpen = openCat === g.id;
+              const subs = [...g.subs.entries()].filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
+              return html`<button type="button" class="row" aria-expanded=${isOpen} onClick=${() => setOpenCat(isOpen ? '' : g.id)}>
+                  <${Glyph} row=${c} size=${32} /><span class="grow"><span class="title">${c.name}</span><span class="catbar"><i style=${{ width: (g.value / countedCats[0].value) * 100 + '%', background: c.color || 'var(--text)' }}></i></span></span>
+                  <span class="meta share">${Math.round((g.value / countedSum) * 100)}%</span><span class="title fixed">${F.rupees(g.value)}</span>
+                  <span class="chev"><${Icon} name=${isOpen ? 'down' : 'right'} size=${16} stroke=${2} /></span>
+                </button>
+                ${isOpen && html`<div class="subs">
+                  ${subs.map(([id, v]) => { const x = id && S.subcategory(g.id, id); return html`<button type="button" class="subrow link" onClick=${() => ui.showBudget(month, 'new', g.id, id)} disabled=${!id}><span class="subicon" aria-hidden="true">${ico(x && x.icon, '·')}</span><span class="grow">${x ? x.name : id || 'No sub-category'}</span><span>${F.rupees(v)}</span>${id && html`<${Icon} name="right" size=${14} stroke=${2} />`}</button>`; })}
+                  <button type="button" class="subrow link" onClick=${() => ui.showBudget(month, 'new', g.id)}><span class="subicon" aria-hidden="true"></span><span class="grow">All of ${c.name} in Activity</span><${Icon} name="right" size=${14} stroke=${2} /></button>
+                </div>`}`;
+            })}
+          </div>` : html`<div class="countedlist">${countedTop.map((t) => html`<${TxRow} key=${t.id} t=${t} onOpen=${ui.editTx} day />`)}</div>`}
+          <button type="button" class="btn wide" id="counted-all" onClick=${() => ui.showBudget(month, order === 'cat' ? 'new' : order)}>${order === 'cat' || counted.length > countedTop.length ? `View all ${counted.length} in Activity` : 'Open these in Activity'}</button>`}
     </section>
     ${editing && html`<${BudgetSheet} amount=${overall} onClose=${() => setEditing(false)} />`}
-    ${goalSheet && html`<${GoalSheet} goal=${goalSheet === 'new' ? null : goalSheet} preset=${{ kind: 'cap', period: 'month' }} onClose=${() => setGoalSheet(null)} />`}
+    ${goalSheet && html`<${GoalSheet} goal=${goalSheet === 'new' ? null : goalSheet} preset=${{ kind: 'cap', period: 'month' }} ui=${ui} onClose=${() => setGoalSheet(null)} />`}
   </div>`;
 }
 

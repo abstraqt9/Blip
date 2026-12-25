@@ -42,7 +42,7 @@ function App() {
   const [, bump] = useState(0);
   const [sheet, setSheet] = useState(null);
   const [balance, setBalance] = useState(null);   // { account, row } while a balance is being set
-  const [filters, setF] = useState({ type: 'all', account: '', category: '', cls: '', tag: '', q: '', month: S.currentMonth(), sort: 'new', range: 'month' });
+  const [filters, setF] = useState({ type: 'all', account: '', category: '', sub: '', cls: '', tag: '', q: '', month: S.currentMonth(), sort: 'new', range: 'month' });
 
   useEffect(() => {
     const onHash = () => { setRoute(routeNow()); const m = document.querySelector('main'); if (m) m.scrollTop = 0; };
@@ -75,13 +75,15 @@ function App() {
     openTx: (draft) => setSheet(draft || newDraft()),
     editTx: (t) => (t.type === 'set' ? setBalance({ account: t.account, row: t }) : setSheet(draftFrom(t))),
     setBalance: (account) => setBalance({ account, row: null }),
-    showAccount: (id) => { setFilters({ account: id, type: 'all', q: '', category: '', cls: '', tag: '', range: 'month' }); location.hash = 'activity'; },
-    showCategory: (category, q = '') => { setFilters({ account: '', type: 'all', q, category, cls: '', tag: '', range: 'month' }); location.hash = 'activity'; },
-    showTag: (tag) => { setFilters({ account: '', type: 'all', q: '', category: '', cls: '', tag }); location.hash = 'activity'; },
-    showBudget: (month, sort = 'new') => { setFilters({ account: '', type: 'budget', q: '', category: '', cls: '', tag: '', month: month || S.currentMonth(), range: 'month', sort }); location.hash = 'activity'; },
-    showOutside: (month) => { setFilters({ account: '', type: 'outside', q: '', category: '', cls: '', tag: '', month: month || S.currentMonth(), range: 'month' }); location.hash = 'activity'; },
-    review: () => { setFilters({ account: '', type: 'review', q: '', category: '', cls: '', tag: '' }); location.hash = 'activity'; },
-    search: (q) => { setFilters({ account: '', type: 'all', q, category: '', cls: '', tag: '', month: S.currentMonth(), range: 'month' }); location.hash = 'activity'; },
+    showAccount: (id) => { setFilters({ account: id, type: 'all', q: '', category: '', sub: '', cls: '', tag: '', range: 'month' }); location.hash = 'activity'; },
+    showCategory: (category, q = '', sub = '') => { setFilters({ account: '', type: 'all', q, category, sub, cls: '', tag: '', range: 'month' }); location.hash = 'activity'; },
+    showTag: (tag) => { setFilters({ account: '', type: 'all', q: '', category: '', sub: '', cls: '', tag }); location.hash = 'activity'; },
+    showBudget: (month, sort = 'new', category = '', sub = '') => { setFilters({ account: '', type: 'budget', q: '', category, sub, cls: '', tag: '', month: month || S.currentMonth(), range: 'month', sort }); location.hash = 'activity'; },
+    // The entries a goal counts, this month: its category, sub-category, need or want, and word.
+    showGoal: (g) => { setFilters({ account: '', type: g.kind === 'earn' ? 'income' : 'expense', q: g.word || '', category: g.category || '', sub: g.subcategory || '', cls: g.class || '', tag: '', month: S.currentMonth(), range: 'month', sort: 'new' }); location.hash = 'activity'; },
+    showOutside: (month) => { setFilters({ account: '', type: 'outside', q: '', category: '', sub: '', cls: '', tag: '', month: month || S.currentMonth(), range: 'month' }); location.hash = 'activity'; },
+    review: () => { setFilters({ account: '', type: 'review', q: '', category: '', sub: '', cls: '', tag: '' }); location.hash = 'activity'; },
+    search: (q) => { setFilters({ account: '', type: 'all', q, category: '', sub: '', cls: '', tag: '', month: S.currentMonth(), range: 'month' }); location.hash = 'activity'; },
   };
   const here = section(route);
 
@@ -122,6 +124,10 @@ function App() {
 S.init();
 // Repeats fall due with the calendar, not with a tap: look again whenever the app comes back into view.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { S.runRepeats(); Rates.refresh(); } });
+// The app never zooms (the owner asked: quick taps on the keypad were read as a double-tap zoom).
+// The viewport and `touch-action` in the styles do it; this stops an iPhone's own pinch gesture,
+// which it reports through these events of its own.
+for (const name of ['gesturestart', 'gesturechange']) document.addEventListener(name, (e) => e.preventDefault(), { passive: false });
 const intent = Sync.consumeRedirect();
 render(html`<${App} />`, document.getElementById('app'));
 

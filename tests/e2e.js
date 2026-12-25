@@ -283,6 +283,12 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('.sheet button[type="submit"]');
   check((await p.locator('.goalrow').count()) === goalsBefore + 1 && /of ₹2,000 this month/.test(await p.textContent('.goals')), 'a new goal is added and scored at once');
   await p.click('.goalrow:has-text("Eating out under 2k")');
+  check(await p.isVisible('#goal-entries'), 'an open goal offers its entries');
+  await p.click('#goal-entries'); await p.waitForSelector('#act-reset');
+  const goalRows = await p.evaluate(async () => { const S = await import('./js/store.js'); const g = S.goals().find((x) => /Eating out under 2k/.test(x.text)); return { want: S.transactions().filter((t) => S.monthKey(t.ts) === S.currentMonth() && (t.type === 'expense' || t.type === 'refund') && S.inScope(t, { category: g.category, subcategory: g.subcategory, word: g.word, class: g.class })).length, shown: document.querySelectorAll('.row.tx').length }; });
+  check(/#activity/.test(p.url()) && goalRows.shown === goalRows.want, 'a goal opens the entries it counts this month in Activity: ' + JSON.stringify(goalRows));
+  await p.click('#act-reset'); await p.goto(base + '#home'); await p.waitForSelector('.goalrow');
+  await p.click('.goalrow:has-text("Eating out under 2k")');
   await p.click('.sheet button:has-text("Remove this goal")'); await p.click('.sheet button:has-text("Tap again")');
   check((await p.locator('.goalrow').count()) === goalsBefore, 'a goal can be removed');
   await p.click('.goals button:has-text("Add a goal")');
@@ -560,6 +566,24 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('#act-sort'); await p.click('.selectopt:has-text("Oldest first")');
   check((await p.textContent('.dayhead >> nth=0')) !== firstDay && (await p.locator('.daylist.flat').count()) === 0, 'oldest first puts the month\'s first day on top');
   await p.click('#act-sort'); await p.click('.selectopt:has-text("Newest first")');
+  // Activity can be narrowed to one sub-category, and the choice leaves with its category.
+  await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
+  const subPick = await p.evaluate(async () => { const S = await import('./js/store.js'); const y = S.currentMonth(); const n = new Map(); for (const t of S.transactions()) if (t.type === 'expense' && t.subcategory && t.ts.startsWith(y)) { const k = t.category + '/' + t.subcategory; n.set(k, (n.get(k) || 0) + 1); } const [k, count] = [...n.entries()].sort((a, b) => b[1] - a[1])[0]; const [c, s] = k.split('/'); const inCat = S.transactions().filter((t) => t.category === c && t.ts.startsWith(y) && (t.type === 'expense' || t.type === 'refund')); return { cat: S.category(c).name, sub: S.subcategory(c, s).name, count: inCat.filter((t) => t.subcategory === s).length, inCat: inCat.length }; });
+  await p.click('[aria-label^="Filters"]');
+  check((await p.locator('#filter-sub').count()) === 0, 'no sub-category is offered until a category is chosen');
+  await p.click('#filter-category'); await p.click(`.selectopt:has-text("${subPick.cat}")`);
+  await p.click('#filter-sub'); await p.click(`.selectopt:has-text("${subPick.sub}")`);
+  await p.click('.sheet button:has-text("Show")');
+  const subRows = await p.locator('.row.tx').count();
+  check(subRows === subPick.count && subPick.count < subPick.inCat && (await p.locator(`.chip:has-text("${subPick.sub}")`).count()) > 0, `Activity filters by sub-category: ${subRows} of ${subPick.inCat} in ${subPick.cat} are ${subPick.sub} (expected ${subPick.count})`);
+  await p.click(`.chip:has-text("${subPick.cat}")`);
+  check((await p.locator(`.chip:has-text("${subPick.sub}")`).count()) === 0, 'removing the category removes its sub-category filter');
+  await p.click('#act-reset');
+
+  // The app does not zoom: the viewport says so, fields are 16px under a finger, and only panning is allowed.
+  const zoom = await p.evaluate(() => ({ meta: document.querySelector('meta[name=viewport]').content, touch: getComputedStyle(document.querySelector('#app')).touchAction, btn: getComputedStyle(document.querySelector('button')).touchAction }));
+  check(/maximum-scale=1/.test(zoom.meta) && /user-scalable=no/.test(zoom.meta) && zoom.touch === 'pan-x pan-y' && zoom.btn === 'pan-x pan-y', 'the page cannot be zoomed by a double tap or a pinch: ' + JSON.stringify(zoom));
+
   // Preferences: whatever set-up is missing sits at the top; the rest is behind three tabs.
   await p.goto(base + '#prefs'); await p.waitForSelector('#prefs-tabs');
   const prefs0 = await p.evaluate(() => { const vis = (sel) => { const e = document.querySelector(sel); return !!e && e.getBoundingClientRect().height > 0; }; const top = (sel) => document.querySelector(sel).getBoundingClientRect().top; return { setup: vis('#setup-card'), form: vis('#link-url'), above: top('#setup-card') < top('#prefs-tabs'), general: vis('#voice'), sheet: vis('#prefs-sheet'), data: vis('#import-file') || vis('#prefs-data'), claudeOnce: document.querySelectorAll('#claude-link').length }; });
@@ -677,6 +701,15 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('#counted-order button:has-text("Latest")');
   check((await worthOf()).join() !== topSix.join(), 'they can be listed latest first instead');
   await p.click('#counted-order button:has-text("Largest")');
+  await p.click('#counted-order button:has-text("By category")');
+  const catView = await p.evaluate(async () => { const S = await import('./js/store.js'); const rows = [...document.querySelectorAll('.countedcats > .row')]; const sum = rows.reduce((x, r) => x + Number(r.querySelector('.title.fixed').textContent.replace(/[^0-9.-]/g, '')), 0); return { rows: rows.length, sum, budgeted: Math.round(S.monthStats(S.currentMonth()).budgeted), first: rows[0].querySelector('.title').textContent }; });
+  check(catView.rows > 1 && Math.abs(catView.sum - catView.budgeted) <= catView.rows, 'the counted entries can be added up by category, and the categories sum to what the budget counts: ' + JSON.stringify(catView));
+  await p.click('.countedcats > .row >> nth=0');
+  check((await p.locator('.countedcats .subs .subrow').count()) >= 1, 'a category opens to its sub-categories');
+  await p.click('.countedcats .subs .subrow >> nth=-1');
+  await p.waitForSelector('#act-reset');
+  check(/#activity/.test(p.url()) && (await p.locator(`.chip:has-text("${catView.first}")`).count()) > 0 && (await p.locator('.chip.on:has-text("In budget"), .chip[aria-pressed="true"]:has-text("In budget")').count()) > 0, 'a category in the budget opens its counted entries in Activity');
+  await p.click('#act-reset'); await p.goto(base + '#budgets'); await p.waitForSelector('.counted');
   await p.click('#counted-all'); await p.waitForSelector('.listbar');
   check(/In budget/.test(await p.textContent('.chip.on')) && (await p.getAttribute('#act-sort', 'data-value')) === 'big' && Number((await p.textContent('.listbar .meta')).split(' ')[0]) === countedAll, 'View all opens exactly those entries in Activity, in the same order');
   await p.click('.chip:has-text("All")'); await p.click('#act-sort'); await p.click('.selectopt:has-text("Newest first")');

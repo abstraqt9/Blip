@@ -220,7 +220,20 @@ their MoneyThings workflow. Expect large changes.
   latest) the budget counts that month, and a button that opens all of them
   in Activity under an "In budget" filter (the owner asked for a short
   list with a view-all). "In budget" and "Outside budget" are Activity
-  filters that combine with the others.
+  filters that combine with the others. The owner then asked for the same
+  entries by category, as Insights has: a third view adds them up by
+  category, each opening to its sub-categories, and a sub-category row
+  opens those entries in Activity. Activity filters by sub-category (a
+  second chooser once a category is picked; it leaves with its category),
+  and an open goal has "See what it counts this month", which opens
+  Activity filtered to the goal's scope.
+- **The app does not zoom** (the owner asked: quick taps on the keypad were
+  taken as a double tap, and a tap on a field zoomed in). The viewport
+  forbids it, every element allows panning only (`touch-action`), fields
+  are 16px under a finger (an iPhone zooms into smaller text on focus),
+  and the iPhone's own pinch events are cancelled in `app.js`. This costs
+  pinch-to-zoom as an accessibility aid; the owner is the only user and
+  chose it. Not verified on an iPhone from here.
 - **Activity is two panes from a medium window up** (940px with the
   sidebar, where each pane is still about a phone's width): the list on the
   left, and on the right what that list adds up to (totals, spending by day
