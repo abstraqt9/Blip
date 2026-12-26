@@ -621,6 +621,13 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.deleteTransaction(S.transactions().find((t) => t.note === 'Off the scale test').id); });
   await p.goto(base + '#home'); await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
 
+  // With a pointer, resting on a bar says what that day came to; nothing leaves the card.
+  await p.setViewportSize({ width: 1280, height: 844 }); await p.waitForTimeout(200);
+  const tips = [];
+  for (const nth of [0, 30]) { await p.hover(`.col:has(.coltip) >> nth=${nth}`); tips.push(await p.evaluate((n) => { const col = document.querySelectorAll('.col:has(.coltip)')[n], tip = col.querySelector('.coltip'), r = tip.getBoundingClientRect(), card = col.closest('.card').getBoundingClientRect(); return { shown: getComputedStyle(tip).display !== 'none', text: tip.textContent, inside: r.left >= card.left && r.right <= card.right }; }, nth)); }
+  check(tips.every((x) => x.shown && x.inside && /₹/.test(x.text)) && /^[A-Z]/.test(tips[0].text), 'resting the pointer on a bar shows that day and its spending, inside the card: ' + JSON.stringify(tips));
+  await p.mouse.move(5, 5); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
+
   // The app does not zoom: the viewport says so, fields are 16px under a finger, and only panning is allowed.
   const zoom = await p.evaluate(() => ({ meta: document.querySelector('meta[name=viewport]').content, touch: getComputedStyle(document.querySelector('#app')).touchAction, btn: getComputedStyle(document.querySelector('button')).touchAction }));
   check(/maximum-scale=1/.test(zoom.meta) && /user-scalable=no/.test(zoom.meta) && zoom.touch === 'pan-x pan-y' && zoom.btn === 'pan-x pan-y', 'the page cannot be zoomed by a double tap or a pinch: ' + JSON.stringify(zoom));

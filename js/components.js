@@ -309,10 +309,11 @@ export function Columns({ items, on, pick, height = 84, label, fill, cut }) {
   return html`<div class=${'columns' + (fill ? ' fill' : '')} role=${pick ? null : 'img'} aria-label=${pick ? null : `${label}: ${items.map((x) => `${x.label} ${F.compactRupees(x.value)}`).join(', ')}`}
     style=${{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
     ${items.map((x, i) => {
-      const bar = html`<span class="colbar" style=${fill ? { minHeight: height + 'px' } : { height: height + 'px' }}><i class=${over.includes(i) ? 'over' : null} style=${{ height: Math.min(100, Math.max(3, (x.value / max) * 100)) + '%', animationDelay: i * 35 + 'ms' }}></i></span><span class="collabel">${x.label}</span>`;
+      const bar = html`<span class="colbar" style=${fill ? { minHeight: height + 'px' } : { height: height + 'px' }}><i class=${over.includes(i) ? 'over' : null} style=${{ height: Math.min(100, Math.max(3, (x.value / max) * 100)) + '%', animationDelay: i * 35 + 'ms' }}></i></span><span class="collabel">${x.label}</span>
+        <span class=${'coltip' + (i >= items.length / 2 ? ' right' : '')} aria-hidden="true">${x.name || x.label} · ${F.rupees(x.value)}</span>`;
       const cls = 'col' + (on === i ? ' on' : '') + (x.dim ? ' dim' : '');
       return pick
-        ? html`<button type="button" class=${cls} aria-pressed=${on === i} aria-label=${`${x.name || x.label}: ${F.rupees(x.value)}${over.includes(i) ? ', off the scale' : ''}`} title=${`${x.name || x.label}: ${F.rupees(x.value)}`} onClick=${() => pick(i)}>${bar}</button>`
+        ? html`<button type="button" class=${cls} aria-pressed=${on === i} aria-label=${`${x.name || x.label}: ${F.rupees(x.value)}${over.includes(i) ? ', off the scale' : ''}`} onClick=${() => pick(i)}>${bar}</button>`
         : html`<div class=${cls}>${bar}</div>`;
     })}
   </div>`;

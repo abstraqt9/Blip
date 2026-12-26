@@ -341,7 +341,10 @@ their MoneyThings workflow. Expect large changes.
   times the next largest is drawn full height with a break in it, the
   chart is scaled to the rest, and the card's hint names the day and its
   amount. Two bars at most, and never when fewer than five would be left.
-  Used on Activity's day and month bars and Insights' daily bars.
+  Used on Activity's day and month bars and Insights' daily bars. With a
+  pointer, resting on any bar shows what it stands for and its amount
+  (`.coltip`, styles only, the owner asked); not on touch screens, where a
+  hover sticks after the tap and the tap already opens that day.
 - **Budgets > By category is two columns on a wide screen** (the owner
   asked), ranked down the first and then the second; one column on a phone.
 - **Place** is an optional column on a transaction, filled only when the owner
