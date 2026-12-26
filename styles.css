@@ -808,4 +808,15 @@ input::placeholder { color: var(--dim); opacity: 1; }
 @media (pointer: coarse) { input, textarea, select { font-size: 16px; } }
 button.subrow.link { width: 100%; border: 0; background: none; padding: 0; text-align: left; font: inherit; font-size: 14px; color: var(--muted); }
 button.subrow.link:disabled { cursor: default; }
-.countedcats { display: flex; flex-direction: column; }
+.countedcats, .catcol { display: flex; flex-direction: column; min-width: 0; }
+/* On a wide screen the categories sit in two columns, ranked down the first and then the second. */
+@media (min-width: 900px) { .countedcats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; align-items: start; } }
+/* A bar that runs off the scale: full height, with a break near its top. */
+.colbar i.over { -webkit-mask: linear-gradient(to top, #000 0 calc(100% - 13px), transparent calc(100% - 13px) calc(100% - 9px), #000 calc(100% - 9px)); mask: linear-gradient(to top, #000 0 calc(100% - 13px), transparent calc(100% - 13px) calc(100% - 9px), #000 calc(100% - 9px)); }
+/* Small print behind a mark beside a figure. */
+.withinfo { display: inline-flex; align-items: center; gap: 4px; }
+.moreinfo { position: relative; display: inline-flex; }
+.infobtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -4px 0; border: 0; border-radius: 50%; background: none; color: var(--dim); padding: 0; }
+.infobtn:hover, .infobtn.open { color: var(--text); }
+.bubble { display: none; position: absolute; top: calc(100% + 6px); left: -8px; z-index: 6; white-space: nowrap; background: var(--text); color: var(--bg); padding: 7px 11px; border-radius: 10px; font-size: 12px; font-weight: 500; box-shadow: 0 6px 18px var(--scrim); }
+.infobtn:hover + .bubble, .infobtn:focus-visible + .bubble, .infobtn.open + .bubble { display: block; }

@@ -374,7 +374,10 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(nwCost - num(await hero()) === 400, 'a business cost lowers net worth by its amount');
   check(bc1.spent === bc0.spent && bc1.budgeted === bc0.budgeted && bc0.income - bc1.income === 400 && bc1.costs - bc0.costs === 400 && bc1.earned === bc0.earned, 'a business cost lowers income, leaves what was earned on show, and is not spending: ' + JSON.stringify([bc0, bc1]));
   await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
-  check(/earned/.test(await p.textContent('#act-costs')) && /400 costs/.test(await p.textContent('#act-costs')), 'Activity says what was earned and what it cost beside the income figure');
+  check(!(await p.isVisible('#act-costs + .bubble')), 'what income cost stays out of sight until asked for');
+  await p.click('#act-costs');
+  const costSay = await p.textContent('#act-costs + .bubble');
+  check((await p.isVisible('#act-costs + .bubble')) && /earned/.test(costSay) && /₹400 business costs/.test(costSay), 'a mark beside the income figure says what was earned and what it cost: ' + costSay);
   await p.click('.chip:has-text("Income")');
   const costRow = await p.textContent('.row.tx:has-text("Cost test")');
   check(/Business cost/.test(costRow) && /−₹400/.test(costRow), 'a business cost is listed under Income, as a minus: ' + costRow.slice(0, 80));
@@ -608,6 +611,16 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check((await p.locator(`.chip:has-text("${subPick.sub}")`).count()) === 0, 'removing the category removes its sub-category filter');
   await p.click('#act-reset');
 
+  // One huge day must not flatten the month: its bar runs off the scale and the rest keep their heights.
+  const off = await p.evaluate(async () => { const C = await import('./js/components.js'); return { one: C.offScale([18191, 0, 300, 2900, 3000, 600, 500, 2500]), none: C.offScale([900, 800, 700, 650, 600, 500]), few: C.offScale([9000, 100, 200]), two: C.offScale([40000, 12000, 3000, 2500, 2000, 900, 800, 700]) }; });
+  check(off.one.join() === '0' && off.none.length === 0 && off.few.length === 0 && off.two.join() === '0,1', 'a bar is cut only when it dwarfs the next, two at most, and never when few bars are left: ' + JSON.stringify(off));
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.saveTransaction({ ts: S.currentMonth() + '-02T09:00', type: 'expense', amount: 90000, currency: 'INR', account: 'main-savings', category: 'health', subcategory: '', note: 'Off the scale test', tags: '' }); });
+  await p.goto(base + '#home'); await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
+  const strip = await p.evaluate(() => { const bars = [...document.querySelectorAll('#strip-hint')].length && [...document.querySelector('#strip-hint').closest('.card').querySelectorAll('.colbar i')]; const h = bars.map((b) => b.getBoundingClientRect().height); const over = bars.findIndex((b) => b.classList.contains('over')); const rest = h.filter((x, i) => i !== over); return { over, tall: Math.round(h[over]), next: Math.round(Math.max(...rest)), hint: document.querySelector('#strip-hint').textContent }; });
+  check(strip.over === 1 && strip.next > strip.tall * 0.5 && /off the scale/.test(strip.hint) && /^2 [A-Z][a-z]{2} ₹9\d,\d{3}/.test(strip.hint), 'an outsized day is cut short, named with its amount, and the other days stay readable: ' + JSON.stringify(strip));
+  await p.evaluate(async () => { const S = await import('./js/store.js'); S.deleteTransaction(S.transactions().find((t) => t.note === 'Off the scale test').id); });
+  await p.goto(base + '#home'); await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
+
   // The app does not zoom: the viewport says so, fields are 16px under a finger, and only panning is allowed.
   const zoom = await p.evaluate(() => ({ meta: document.querySelector('meta[name=viewport]').content, touch: getComputedStyle(document.querySelector('#app')).touchAction, btn: getComputedStyle(document.querySelector('button')).touchAction }));
   check(/maximum-scale=1/.test(zoom.meta) && /user-scalable=no/.test(zoom.meta) && zoom.touch === 'pan-x pan-y' && zoom.btn === 'pan-x pan-y', 'the page cannot be zoomed by a double tap or a pinch: ' + JSON.stringify(zoom));
@@ -730,9 +743,9 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check((await worthOf()).join() !== topSix.join(), 'they can be listed latest first instead');
   await p.click('#counted-order button:has-text("Largest")');
   await p.click('#counted-order button:has-text("By category")');
-  const catView = await p.evaluate(async () => { const S = await import('./js/store.js'); const rows = [...document.querySelectorAll('.countedcats > .row')]; const sum = rows.reduce((x, r) => x + Number(r.querySelector('.title.fixed').textContent.replace(/[^0-9.-]/g, '')), 0); return { rows: rows.length, sum, budgeted: Math.round(S.monthStats(S.currentMonth()).budgeted), first: rows[0].querySelector('.title').textContent }; });
+  const catView = await p.evaluate(async () => { const S = await import('./js/store.js'); const rows = [...document.querySelectorAll('.countedcats .catcol > .row')]; const sum = rows.reduce((x, r) => x + Number(r.querySelector('.title.fixed').textContent.replace(/[^0-9.-]/g, '')), 0); return { rows: rows.length, sum, budgeted: Math.round(S.monthStats(S.currentMonth()).budgeted), first: rows[0].querySelector('.title').textContent }; });
   check(catView.rows > 1 && Math.abs(catView.sum - catView.budgeted) <= catView.rows, 'the counted entries can be added up by category, and the categories sum to what the budget counts: ' + JSON.stringify(catView));
-  await p.click('.countedcats > .row >> nth=0');
+  await p.click('.countedcats .catcol > .row >> nth=0');
   check((await p.locator('.countedcats .subs .subrow').count()) >= 1, 'a category opens to its sub-categories');
   await p.click('.countedcats .subs .subrow >> nth=-1');
   await p.waitForSelector('#act-reset');

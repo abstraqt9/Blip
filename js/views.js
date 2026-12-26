@@ -3,7 +3,7 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, ico, iconed, isPic, hasIcon, firstIcon, DEFAULT_PIC } from './components.js';
+import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, offScale, More, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, ico, iconed, isPic, hasIcon, firstIcon, DEFAULT_PIC } from './components.js';
 import { PICS } from './pack.js';
 import { Num, reduced, toast } from './motion.js';
 import { newDraft, WhenPicker } from './txsheet.js';
@@ -407,7 +407,7 @@ export function Home({ ui }) {
         <${CardHead} title="Cash flow"><div class="legend"><span><i class="dot" style=${{ background: 'var(--accent)' }}></i>In</span><span><i class="dot" style=${{ background: 'var(--text)' }}></i>Out</span></div><//>
         <${PairColumns} fill items=${flow} on=${flowAt} pick=${setFlowAt} height=${92} />
         <div class="stats3 wide3">
-          <div class="stack"><span class="meta">${picked6.name.split(' ')[0]} in</span><span class="strong pos">${F.rupees(picked6.a)}</span>${picked6.costs > 0 && html`<span class="tiny dim" id="flow-costs">after ${F.rupees(picked6.costs)} costs</span>`}</div>
+          <div class="stack"><span class="meta">${picked6.name.split(' ')[0]} in</span><span class="withinfo"><span class="strong pos">${F.rupees(picked6.a)}</span>${picked6.costs > 0 && html`<${More} id="flow-costs" say=${`${F.rupees(picked6.earned)} earned, ${F.rupees(picked6.costs)} business costs`} />`}</span></div>
           <div class="stack"><span class="meta">Out</span><span class="strong">${F.rupees(picked6.b)}</span></div>
           <div class="stack"><span class="meta">Kept</span><span class=${'strong' + (picked6.a - picked6.b < 0 ? ' warn' : '')}>${F.rupees(picked6.a - picked6.b)}</span></div>
         </div>
@@ -589,6 +589,9 @@ export function Activity({ ui, filters, setFilters }) {
   // The bars beside the list: the days of a month, or the months of a longer range.
   const byDay = range === 'month';
   const strip = byDay ? S.monthDays(month) : (range === 'year' ? months : covered.slice(-36)).map((m) => ({ month: m, spent: S.monthStats(m).spent, future: m > thisMonth }));
+  // A bar too tall for the chart is cut short there, and named here with its amount.
+  const cutAt = offScale(strip.map((d) => d.spent)).sort((x, y) => x - y);
+  const cutSay = cutAt.length ? cutAt.map((k) => `${byDay ? F.shortDate(strip[k].day) : F.monthShort(strip[k].month)} ${F.rupees(strip[k].spent)}`).join(', ') + ' · off the scale' : '';
   const elapsed = byDay ? strip.filter((d) => !d.future).length || 1 : 1;
   // A long range is averaged per month, over the days it really covers (from the first entry, up to today).
   const fromDay = `${months[0] < covered[0] ? covered[0] : months[0]}-01`, lastMonth = months[months.length - 1] > thisMonth ? thisMonth : months[months.length - 1];
@@ -625,7 +628,7 @@ export function Activity({ ui, filters, setFilters }) {
           ${range === 'all' && html`<div class="monthnav"><span class="monthname">${covered.length > 1 ? `${F.monthShort(covered[0])} ${covered[0].slice(0, 4)} to ${F.monthShort(covered[covered.length - 1])} ${covered[covered.length - 1].slice(0, 4)}` : F.monthLabel(covered[0])}</span></div>`}
         </div>
         <div class="three">
-          <div class="stack"><span class="meta">In</span><span class="strong pos">${F.rupees(stats.income, { sign: 'always' })}</span>${stats.costs > 0 && html`<span class="tiny dim" id="act-costs">${F.rupees(stats.earned)} earned, ${F.rupees(stats.costs)} costs</span>`}</div>
+          <div class="stack"><span class="meta">In</span><span class="withinfo"><span class="strong pos">${F.rupees(stats.income, { sign: 'always' })}</span>${stats.costs > 0 && html`<${More} id="act-costs" say=${`${F.rupees(stats.earned)} earned, ${F.rupees(stats.costs)} business costs`} />`}</span></div>
           <div class="stack"><span class="meta">Out</span><span class="strong out">${F.rupees(-stats.spent)}</span></div>
           <div class="stack"><span class="meta">Saved</span><span class="strong">${F.rupees(stats.income - stats.spent)}</span></div>
         </div>
@@ -636,11 +639,11 @@ export function Activity({ ui, filters, setFilters }) {
         </div>
       </section>
       <section class="card">
-        <${CardHead} title=${byDay ? 'Spending by day' : 'Spending by month'}><span class="meta">${byDay ? 'Tap a bar to jump to that day' : 'Tap a bar to open that month'}</span><//>
+        <${CardHead} title=${byDay ? 'Spending by day' : 'Spending by month'}><span class="meta" id="strip-hint">${cutSay || (byDay ? 'Tap a bar to jump to that day' : 'Tap a bar to open that month')}</span><//>
         ${byDay ? html`<${Columns} items=${strip.map((d, i) => ({ label: [0, 7, 14, 21, 28].includes(i) ? String(i + 1) : '', name: F.dayLong(d.day), value: d.spent, dim: d.future }))}
-          on=${strip.findIndex((d) => d.day === S.today())} pick=${jump} height=${56} fill />`
+          on=${strip.findIndex((d) => d.day === S.today())} pick=${jump} height=${56} fill cut />`
         : html`<${Columns} items=${strip.map((d) => ({ label: strip.length <= 12 ? F.monthShort(d.month).slice(0, 1) : d.month.slice(5) === '01' ? "'" + d.month.slice(2, 4) : '', name: F.monthLabel(d.month), value: d.spent, dim: d.future }))}
-          on=${strip.findIndex((d) => d.month === thisMonth)} pick=${(i) => setFilters({ range: 'month', month: strip[i].month })} height=${56} fill />`}
+          on=${strip.findIndex((d) => d.month === thisMonth)} pick=${(i) => setFilters({ range: 'month', month: strip[i].month })} height=${56} fill cut />`}
       </section>
       ${split.length > 0 && html`<section class="card list wideonly" id="act-split">
         <${CardHead} title=${sideKind === 'income' ? 'Where it came from' : fcat ? `Inside ${fcat.name}` : 'Where it went'}><span class="meta">${sideCount.toLocaleString('en-IN')} ${sideKind === 'income' ? (sideCount === 1 ? 'entry' : 'entries') : sideCount === 1 ? 'expense' : 'expenses'} shown · ${F.rupees(sideTotal)}</span><//>
@@ -1220,7 +1223,7 @@ function BundlesTab({ ui }) {
 
     ${st.byDay.length > 1 && html`<section class="card">
       <${CardHead} title="Day by day" />
-      <${Columns} fill items=${st.byDay.map((d, i) => ({ label: st.byDay.length > 10 && i % 2 ? '' : String(Number(d.day.slice(8))), name: F.dayLong(d.day), value: d.spent }))} on=${at} pick=${setDayAt} height=${96} />
+      <${Columns} fill cut items=${st.byDay.map((d, i) => ({ label: st.byDay.length > 10 && i % 2 ? '' : String(Number(d.day.slice(8))), name: F.dayLong(d.day), value: d.spent }))} on=${at} pick=${setDayAt} height=${96} />
       <p class="readline"><span class="strong">${F.dayLong(st.byDay[at].day)}</span><span>${F.rupees(st.byDay[at].spent)}</span></p>
     </section>`}
 
@@ -1452,7 +1455,7 @@ function Budgets({ month, ui }) {
       ${counted.length > 1 && html`<${Seg} small tabs id="counted-order" options=${[['big', 'Largest'], ['new', 'Latest'], ['cat', 'By category']]} value=${order} onPick=${setOrder} />`}
       ${counted.length === 0 ? html`<p class="meta">Nothing in ${F.monthLabel(month)} counts toward the budget yet.</p>`
         : html`${order === 'cat' ? html`<div class="countedcats">
-            ${countedCats.map((g) => {
+            ${[countedCats.slice(0, Math.ceil(countedCats.length / 2)), countedCats.slice(Math.ceil(countedCats.length / 2))].map((half) => html`<div class="catcol">${half.map((g) => {
               const c = S.category(g.id) || { id: g.id, name: g.id || 'Uncategorised', color: '', icon: '' }, isOpen = openCat === g.id;
               const subs = [...g.subs.entries()].filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
               return html`<button type="button" class="row" aria-expanded=${isOpen} onClick=${() => setOpenCat(isOpen ? '' : g.id)}>
@@ -1464,7 +1467,7 @@ function Budgets({ month, ui }) {
                   ${subs.map(([id, v]) => { const x = id && S.subcategory(g.id, id); return html`<button type="button" class="subrow link" onClick=${() => ui.showBudget(month, 'new', g.id, id)} disabled=${!id}><span class="subicon" aria-hidden="true">${ico(x && x.icon, '·')}</span><span class="grow">${x ? x.name : id || 'No sub-category'}</span><span>${F.rupees(v)}</span>${id && html`<${Icon} name="right" size=${14} stroke=${2} />`}</button>`; })}
                   <button type="button" class="subrow link" onClick=${() => ui.showBudget(month, 'new', g.id)}><span class="subicon" aria-hidden="true"></span><span class="grow">All of ${c.name} in Activity</span><${Icon} name="right" size=${14} stroke=${2} /></button>
                 </div>`}`;
-            })}
+            })}</div>`)}
           </div>` : html`<div class="countedlist">${countedTop.map((t) => html`<${TxRow} key=${t.id} t=${t} onOpen=${ui.editTx} day />`)}</div>`}
           <button type="button" class="btn wide" id="counted-all" onClick=${() => ui.showBudget(month, order === 'cat' ? 'new' : order)}>${order === 'cat' || counted.length > countedTop.length ? `View all ${counted.length} in Activity` : 'Open these in Activity'}</button>`}
     </section>

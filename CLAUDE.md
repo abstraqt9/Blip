@@ -329,7 +329,21 @@ their MoneyThings workflow. Expect large changes.
   listed under Activity's Income filter. Not a repeat yet. The test for
   what belongs here, agreed with the owner: would the cost exist if they
   stopped the paid work? A purchase that is part personal is split by them
-  into a cost and an expense.
+  into a cost and an expense. The two halves first sat as a grey line
+  under the figure; the owner found it lopsided, so they are behind a small
+  mark beside the figure (`More` in `components.js`): hover, focus or tap.
+- **A bar that dwarfs the rest runs off the scale** (`offScale` in
+  `components.js`; `cut` on `Columns`). The owner's case: one exam fee on
+  the 1st left every other day of the month unreadable. They suggested a
+  switch to hide outliers, or a budget-only chart; Claude chose neither: a
+  switch hides data and has to be found, and budget-only fails the day a
+  large counted expense arrives. Instead a bar more than two and a half
+  times the next largest is drawn full height with a break in it, the
+  chart is scaled to the rest, and the card's hint names the day and its
+  amount. Two bars at most, and never when fewer than five would be left.
+  Used on Activity's day and month bars and Insights' daily bars.
+- **Budgets > By category is two columns on a wide screen** (the owner
+  asked), ranked down the first and then the second; one column on a phone.
 - **Place** is an optional column on a transaction, filled only when the owner
   says where. The owner's notes are items ("coffee", "chocolate"), not shops.
 - **Chat works through a skill** (`skill/blip/`): how an assistant with
