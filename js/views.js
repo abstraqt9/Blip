@@ -407,7 +407,7 @@ export function Home({ ui }) {
         <${CardHead} title="Cash flow"><div class="legend"><span><i class="dot" style=${{ background: 'var(--accent)' }}></i>In</span><span><i class="dot" style=${{ background: 'var(--text)' }}></i>Out</span></div><//>
         <${PairColumns} fill items=${flow} on=${flowAt} pick=${setFlowAt} height=${92} />
         <div class="stats3 wide3">
-          <div class="stack"><span class="meta">${picked6.name.split(' ')[0]} in</span><span class="withinfo"><span class="strong pos">${F.rupees(picked6.a)}</span>${picked6.costs > 0 && html`<${More} id="flow-costs" say=${`${F.rupees(picked6.earned)} earned, ${F.rupees(picked6.costs)} business costs`} />`}</span></div>
+          <div class="stack"><span class="meta withinfo">${picked6.name.split(' ')[0]} in${picked6.costs > 0 && html`<${More} id="flow-costs" say=${`${F.rupees(picked6.earned)} earned, ${F.rupees(picked6.costs)} business costs`} />`}</span><span class="strong pos nowrap">${F.rupees(picked6.a)}</span></div>
           <div class="stack"><span class="meta">Out</span><span class="strong">${F.rupees(picked6.b)}</span></div>
           <div class="stack"><span class="meta">Kept</span><span class=${'strong' + (picked6.a - picked6.b < 0 ? ' warn' : '')}>${F.rupees(picked6.a - picked6.b)}</span></div>
         </div>
@@ -625,7 +625,7 @@ export function Activity({ ui, filters, setFilters }) {
           ${range === 'all' && html`<div class="monthnav"><span class="monthname">${covered.length > 1 ? `${F.monthShort(covered[0])} ${covered[0].slice(0, 4)} to ${F.monthShort(covered[covered.length - 1])} ${covered[covered.length - 1].slice(0, 4)}` : F.monthLabel(covered[0])}</span></div>`}
         </div>
         <div class="three">
-          <div class="stack"><span class="meta">In</span><span class="withinfo"><span class="strong pos">${F.rupees(stats.income, { sign: 'always' })}</span>${stats.costs > 0 && html`<${More} id="act-costs" say=${`${F.rupees(stats.earned)} earned, ${F.rupees(stats.costs)} business costs`} />`}</span></div>
+          <div class="stack"><span class="meta withinfo">In${stats.costs > 0 && html`<${More} id="act-costs" say=${`${F.rupees(stats.earned)} earned, ${F.rupees(stats.costs)} business costs`} />`}</span><span class="strong pos nowrap">${F.rupees(stats.income, { sign: 'always' })}</span></div>
           <div class="stack"><span class="meta">Out</span><span class="strong out">${F.rupees(-stats.spent)}</span></div>
           <div class="stack"><span class="meta">Saved</span><span class="strong">${F.rupees(stats.income - stats.spent)}</span></div>
         </div>

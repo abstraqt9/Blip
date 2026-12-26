@@ -820,7 +820,8 @@ button.subrow.link:disabled { cursor: default; }
 .guides b { position: absolute; left: calc(100% + 4px); top: -7px; font: 500 10px/13px var(--font-body); color: var(--dim); white-space: nowrap; }
 .columns.soft .col { z-index: 1; }
 /* Small print behind a mark beside a figure. */
-.withinfo { display: inline-flex; align-items: center; gap: 4px; }
+.withinfo { display: inline-flex; align-items: center; gap: 2px; }
+.nowrap { white-space: nowrap; }
 .moreinfo { position: relative; display: inline-flex; }
 .infobtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -4px 0; border: 0; border-radius: 50%; background: none; color: var(--dim); padding: 0; }
 .infobtn:hover, .infobtn.open { color: var(--text); }

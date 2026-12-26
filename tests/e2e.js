@@ -375,6 +375,8 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(bc1.spent === bc0.spent && bc1.budgeted === bc0.budgeted && bc0.income - bc1.income === 400 && bc1.costs - bc0.costs === 400 && bc1.earned === bc0.earned, 'a business cost lowers income, leaves what was earned on show, and is not spending: ' + JSON.stringify([bc0, bc1]));
   await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
   check(!(await p.isVisible('#act-costs + .bubble')), 'what income cost stays out of sight until asked for');
+  const inFig = await p.evaluate(() => { const el = document.querySelector('#act-costs').closest('.stack').querySelector('.strong'); const r = el.getBoundingClientRect(), col = el.closest('.stack').getBoundingClientRect(); return { lines: Math.round(r.height / parseFloat(getComputedStyle(el).lineHeight)), fits: r.right <= col.right + 1 }; });
+  check(inFig.lines === 1, 'on a phone the income figure stays on one line beside its mark: ' + JSON.stringify(inFig));
   await p.click('#act-costs');
   const costSay = await p.textContent('#act-costs + .bubble');
   check((await p.isVisible('#act-costs + .bubble')) && /earned/.test(costSay) && /₹400 business costs/.test(costSay), 'a mark beside the income figure says what was earned and what it cost: ' + costSay);
