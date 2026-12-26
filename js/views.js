@@ -3,7 +3,7 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, offScale, More, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, ico, iconed, isPic, hasIcon, firstIcon, DEFAULT_PIC } from './components.js';
+import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, More, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, ico, iconed, isPic, hasIcon, firstIcon, DEFAULT_PIC } from './components.js';
 import { PICS } from './pack.js';
 import { Num, reduced, toast } from './motion.js';
 import { newDraft, WhenPicker } from './txsheet.js';
@@ -589,9 +589,6 @@ export function Activity({ ui, filters, setFilters }) {
   // The bars beside the list: the days of a month, or the months of a longer range.
   const byDay = range === 'month';
   const strip = byDay ? S.monthDays(month) : (range === 'year' ? months : covered.slice(-36)).map((m) => ({ month: m, spent: S.monthStats(m).spent, future: m > thisMonth }));
-  // A bar too tall for the chart is cut short there, and named here with its amount.
-  const cutAt = offScale(strip.map((d) => d.spent)).sort((x, y) => x - y);
-  const cutSay = cutAt.length ? cutAt.map((k) => `${byDay ? F.shortDate(strip[k].day) : F.monthShort(strip[k].month)} ${F.rupees(strip[k].spent)}`).join(', ') + ' · off the scale' : '';
   const elapsed = byDay ? strip.filter((d) => !d.future).length || 1 : 1;
   // A long range is averaged per month, over the days it really covers (from the first entry, up to today).
   const fromDay = `${months[0] < covered[0] ? covered[0] : months[0]}-01`, lastMonth = months[months.length - 1] > thisMonth ? thisMonth : months[months.length - 1];
@@ -639,11 +636,11 @@ export function Activity({ ui, filters, setFilters }) {
         </div>
       </section>
       <section class="card">
-        <${CardHead} title=${byDay ? 'Spending by day' : 'Spending by month'}><span class="meta" id="strip-hint">${cutSay || (byDay ? 'Tap a bar to jump to that day' : 'Tap a bar to open that month')}</span><//>
+        <${CardHead} title=${byDay ? 'Spending by day' : 'Spending by month'}><span class="meta" id="strip-hint">${byDay ? 'Tap a bar to jump to that day' : 'Tap a bar to open that month'}</span><//>
         ${byDay ? html`<${Columns} items=${strip.map((d, i) => ({ label: [0, 7, 14, 21, 28].includes(i) ? String(i + 1) : '', name: F.dayLong(d.day), value: d.spent, dim: d.future }))}
-          on=${strip.findIndex((d) => d.day === S.today())} pick=${jump} height=${56} fill cut />`
+          on=${strip.findIndex((d) => d.day === S.today())} pick=${jump} height=${56} fill soft />`
         : html`<${Columns} items=${strip.map((d) => ({ label: strip.length <= 12 ? F.monthShort(d.month).slice(0, 1) : d.month.slice(5) === '01' ? "'" + d.month.slice(2, 4) : '', name: F.monthLabel(d.month), value: d.spent, dim: d.future }))}
-          on=${strip.findIndex((d) => d.month === thisMonth)} pick=${(i) => setFilters({ range: 'month', month: strip[i].month })} height=${56} fill cut />`}
+          on=${strip.findIndex((d) => d.month === thisMonth)} pick=${(i) => setFilters({ range: 'month', month: strip[i].month })} height=${56} fill />`}
       </section>
       ${split.length > 0 && html`<section class="card list wideonly" id="act-split">
         <${CardHead} title=${sideKind === 'income' ? 'Where it came from' : fcat ? `Inside ${fcat.name}` : 'Where it went'}><span class="meta">${sideCount.toLocaleString('en-IN')} ${sideKind === 'income' ? (sideCount === 1 ? 'entry' : 'entries') : sideCount === 1 ? 'expense' : 'expenses'} shown · ${F.rupees(sideTotal)}</span><//>
@@ -1223,7 +1220,7 @@ function BundlesTab({ ui }) {
 
     ${st.byDay.length > 1 && html`<section class="card">
       <${CardHead} title="Day by day" />
-      <${Columns} fill cut items=${st.byDay.map((d, i) => ({ label: st.byDay.length > 10 && i % 2 ? '' : String(Number(d.day.slice(8))), name: F.dayLong(d.day), value: d.spent }))} on=${at} pick=${setDayAt} height=${96} />
+      <${Columns} fill soft items=${st.byDay.map((d, i) => ({ label: st.byDay.length > 10 && i % 2 ? '' : String(Number(d.day.slice(8))), name: F.dayLong(d.day), value: d.spent }))} on=${at} pick=${setDayAt} height=${96} />
       <p class="readline"><span class="strong">${F.dayLong(st.byDay[at].day)}</span><span>${F.rupees(st.byDay[at].spent)}</span></p>
     </section>`}
 

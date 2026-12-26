@@ -285,14 +285,16 @@ export function Donut({ parts, total, label, active }) {
   </div>`;
 }
 
-// One day's exam fee should not flatten a month of ordinary days. A bar more than two and a half
-// times the next largest is "off the scale": the chart is scaled to the rest and that bar is
-// drawn full height with a break in it. Two at most, and only while enough bars are left to read.
-export function offScale(values) {
-  const order = values.map((v, i) => [v, i]).filter(([v]) => v > 0).sort((a, b) => b[0] - a[0]);
-  const cut = [];
-  while (cut.length < 2 && order.length - cut.length >= 5 && order[cut.length][0] > 2.5 * order[cut.length + 1][0]) cut.push(order[cut.length][1]);
-  return cut;
+// Daily spending runs from a ₹50 chai to an ₹18,000 fee, and most months have a handful of big
+// days, not one. On a straight scale those leave every ordinary day a speck. A `soft` chart draws
+// heights by the square root instead (a day four times as big stands twice as tall), which keeps
+// every day readable and the order of the big ones intact. Because the scale is bent, two round
+// amounts are ruled across it, so a height can still be read as money.
+const ROUND = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000];
+export function softGuides(max) {
+  if (!(max > 0)) return [];
+  const near = (v) => ROUND.reduce((a, b) => (Math.abs(Math.log(b / v)) < Math.abs(Math.log(a / v)) ? b : a));
+  return [...new Set([near(max * 0.12), near(max * 0.5)])].filter((v) => v <= max * 0.85).map((v) => ({ value: v, at: Math.sqrt(v / max) }));
 }
 
 // A figure's small print, kept behind a mark beside it: shown on hover, on focus and on a tap.
@@ -301,19 +303,21 @@ export function More({ id, say }) {
   return html`<span class="moreinfo"><button type="button" id=${id} class=${'infobtn' + (open ? ' open' : '')} aria-label=${say} aria-expanded=${open} onClick=${() => setOpen(!open)} onBlur=${() => setOpen(false)}><${Icon} name="info" size=${14} stroke=${2} /></button><span class="bubble" role="tooltip">${say}</span></span>`;
 }
 
-// Vertical bars with labels. `pick` makes them buttons; `on` marks one. `cut` lets a bar that
-// dwarfs the rest run off the scale (see offScale).
-export function Columns({ items, on, pick, height = 84, label, fill, cut }) {
-  const over = cut ? offScale(items.map((x) => x.value)) : [];
-  const max = Math.max(...items.filter((x, i) => !over.includes(i)).map((x) => x.value), 1);
-  return html`<div class=${'columns' + (fill ? ' fill' : '')} role=${pick ? null : 'img'} aria-label=${pick ? null : `${label}: ${items.map((x) => `${x.label} ${F.compactRupees(x.value)}`).join(', ')}`}
+// Vertical bars with labels. `pick` makes them buttons; `on` marks one. `soft` bends the scale
+// so a few big bars do not flatten the rest (see softGuides).
+export function Columns({ items, on, pick, height = 84, label, fill, soft }) {
+  const max = Math.max(...items.map((x) => x.value), 1);
+  const tall = (v) => (soft ? Math.sqrt(Math.max(0, v) / max) : v / max);
+  const guides = soft ? softGuides(max) : [];
+  return html`<div class=${'columns' + (fill ? ' fill' : '') + (guides.length ? ' soft' : '')} role=${pick ? null : 'img'} aria-label=${pick ? null : `${label}: ${items.map((x) => `${x.label} ${F.compactRupees(x.value)}`).join(', ')}`}
     style=${{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+    ${guides.length > 0 && html`<span class="guides" aria-hidden="true">${guides.map((g) => html`<i style=${{ bottom: g.at * 100 + '%' }}><b>${F.compactRupees(g.value).replace('₹', '')}</b></i>`)}</span>`}
     ${items.map((x, i) => {
-      const bar = html`<span class="colbar" style=${fill ? { minHeight: height + 'px' } : { height: height + 'px' }}><i class=${over.includes(i) ? 'over' : null} style=${{ height: Math.min(100, Math.max(3, (x.value / max) * 100)) + '%', animationDelay: i * 35 + 'ms' }}></i></span><span class="collabel">${x.label}</span>
+      const bar = html`<span class="colbar" style=${fill ? { minHeight: height + 'px' } : { height: height + 'px' }}><i style=${{ height: Math.max(3, tall(x.value) * 100) + '%', animationDelay: i * 35 + 'ms' }}></i></span><span class="collabel">${x.label}</span>
         <span class=${'coltip' + (i >= items.length / 2 ? ' right' : '')} aria-hidden="true">${x.name || x.label} · ${F.rupees(x.value)}</span>`;
       const cls = 'col' + (on === i ? ' on' : '') + (x.dim ? ' dim' : '');
       return pick
-        ? html`<button type="button" class=${cls} aria-pressed=${on === i} aria-label=${`${x.name || x.label}: ${F.rupees(x.value)}${over.includes(i) ? ', off the scale' : ''}`} onClick=${() => pick(i)}>${bar}</button>`
+        ? html`<button type="button" class=${cls} aria-pressed=${on === i} aria-label=${`${x.name || x.label}: ${F.rupees(x.value)}`} onClick=${() => pick(i)}>${bar}</button>`
         : html`<div class=${cls}>${bar}</div>`;
     })}
   </div>`;

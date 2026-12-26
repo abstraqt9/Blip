@@ -811,8 +811,14 @@ button.subrow.link:disabled { cursor: default; }
 .countedcats, .catcol { display: flex; flex-direction: column; min-width: 0; }
 /* On a wide screen the categories sit in two columns, ranked down the first and then the second. */
 @media (min-width: 900px) { .countedcats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; align-items: start; } }
-/* A bar that runs off the scale: full height, with a break near its top. */
-.colbar i.over { -webkit-mask: linear-gradient(to top, #000 0 calc(100% - 13px), transparent calc(100% - 13px) calc(100% - 9px), #000 calc(100% - 9px)); mask: linear-gradient(to top, #000 0 calc(100% - 13px), transparent calc(100% - 13px) calc(100% - 9px), #000 calc(100% - 9px)); }
+/* A chart on a bent scale: two round amounts ruled across it, named in a gutter on the right.
+   The rules sit behind the bars and stop above the day labels (13px of label and a 6px gap). */
+.columns { position: relative; }
+.columns.soft { padding-right: 26px; }
+.guides { position: absolute; left: 0; right: 0; top: 0; bottom: 19px; pointer-events: none; }
+.guides i { position: absolute; left: 0; right: 22px; height: 0; border-top: 1px dashed var(--line); }
+.guides b { position: absolute; left: calc(100% + 4px); top: -7px; font: 500 10px/13px var(--font-body); color: var(--dim); white-space: nowrap; }
+.columns.soft .col { z-index: 1; }
 /* Small print behind a mark beside a figure. */
 .withinfo { display: inline-flex; align-items: center; gap: 4px; }
 .moreinfo { position: relative; display: inline-flex; }

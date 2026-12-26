@@ -332,19 +332,25 @@ their MoneyThings workflow. Expect large changes.
   into a cost and an expense. The two halves first sat as a grey line
   under the figure; the owner found it lopsided, so they are behind a small
   mark beside the figure (`More` in `components.js`): hover, focus or tap.
-- **A bar that dwarfs the rest runs off the scale** (`offScale` in
-  `components.js`; `cut` on `Columns`). The owner's case: one exam fee on
-  the 1st left every other day of the month unreadable. They suggested a
-  switch to hide outliers, or a budget-only chart; Claude chose neither: a
-  switch hides data and has to be found, and budget-only fails the day a
-  large counted expense arrives. Instead a bar more than two and a half
-  times the next largest is drawn full height with a break in it, the
-  chart is scaled to the rest, and the card's hint names the day and its
-  amount. Two bars at most, and never when fewer than five would be left.
-  Used on Activity's day and month bars and Insights' daily bars. With a
-  pointer, resting on any bar shows what it stands for and its amount
-  (`.coltip`, styles only, the owner asked); not on touch screens, where a
-  hover sticks after the tap and the tap already opens that day.
+- **Daily spending is drawn on a square-root scale** (`soft` on `Columns`,
+  `softGuides` in `components.js`). The owner's case: an exam fee on the
+  1st left every other day of the month unreadable. They suggested a
+  switch to hide outliers, or a budget-only chart; Claude chose neither (a
+  switch hides data and has to be found; budget-only fails the day a large
+  counted expense arrives) and first cut off any bar more than two and a
+  half times the next. That was tuned to one screenshot and failed on the
+  owner's real months, which have three to five big days each, none far
+  above the next: check a chart rule against several real months before
+  shipping it. Daily spending spans three orders of magnitude, so no
+  straight scale can show it. Heights now follow the square root (a day
+  four times as big stands twice as tall): every day shows and the big
+  days keep their order. Because the scale is bent, two round amounts are
+  ruled across the chart and named in a gutter, so a height still reads as
+  money. Used for days only (Activity, a bundle's days); months vary
+  little and stay on a straight scale. With a pointer, resting on any bar
+  shows what it stands for and its amount (`.coltip`, styles only, the
+  owner asked); not on touch screens, where a hover sticks after the tap
+  and the tap already opens that day.
 - **Budgets > By category is two columns on a wide screen** (the owner
   asked), ranked down the first and then the second; one column on a phone.
 - **Place** is an optional column on a transaction, filled only when the owner
