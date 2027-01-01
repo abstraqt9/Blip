@@ -13,7 +13,7 @@ const ROUTES = ['home', 'activity', 'insights', 'budgets', 'networth', 'wallet',
 const routeNow = () => { const h = location.hash.slice(1); return ROUTES.includes(h) ? h : 'home'; };
 
 const TABS = [['home', 'Home', 'home'], ['activity', 'Activity', 'activity'], ['insights', 'Insights', 'insights'], ['wallet', 'Wallet', 'wallet']];
-const SIDE = [...TABS, ['people', 'Lent and borrowed', 'people'], ['subs', 'Subscriptions', 'subs'], ['categories', 'Categories', 'categories'], ['prefs', 'Preferences', 'prefs']];
+const SIDE = [...TABS, ['people', 'Lent and borrowed', 'people'], ['categories', 'Categories', 'categories'], ['prefs', 'Preferences', 'prefs']];
 const section = (route) => (route === 'budgets' || route === 'networth' || route === 'bundles' || route === 'subs' ? 'insights' : route === 'people' ? 'wallet' : route === 'repeats' ? 'activity' : route);
 
 // If a screen fails while drawing, say so and offer a way out. Without this, one broken screen
@@ -61,7 +61,7 @@ function App() {
       if (at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) || at.closest('.amountpad, [role="slider"]'))) return;
       if (document.querySelector('.scrim, .selectlist')) return;
       if (e.key === 'n' || e.key === 'N') { e.preventDefault(); setSheet(newDraft()); }
-      else if (/^[1-8]$/.test(e.key)) { e.preventDefault(); location.hash = SIDE[Number(e.key) - 1][0]; }
+      else if (/^[1-7]$/.test(e.key)) { e.preventDefault(); location.hash = SIDE[Number(e.key) - 1][0]; }
     };
     document.addEventListener('keydown', onKey);
     // The day's exchange rate, once the owner holds dollars. It checks its own clock, so asking often costs nothing.
@@ -93,7 +93,7 @@ function App() {
     <nav class="side" aria-label="Sections">
       <a class="brand" href="#home"><${Mark} size=${30} /><span>Blip</span></a>
       <button type="button" class="btn primary wide" title="New transaction (N)" aria-keyshortcuts="N" onClick=${() => ui.openTx()}><${Icon} name="plus" size=${18} stroke=${2.25} /> New transaction</button>
-      ${SIDE.map(([id, label, icon], i) => html`<a href=${'#' + id} title=${`${label} (${i + 1})`} aria-keyshortcuts=${String(i + 1)} class=${(id === 'people' || id === 'categories' || id === 'prefs' || id === 'subs' ? route === id : here === id && route !== 'people' && route !== 'subs') ? 'on' : ''}
+      ${SIDE.map(([id, label, icon], i) => html`<a href=${'#' + id} title=${`${label} (${i + 1})`} aria-keyshortcuts=${String(i + 1)} class=${(id === 'people' || id === 'categories' || id === 'prefs' ? route === id : here === id && route !== 'people') ? 'on' : ''}
         aria-current=${route === id ? 'page' : null}><${NavIcon} name=${icon} size=${22} />${label}</a>`)}
       <div class="sidefoot"><${SyncPill} /></div>
     </nav>

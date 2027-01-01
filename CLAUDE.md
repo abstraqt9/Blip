@@ -300,8 +300,9 @@ their MoneyThings workflow. Expect large changes.
 - **Subscriptions** (the owner asked for a tab of what they pay for again
   and again, or once, and what it does to their spending; Claude keeps it,
   from chat and from the scheduled review). It is the fifth tab of
-  Insights, with its own link in the side navigation: the bottom bar is
-  kept for what is opened daily. Choices made:
+  Insights and nothing more: it had its own link in the side navigation
+  for a day and the owner took it out ("It doesn't need its own menu").
+  Choices made:
   - A subscription is a row in `subs` with no amounts. Payments name it in
     the ledger's `sub` column, by id, not by matching words: the goals
     showed what word-matching misses. `-` there means "looked at, not a
