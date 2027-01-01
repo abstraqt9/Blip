@@ -265,6 +265,26 @@ a.more:hover { color: var(--text); }
 /* Activity's reach (month, year, all time) and the step through it, side by side where there is room. */
 .rangehead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .rangehead .monthnav { margin: 0; }
+/* The pill sits beside the tabs wherever both fit on one line, with the month cut to "Jan 2027"
+   where that is what makes them fit; narrower than that it takes a line of its own, in full.
+   "This month" is a small arrow while they share a line. The widths allow for that arrow, so
+   stepping back a month never moves the pill to another line. */
+.rangehead { container-type: inline-size; }
+.mshort, .nowbtn svg { display: none; }
+.monthname.yr { min-width: 4.5em; }
+.monthnav.plain { padding: 0 16px; min-height: 40px; }
+.monthnav.plain .monthname { min-width: 0; }
+@container (min-width: 386px) {
+  .rangehead .nowbtn { width: 32px; padding: 0; display: grid; place-items: center; }
+  .rangehead .nowbtn span { display: none; }
+  .rangehead .nowbtn svg { display: block; }
+}
+@container (min-width: 386px) and (max-width: 445.9px) {
+  .rangehead .mlong { display: none; }
+  .rangehead .mshort { display: inline; }
+  .rangehead .monthname { min-width: 5.8em; }
+  .rangehead .monthnav.plain .monthname, .rangehead .datesbtn { min-width: 0; }
+}
 .listacts { display: inline-flex; align-items: center; gap: 14px; }
 .listbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: -8px; }
 .select.compact .selectbtn { width: auto; min-height: 32px; padding: 0 2px 0 8px; border: 0; background: none; gap: 4px; font-size: 13px; color: var(--muted); }

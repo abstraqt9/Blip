@@ -228,9 +228,9 @@ export function MonthNav({ month, onChange }) {
   const atNow = month >= S.currentMonth();
   return html`<div class="monthnav">
     <button type="button" class="iconbtn ghost sm" aria-label="Previous month" onClick=${() => onChange(S.shiftMonth(month, -1))}><${Icon} name="left" size=${18} stroke=${2} /></button>
-    <span class="monthname" key=${month}>${F.monthLabel(month)}</span>
+    <span class="monthname" key=${month}><span class="mlong">${F.monthLabel(month)}</span><span class="mshort" aria-hidden="true">${F.monthShort(month)} ${month.slice(0, 4)}</span></span>
     <button type="button" class="iconbtn ghost sm" aria-label="Next month" disabled=${atNow} onClick=${() => onChange(S.shiftMonth(month, 1))}><${Icon} name="right" size=${18} stroke=${2} /></button>
-    ${!atNow && html`<button type="button" class="nowbtn" onClick=${() => onChange(S.currentMonth())}>This month</button>`}
+    ${!atNow && html`<button type="button" class="nowbtn" aria-label="This month" title="This month" onClick=${() => onChange(S.currentMonth())}><${Icon} name="undo" size=${15} stroke=${2} /><span>This month</span></button>`}
   </div>`;
 }
 

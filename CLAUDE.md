@@ -293,6 +293,13 @@ their MoneyThings workflow. Expect large changes.
   marked; a tab or Reset leaves them. The chooser offers ready-made
   stretches and a first and last day. Up to 62 days it is drawn by day,
   beyond that by month.
+- **Activity's month pill sits beside the range tabs** where both fit on
+  one line (the owner asked to try it, on a desktop window). A container
+  query on `.rangehead` decides: wide enough, the full month; a little
+  narrower, "Jan 2027"; narrower still (phones, the smallest two-pane
+  windows), the pill keeps a line of its own. While they share a line
+  "This month" is a small arrow, and the widths allow for it, so stepping
+  back a month never moves the pill to another line.
 - **The bottom bar's padding on an iPhone** is deliberately less than the
   full safe area (the owner found the icons pressed to the top with a wide
   band below). The home bar sits in the lowest 13px of the 34px the phone

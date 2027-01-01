@@ -643,10 +643,10 @@ export function Activity({ ui, filters, setFilters }) {
           ${range === 'month' && html`<${MonthNav} month=${month} onChange=${(m) => setFilters({ month: m })} />`}
           ${range === 'year' && html`<div class="monthnav">
             <button type="button" class="iconbtn ghost sm" aria-label="Previous year" disabled=${year <= covered[0].slice(0, 4)} onClick=${() => stepYear(-1)}><${Icon} name="left" size=${18} stroke=${2} /></button>
-            <span class="monthname" key=${year}>${year}</span>
+            <span class="monthname yr" key=${year}>${year}</span>
             <button type="button" class="iconbtn ghost sm" aria-label="Next year" disabled=${year >= thisMonth.slice(0, 4)} onClick=${() => stepYear(1)}><${Icon} name="right" size=${18} stroke=${2} /></button>
           </div>`}
-          ${range === 'all' && html`<div class="monthnav"><span class="monthname">${covered.length > 1 ? `${F.monthShort(covered[0])} ${covered[0].slice(0, 4)} to ${F.monthShort(covered[covered.length - 1])} ${covered[covered.length - 1].slice(0, 4)}` : F.monthLabel(covered[0])}</span></div>`}
+          ${range === 'all' && html`<div class="monthnav plain"><span class="monthname">${covered.length > 1 ? `${F.monthShort(covered[0])} ${covered[0].slice(0, 4)} to ${F.monthShort(covered[covered.length - 1])} ${covered[covered.length - 1].slice(0, 4)}` : F.monthLabel(covered[0])}</span></div>`}
         </div>
         <div class="three">
           <div class="stack"><span class="meta withinfo">In${stats.costs > 0 && html`<${More} id="act-costs" say=${`${F.rupees(stats.earned)} earned, ${F.rupees(stats.costs)} business costs`} />`}</span><span class="strong pos nowrap">${F.rupees(stats.income, { sign: 'always' })}</span></div>
