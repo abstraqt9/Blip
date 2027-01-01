@@ -232,6 +232,8 @@ ledger's `sub` column, and the app works everything out from those rows. You kee
   describes (name, how long a payment covers, its picture), then log the payment with that `id`.
 - The owner tells you about a subscription without a payment ("I cancelled Spotify", "Netflix
   is yearly") → change that row in `subs`; see `references/tabs.md`.
+- A business cost (a `cost` row, such as the work share of a charge) → leave `sub` blank. Only
+  the owner's own spending counts toward a subscription.
 - Not a subscription (pay-as-you-go usage such as API credits, a one-off fee) → leave `sub`
   blank. If it sits in a subscription category and could be mistaken for one, write `-`: it
   says "looked at, not a subscription", so nobody asks again.

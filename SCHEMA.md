@@ -40,7 +40,7 @@ are equal, the lower one in the tab).
 | `class` | `need` \| `want` \| blank | Blank follows the category's default. Fill it only to overrule the default for this one expense. |
 | `bundle` | bundle id \| `-` \| blank | Blank: the entry belongs to whichever bundle covers its date. An id: it belongs to that bundle whatever its date. `-`: it belongs to none. |
 | `budget` | `out` \| `in` \| blank | Whether an expense counts toward the monthly budget. Blank follows its bundle if it is in one, else its category (most count). `out`: leave this one out, for a one-off such as an exam fee or a laptop. `in`: count it although its category is left out. |
-| `sub` | subscription id \| `-` \| blank | The subscription this payment is for: an `id` from the `subs` tab. Blank: none, or nobody has looked yet. `-`: looked at, and it is not a subscription. On expense, refund and cost rows only. |
+| `sub` | subscription id \| `-` \| blank | The subscription this payment is for: an `id` from the `subs` tab. Blank: none, or nobody has looked yet. `-`: looked at, and it is not a subscription. On expense and refund rows only: a business cost is not counted toward a subscription. |
 
 ### How each type moves money
 
@@ -258,14 +258,14 @@ one row here. Do not tag or mark the individual expenses.
 A subscription is something paid for again and again (an app, a streaming
 service, a phone plan, a membership), or bought once for good. A row holds no
 amounts. What a subscription costs comes from the ledger rows that name it in
-their `sub` column: expense and cost rows add, refund rows take off, and rows
+their `sub` column: expense rows add, refund rows take off, and rows
 on the same day are one payment.
 
 | Column | Meaning |
 |---|---|
 | `id` | Stable lower-case id (`youtube-premium`). |
 | `name` | What it is called. |
-| `icon` | A picture's name (see "Pictures for icons"), the https address of a square image (an app's icon, a site's favicon), or blank. |
+| `icon` | A picture's name (see "Pictures for icons"), the https address of a square image (an app's icon), or blank. |
 | `cycle` | How long one payment covers: `month`, `quarter`, `year`; `once` for something bought one time and kept; blank for what is paid as needed. |
 | `ended` | `YYYY-MM-DD`, the day it was cancelled, or blank. |
 | `archived` | TRUE removes it from the app; its payments stay ordinary spending. |

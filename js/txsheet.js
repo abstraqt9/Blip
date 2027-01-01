@@ -123,7 +123,7 @@ export function TxSheet({ initial, onClose }) {
   const canRepeat = !d.id && !back && !cost && (d.mode === 'expense' || d.mode === 'income' || (d.mode === 'transfer' && !cross));
   // The subscription this payment is for. A new entry whose note plainly names one is linked to it
   // unless the owner says otherwise; everything else is linked by hand here, or by Claude.
-  const linkable = d.mode === 'expense' || cost;
+  const linkable = d.mode === 'expense';
   const subGuess = !d.id && linkable && !d.sub ? S.guessSub(d.note) : '';
   const subId = d.sub === '-' ? '' : d.sub || subGuess;
   const subText = subId ? (S.sub(subId) || { name: 'Removed subscription' }).name + (d.sub ? '' : ' · from the note') : 'None';

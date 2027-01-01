@@ -194,7 +194,7 @@ Columns: `id`, `name`, `icon`, `cycle`, `ended`, `archived`, `note`.
 
 One row per thing the owner pays for again and again, or bought once for good: an app, a
 streaming service, a phone plan, a gym. The row holds no amounts. Ledger rows name it in their
-`sub` column (expense and cost rows add, refunds take off; rows on the same day are one
+`sub` column (expense rows add, refunds take off; rows on the same day are one
 payment), and the app reads everything from those: the price from the last payment, and whether
 it is running from the last payment and the `cycle` (paid for a month on the 5th: covered until
 the 5th of next month; ten days later with no new payment it reads as lapsed).
@@ -216,14 +216,19 @@ the 5th of next month; ten days later with no new payment it reads as lapsed).
     ask the App Store (`https://itunes.apple.com/search?term=<name>&entity=software&country=in&limit=5`),
     check the result's name and seller are really that app, and use its `artworkUrl100` with
     `100x100bb` changed to `200x200bb`. Never make up such an address from memory.
-  - No app, or you cannot fetch: the site's favicon, which needs no fetching:
-    `https://www.google.com/s2/favicons?domain=<its domain>&sz=128`.
-  - Not an app at all (a gym, milk, a newspaper), or nothing fits: the name of one of the app's
+  - Not an app at all (a gym, milk, a newspaper), no app icon found, or you cannot fetch: the name of one of the app's
     own pictures (`health`, `phone`, `media`, `subscriptions`, ...; the list is in `js/pack.js`
     of the app's repository, and in the `schema` tab's notes on icons).
 
-A subscription split between personal and work (one charge logged as an `expense` row and a
-`cost` row) is one row here: both ledger rows carry its `id`, and the app shows the work share.
+A charge split between personal and work (logged as an `expense` row and a `cost` row) counts
+here by its personal share only: write the subscription's `id` on the expense row and leave
+`sub` blank on the cost row. The work share comes off income and is not part of what the owner
+spends on subscriptions.
+
+To put one away (something bought once, or a plan paid ahead that they no longer use), write
+today's date in `ended`: it moves to the folded list of what is no longer paid for. Tell them
+that this cancels nothing: a plan that renews by itself still has to be cancelled where it is
+billed.
 
 To link payments that are already in the ledger, append each entry's latest version again with
 only `sub` (and `updated_at`, `source`) changed, as for any correction.

@@ -1339,7 +1339,7 @@ const dayYear = (day) => F.shortDate(day) + (day.slice(0, 4) === S.today().slice
 function subLine(x, st) {
   if (st.status === 'new') return 'No payments linked yet';
   if (st.status === 'owned') return `Bought once · ${dayYear(st.last.day)}`;
-  if (st.status === 'ended') return `Ended ${dayYear(st.until)}`;
+  if (st.status === 'ended') return x.cycle === 'once' && st.last ? `Bought once · ${dayYear(st.last.day)}` : `Ended ${dayYear(st.until)}`;
   if (st.status === 'lapsed') return st.months ? `Ran out ${dayYear(st.until)}` : `Last paid ${dayYear(st.last.day)}`;
   if (st.status === 'due') return `${cycleName(x.cycle)} · ran out ${dayYear(st.until)}`;
   return st.months ? `${cycleName(x.cycle)} · until ${dayYear(st.until)}` : `As needed · last paid ${dayYear(st.last.day)}`;
@@ -1373,9 +1373,9 @@ function SubsTab({ ui }) {
         <div class="stack gap">
           <div class="between"><h2>Subscriptions</h2><button type="button" class="btn sm" id="sub-new" onClick=${() => setEdit('new')}><${Icon} name="plus" size=${14} stroke=${2.25} />Add</button></div>
           <div class="stats3 wide3 substats">
-            <div class="stack"><span class="meta withinfo">A month<${More} id="subs-rate" say=${`What the ones running now cost a month. A yearly plan counts as a twelfth of its price, so this is steadier than what leaves your account in any one month.${o.rateWork > 0 ? ` That comes to ${F.rupees(o.rate * 12)} a year, work share included.` : ''}`} /></span><${Num} cls="num xl" value=${o.rate} fmt=${F.rupees} /><span class="tiny dim" id="subs-rate-note">${o.rateWork > 0 ? `${F.rupees(o.rate - o.rateWork)} yours · ${F.rupees(o.rateWork)} work` : `${F.rupees(o.rate * 12)} a year`}</span></div>
+            <div class="stack"><span class="meta withinfo">A month<${More} id="subs-rate" say=${`What the ones running now cost a month. A yearly plan counts as a twelfth of its price, so this is steadier than what leaves your account in any one month.`} /></span><${Num} cls="num xl" value=${o.rate} fmt=${F.rupees} /><span class="tiny dim" id="subs-rate-note">${F.rupees(o.rate * 12)} a year</span></div>
             <div class="stack"><span class="meta">Last 12 months</span><span class="num xl" id="subs-paid">${F.rupees(o.last12)}</span><span class="tiny dim">paid · ${F.rupees(o.thisYear)} in ${year}</span></div>
-            <div class="stack"><span class="meta">Of spending</span><span class="num xl">${o.spent12 > 0 ? F.percent(o.share) : '–'}</span><span class="tiny dim">${o.work12 > 0 ? `${F.rupees(o.work12)} more was work` : 'in those 12 months'}</span></div>
+            <div class="stack"><span class="meta">Of spending</span><span class="num xl">${o.spent12 > 0 ? F.percent(o.share) : '–'}</span><span class="tiny dim">in those 12 months</span></div>
           </div>
         </div>
         ${o.all.length > 0 && html`<div class="stack gap">
@@ -1389,7 +1389,7 @@ function SubsTab({ ui }) {
 
       ${o.running.length > 0 && html`<section class=${o.ahead.length ? 'span2' : 'wide'} id="subs-running">
         <${CardHead} title=${`Running · ${o.running.length}`}><span class="meta">A month, yearly plans spread out</span><//>
-        <div class="card list">${o.running.map((y) => row(y, y.st.status === 'new' ? '–' : F.rupees(y.st.rate), y.st.status === 'new' ? '' : y.st.months === 12 ? `${F.rupees(y.st.last.amount)} a year` : y.st.rateWork > 0 ? `${F.rupees(y.st.rateWork)} of it work` : `${F.rupees(y.st.last12)} in 12 months`))}</div>
+        <div class="card list">${o.running.map((y) => row(y, y.st.status === 'new' ? '–' : F.rupees(y.st.rate), y.st.status === 'new' ? '' : y.st.months === 12 ? `${F.rupees(y.st.last.amount)} a year` : `${F.rupees(y.st.last12)} in 12 months`))}</div>
       </section>`}
 
       ${o.ahead.length > 0 && html`<section class="card" id="subs-ahead">
@@ -1423,7 +1423,7 @@ function SubsTab({ ui }) {
       <div class="cathead static"><span class="cattile lg" aria-hidden="true"><${SubIcon} icon=${x.icon} /></span>
         <span class="grow"><h2 class="bundlename">${x.name}</h2><span class="meta" id="sub-line">${subLine(x, st)}${x.note ? ` · ${x.note}` : ''}</span></span></div>
       <div class="stats3 wide3 substats">
-        ${st.running ? html`<div class="stack"><span class="meta">A month</span><span class="num xl" id="sub-rate">${F.rupees(st.rate)}</span><span class="tiny dim">${st.rateWork > 0 ? `${F.rupees(st.rateWork)} of it a business cost` : st.months === 12 ? `${F.rupees(st.last.amount)} a year, paid at once` : st.months === 3 ? `${F.rupees(st.last.amount)} every 3 months` : st.months ? `${F.rupees(st.rate * 12)} a year at this price` : 'the last 90 days, evened out'}</span></div>`
+        ${st.running ? html`<div class="stack"><span class="meta">A month</span><span class="num xl" id="sub-rate">${F.rupees(st.rate)}</span><span class="tiny dim">${st.months === 12 ? `${F.rupees(st.last.amount)} a year, paid at once` : st.months === 3 ? `${F.rupees(st.last.amount)} every 3 months` : st.months ? `${F.rupees(st.rate * 12)} a year at this price` : 'the last 90 days, evened out'}</span></div>`
         : st.status === 'owned' ? html`<div class="stack"><span class="meta">A month of having it</span><span class="num xl">${F.rupees(st.perMonthHeld)}</span><span class="tiny dim">over ${F.count(st.monthsHeld, 'month')} so far, and falling</span></div>`
         : html`<div class="stack"><span class="meta">A month</span><span class="num xl">–</span><span class="tiny dim">${st.status === 'new' ? 'link a payment to see it' : 'not running now'}</span></div>`}
         <div class="stack"><span class="meta">Last 12 months</span><span class="num xl">${F.rupees(st.last12)}</span><span class="tiny dim">${F.rupees(st.thisYear)} so far in ${year}</span></div>

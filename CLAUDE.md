@@ -320,9 +320,16 @@ their MoneyThings workflow. Expect large changes.
   - A new entry typed in the app is linked by itself only when its note
     plainly names exactly one subscription (`guessSub`); the rest is left
     to Claude. Do not grow that into fuzzy matching.
-  - A charge split between personal and work (an expense row and a cost
-    row) is one subscription; the work share is shown, and only the
-    personal share counts in "of your spending".
+  - Only spending counts. When a charge is split between personal and
+    work (an expense row and a cost row), the subscription is the
+    personal share; the cost row is not linked and not shown. The owner:
+    the work share "is subtracted from income. That shouldn't show up".
+    `subStats` skips cost rows even if one names a subscription.
+  - Pictures are an app's real icon or one of the app's own. A site's
+    favicon was tried and dropped: it is 16 to 48 pixels and shows
+    blurred.
+  - Something bought once, or a plan paid ahead but no longer used, is
+    put away by giving it an end date: it moves to the folded list.
 - **Activity's month pill sits beside the range tabs** where both fit on
   one line (the owner asked to try it, on a desktop window). A container
   query on `.rangehead` decides: wide enough, the full month; a little

@@ -241,11 +241,15 @@ a.more:hover { color: var(--text); }
 .subrow .subdue { min-height: 22px; padding: 0 8px; font-size: 11px; }
 .subrow .cattile { width: 40px; height: 40px; border-radius: 12px; }
 #subs-ahead .rows .row:last-child { border-bottom: 0; }
+/* As tall as what it holds, not stretched to match the list beside it. */
+.dash > #subs-ahead { align-self: start; }
 .subshead { display: flex; flex-direction: column; gap: 20px; }
 .subshead > * { min-width: 0; }
 .subshead .between .btn { flex: none; width: auto; }
 /* On a phone the monthly figure takes a line of its own: three large figures do not fit side by side. */
 @media (max-width: 620px) { .stats3.substats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stats3.substats > :first-child { grid-column: 1 / -1; } .stats3.substats > :first-child .num.xl { font-size: 34px; } }
+/* Two columns of cards: what runs and the renewals ahead sit side by side, not one under the other. */
+@media (min-width: 900px) and (max-width: 1279.98px) { .dash > #subs-running.span2 { grid-column: span 1; } }
 @media (min-width: 900px) { .subshead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; } }
 .iconed { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .iconed .pic { width: 24px; height: 24px; }

@@ -128,7 +128,7 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
       const wordy = /subscri|renew|premium|membership|\bplan\b|\bpro\b|\bplus\b|recharge|1 ?(year|month)\b/i;
       const known = S.subs().map((x) => { const st = S.subStats(x); return { id: x.id, name: x.name, cycle: x.cycle || 'as needed', status: st.status, lastPaid: st.last ? st.last.day : undefined, lastAmount: st.last ? R(st.last.amount) : undefined, paidUntil: st.until || undefined, aMonth: st.rate ? R(st.rate) : undefined }; });
       out.subscriptions = {
-        toLink: tx.filter((t) => (t.type === 'expense' || t.type === 'cost') && !t.sub && S.dayKey(t.ts) >= since && (subCat(t) || S.guessSub(t.note) || wordy.test(t.note || '')))
+        toLink: tx.filter((t) => t.type === 'expense' && !t.sub && S.dayKey(t.ts) >= since && (subCat(t) || S.guessSub(t.note) || wordy.test(t.note || '')))
           .map((t) => ({ id: t.id, date: t.ts, type: t.type, amount: t.amount, currency: t.currency, account: accName(t.account), filed: catName(t.category, t.subcategory), note: t.note || undefined, looksLike: S.guessSub(t.note) || undefined })),
         known,
         renewalsWithin14Days: S.subsOverview().ahead.filter((x) => x.st.until <= soon).map((x) => ({ id: x.s.id, name: x.s.name, paidUntil: x.st.until, lastAmount: R(x.st.last.amount) })),

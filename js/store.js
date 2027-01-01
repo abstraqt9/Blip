@@ -382,15 +382,16 @@ export function setSub(id, value) {
 export function subStats(x) {
   return cached('sub:' + x.id, () => {
     const t0 = today(), yearAgo = addMonths(t0, -12), year = t0.slice(0, 4);
-    const rows = [], byDay = new Map(), workByDay = new Map();
-    let total = 0, work = 0, last12 = 0, work12 = 0, thisYear = 0;
+    const rows = [], byDay = new Map();
+    let total = 0, last12 = 0, thisYear = 0;
     for (const t of transactions()) {
-      if (t.sub !== x.id || (t.type !== 'expense' && t.type !== 'refund' && t.type !== 'cost')) continue;
+      // Spending only. The share of a charge logged as a business cost comes off income and is the
+      // work's to carry: it is not counted here even if it names the subscription.
+      if (t.sub !== x.id || (t.type !== 'expense' && t.type !== 'refund')) continue;
       const day = dayKey(t.ts), v = toInr(t.amount, t.currency, day) * (t.type === 'refund' ? -1 : 1);
       rows.push(t); byDay.set(day, (byDay.get(day) || 0) + v);
       total += v;
-      if (t.type === 'cost') { work += v; workByDay.set(day, (workByDay.get(day) || 0) + v); }
-      if (day > yearAgo) { last12 += v; if (t.type === 'cost') work12 += v; }
+      if (day > yearAgo) last12 += v;
       if (day.slice(0, 4) === year) thisYear += v;
     }
     rows.sort((a, b) => (a.ts < b.ts ? 1 : -1));
@@ -406,10 +407,9 @@ export function subStats(x) {
     const running = status === 'active' || status === 'due';
     if (running && n) rate = last.amount / n;
     else if (running) rate = payments.filter((p) => p.day > addDays(t0, -90)).reduce((sum, p) => sum + p.amount, 0) / 3;
-    const workShare = running && last && last.amount > 0 ? (workByDay.get(last.day) || 0) / last.amount : 0;
     // Bought once: what each month of having it has cost so far.
     const monthsHeld = first ? Math.max(1, Math.round((dateOf(t0) - dateOf(first.day)) / 86400000 / 30.44)) : 0;
-    return { rows, payments, first, last, total, work, last12, work12, thisYear, status, running, until, rate, rateWork: rate * workShare, months: n, monthsHeld, perMonthHeld: monthsHeld ? total / monthsHeld : 0 };
+    return { rows, payments, first, last, total, last12, thisYear, status, running, until, rate, months: n, monthsHeld, perMonthHeld: monthsHeld ? total / monthsHeld : 0 };
   });
 }
 // The whole tab: every subscription with its figures, what the running ones cost a month, what
@@ -429,11 +429,11 @@ export function subsOverview() {
     for (const x of all) for (const p of x.st.payments) { const m = at.get(p.day.slice(0, 7)); if (m) { m.paid += p.amount; m.parts.set(x.s.name, (m.parts.get(x.s.name) || 0) + p.amount); } }
     // The payments large enough to plan for: plans paid by the quarter or the year, soonest first.
     const ahead = running.filter((x) => x.st.months > 1).sort((a, b) => (a.st.until < b.st.until ? -1 : 1));
-    const last12 = sum(all, (x) => x.st.last12), work12 = sum(all, (x) => x.st.work12);
+    const last12 = sum(all, (x) => x.st.last12);
     const spent12 = rangeStats(addDays(yearAgo, 1), t0).spent;
     return { all, running, owned, past, months, ahead,
-      rate: sum(running, (x) => x.st.rate), rateWork: sum(running, (x) => x.st.rateWork),
-      last12, work12, thisYear: sum(all, (x) => x.st.thisYear), spent12, share: spent12 > 0 ? Math.max(0, last12 - work12) / spent12 : 0 };
+      rate: sum(running, (x) => x.st.rate),
+      last12, thisYear: sum(all, (x) => x.st.thisYear), spent12, share: spent12 > 0 ? Math.max(0, last12) / spent12 : 0 };
   });
 }
 

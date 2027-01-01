@@ -755,6 +755,14 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   for (const w of [360, 390]) { await p.setViewportSize({ width: w, height: 800 }); await p.goto(base + '#subs'); await p.waitForSelector('#subs-head');
     const fit = await p.evaluate(() => [...document.querySelectorAll('#insight-tabs > a')].every((a) => a.scrollWidth <= a.clientWidth + 1) && document.documentElement.scrollWidth <= window.innerWidth);
     check(fit, `the five Insights tabs fit a phone ${w} wide`); }
+  // A business cost that names a subscription is the work's to carry: nothing here counts it.
+  const workShare = await p.evaluate(async () => { const S = await import('./js/store.js'); const x = S.sub('music-streaming'), before = S.subStats(x).total, rate = S.subsOverview().rate;
+    const row = S.saveTransaction({ type: 'cost', amount: 900, currency: 'INR', account: S.accounts()[0].id, category: S.transactions().find((t) => t.type === 'income').category, note: 'Music streaming, work share', ts: S.today() + 'T10:00', sub: x.id });
+    const out = { same: S.subStats(x).total === before && S.subsOverview().rate === rate, rows: S.subStats(x).rows.some((t) => t.id === row.id) }; S.deleteTransaction(row.id); return out; });
+  check(workShare.same && !workShare.rows, 'a business cost naming a subscription adds nothing to it: ' + JSON.stringify(workShare));
+  await p.setViewportSize({ width: 1100, height: 900 }); await p.goto(base + '#subs'); await p.waitForSelector('#subs-ahead');
+  const sideBySide = await p.evaluate(() => { const a = document.querySelector('#subs-running').getBoundingClientRect(), b = document.querySelector('#subs-ahead').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && b.left > a.right && Math.abs(a.width - b.width) < 2; });
+  check(sideBySide, 'at a middling width what runs and the renewals ahead sit side by side');
   await p.setViewportSize({ width: 1280, height: 900 });
   await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
 
