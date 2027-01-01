@@ -333,6 +333,13 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(/Show 3 days/.test(await p.textContent('#dates-done')), 'a first and a last day can be picked from the calendar');
   await p.click('#dates-done'); await p.waitForTimeout(150);
   check((await p.locator('#strip-hint').locator('xpath=ancestor::section').locator('.col').count()) === 3, 'and Activity then covers those three days');
+  // Dates are reached from the filter button, not from a tab of their own.
+  const tabsNow = await p.evaluate(() => ({ tabs: [...document.querySelectorAll('#act-range button')].map((b) => b.textContent), on: document.querySelectorAll('#act-range button.on').length }));
+  check(tabsNow.tabs.join() === 'Month,Year,All time' && tabsNow.on === 0, 'with dates chosen the card shows them and no tab is marked: ' + JSON.stringify(tabsNow));
+  await p.click('#act-range button:has-text("Month")'); await p.waitForTimeout(100);
+  check(!(await p.isVisible('#dates-pick')) && (await p.isVisible('.monthnav .monthname')), 'a tab leaves the chosen dates');
+  await p.click('button[aria-label^="Filters"]'); await p.click('#filter-dates'); await p.click('.sheet .chip:has-text("Last 7 days")'); await p.waitForTimeout(150);
+  check((await p.isVisible('#dates-pick')) && (await p.locator('#strip-hint').locator('xpath=ancestor::section').locator('.col').count()) === 7, 'the filter sheet opens the date chooser');
   await p.click('#act-reset');
   check((await p.getAttribute('#act-range [aria-pressed="true"], #act-range [aria-selected="true"], #act-range .on', 'class')) !== null && !(await p.isVisible('#dates-pick')), 'Reset goes back to the month');
   await p.evaluate(async () => { const S = await import('./js/store.js'); for (const x of S.transactions().filter((x) => /flat white/i.test(x.note))) S.deleteTransaction(x.id); S.archiveGoal(S.goals().find((g) => g.text === 'Weekly flat whites')); });

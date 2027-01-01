@@ -634,7 +634,7 @@ export function Activity({ ui, filters, setFilters }) {
     <aside class="actside">
       <section class="card tight">
         <div class="rangehead">
-          <${Seg} small tabs id="act-range" options=${[['month', 'Month'], ['year', 'Year'], ['all', 'All time'], ['custom', 'Dates']]} value=${range} onPick=${(r) => setFilters({ range: r })} />
+          <${Seg} small tabs id="act-range" options=${[['month', 'Month'], ['year', 'Year'], ['all', 'All time']]} value=${range} onPick=${(r) => setFilters({ range: r })} />
           ${custom && html`<div class="monthnav">
             <button type="button" class="iconbtn ghost sm" id="dates-back" aria-label=${`Back ${F.count(span, 'day')}`} onClick=${() => stepDays(-1)}><${Icon} name="left" size=${18} stroke=${2} /></button>
             <button type="button" class="monthname datesbtn" id="dates-pick" aria-label=${`${rangeName}. Choose dates`} onClick=${() => setDating(true)}>${rangeName}</button>
@@ -692,7 +692,7 @@ export function Activity({ ui, filters, setFilters }) {
       ${active.length > 1 && html`<button type="button" class="chip" onClick=${() => setFilters({ account: '', category: '', sub: '', cls: '', tag: '', goal: '' })}>Clear all</button>`}
     </div>`}
     ${dating && html`<${DatesSheet} from=${from} to=${to} onPick=${(a, b) => setFilters({ range: 'custom', from: a, to: b })} onClose=${() => setDating(false)} />`}
-    ${filtering && html`<${FilterSheet} filters=${filters} setFilters=${setFilters} count=${rows.length} onClose=${() => setFiltering(false)} />`}
+    ${filtering && html`<${FilterSheet} dates=${custom ? rangeName : ''} onDates=${() => { setFiltering(false); setDating(true); }} filters=${filters} setFilters=${setFilters} count=${rows.length} onClose=${() => setFiltering(false)} />`}
     ${filters.type === 'budget' && html`<p class="meta para">What the monthly budget counts: spending and refunds, less trips and other bundles, one-offs, and categories you left out.</p>`}
     ${filters.type === 'outside' && html`<p class="meta para">Spending the monthly budget leaves out: trips and other bundles, one-offs, and categories you marked. It still counts everywhere else. To change one, open it and use "Monthly budget" under More details.</p>`}
     ${filters.type === 'review' && listed.length > 0 && html`<div class="reviewbar">
@@ -742,13 +742,15 @@ function DatesSheet({ from, to, onPick, onClose }) {
   <//>`;
 }
 
-// Narrow Activity by account, category and its sub-category, need or want, and tag. Changes apply as they are made.
-function FilterSheet({ filters, setFilters, count, onClose }) {
+// Narrow Activity by dates, account, category and its sub-category, need or want, and tag. Changes apply as they are made.
+function FilterSheet({ filters, setFilters, count, onClose, dates, onDates }) {
   const tags = S.allTags();
   const fcat = filters.category && S.category(filters.category);
   const fsubs = fcat ? S.subcategories(fcat.id).filter((x) => !x.archived || x.id === filters.sub) : [];
   return html`<${Sheet} title="Filters" onClose=${onClose}>
     <div class="form">
+      <span class="formlabel">Dates</span>
+      <button type="button" id="filter-dates" class="selectbtn" onClick=${onDates}><span>${dates || 'Choose dates'}</span><${Icon} name="right" size=${16} stroke=${2} /></button>
       <span class="formlabel">Account</span>
       <${Select} id="filter-account" label="Account" value=${filters.account} onChange=${(account) => setFilters({ account })}
         options=${[['', 'Any account'], ...S.realAccounts().map((a) => [a.id, iconed(a.icon, a.name)]), ...S.people().map((a) => [a.id, a.name])]} />

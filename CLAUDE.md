@@ -285,11 +285,19 @@ their MoneyThings workflow. Expect large changes.
   roughly the same list (search matched more than the note; a weekly goal
   opened the month). The owner called that a big gap. Never rebuild a
   goal's list from other filters.
-- **Activity can cover any dates** ("Dates" beside Month, Year and All
-  time; the owner asked, for weekly goals). It opens on this week; the
-  stretch is a button that opens ready-made stretches and a first and last
-  day; the arrows move it by its own length. Up to 62 days it is drawn by
-  day, beyond that by month.
+- **Activity can cover any dates** (the owner asked, for weekly goals).
+  They are chosen from the filter sheet, not from a tab: it was first a
+  fourth tab beside Month, Year and All time, and the owner asked for it
+  out of the card until in use. Once dates are chosen the card shows them
+  between two arrows that move the stretch by its own length, with no tab
+  marked; a tab or Reset leaves them. The chooser offers ready-made
+  stretches and a first and last day. Up to 62 days it is drawn by day,
+  beyond that by month.
+- **The bottom bar's padding on an iPhone** is deliberately less than the
+  full safe area (the owner found the icons pressed to the top with a wide
+  band below). The home bar sits in the lowest 13px of the 34px the phone
+  reserves; the labels come down to about 16px above it. Not seen on an
+  iPhone from here.
 - **Habits** (something clustering late at night or on one weekday) are found
   with an exact binomial test against all spending, and the bar is divided by
   the number of candidates tested. Do not replace it with a bare percentage

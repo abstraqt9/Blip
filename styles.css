@@ -94,7 +94,10 @@ h2 { font-size: 15px; font-weight: 600; }
 main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: calc(env(safe-area-inset-top, 0px) + 20px) max(16px, env(safe-area-inset-right, 0px)) 28px max(16px, env(safe-area-inset-left, 0px)); }
 .side { display: none; }
 .tabs { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; background: var(--panel); border-top: 1px solid var(--line);
-  padding: 6px 12px calc(env(safe-area-inset-bottom, 0px) + 6px); font-size: 11px; }
+  /* An iPhone keeps 34px at the foot for its home bar, which itself sits in the lowest 13px. Padding
+     by all 34 left the icons pressed against the top of the bar with a wide band under them, so the
+     labels come down to within a finger-width of the home bar and the top gets a little more room. */
+  padding: 10px 12px max(10px, calc(env(safe-area-inset-bottom, 0px) - 10px)); font-size: 11px; }
 .tabs a { position: relative; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); transition: color 0.2s; }
 .tabs a svg { transition: transform 0.3s var(--ease); }
 .tabs a.on { color: var(--accent); }
