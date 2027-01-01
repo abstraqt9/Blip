@@ -695,6 +695,28 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(tips.every((x) => x.shown && x.inside && /₹/.test(x.text)) && /^[A-Z]/.test(tips[0].text), 'resting the pointer on a bar shows that day and its spending, inside the card: ' + JSON.stringify(tips));
   await p.mouse.move(5, 5); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
 
+  // An entry dated before a balance was set by hand: the sheet says it will not move that balance.
+  const sn = await p.evaluate(async () => { const S = await import('./js/store.js'); const t = S.today(), other = S.realAccounts().find((a) => a.id !== 'main-savings' && a.currency === 'INR');
+    S.saveTransaction({ ts: `${S.addDays(t, -5)}T12:00`, type: 'set', amount: 50000, currency: 'INR', account: 'main-savings', note: 'Set note test' });
+    const old = S.saveTransaction({ ts: `${S.addDays(t, -8)}T09:00`, type: 'expense', amount: 300, currency: 'INR', account: 'main-savings', category: 'food', subcategory: '', note: 'Set note old', tags: '' });
+    S.saveTransaction({ ts: `${S.addDays(t, -2)}T09:00`, type: 'expense', amount: 300, currency: 'INR', account: 'main-savings', category: 'food', subcategory: '', note: 'Set note new', tags: '' });
+    S.saveTransaction({ ts: `${S.addDays(t, -9)}T09:00`, type: 'transfer', amount: 200, currency: 'INR', account: 'main-savings', to_account: other.id, note: 'Set note move', tags: '' });
+    const before = S.balances()['main-savings']; S.saveTransaction({ ...old, amount: 900 }); return { other: other.name, same: S.balances()['main-savings'] === before }; });
+  await p.goto(base + '#home'); await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
+  await p.click('.row.tx:has-text("Set note old")'); await p.waitForSelector('.sheet');
+  const noteOld = (await p.isVisible('#tx-setnote')) ? await p.textContent('#tx-setnote') : '';
+  await p.click('.sheet button[aria-label="Close"]');
+  await p.click('.row.tx:has-text("Set note new")'); await p.waitForSelector('.sheet');
+  const noteNew = await p.isVisible('#tx-setnote');
+  await p.click('.sheet button[aria-label="Close"]');
+  await p.click('.row.tx:has-text("Set note move")'); await p.waitForSelector('.sheet');
+  const noteMove = (await p.isVisible('#tx-setnote')) ? await p.textContent('#tx-setnote') : '';
+  await p.click('.sheet button[aria-label="Close"]');
+  check(sn.same && /Main Savings had its balance set later \(13 Dec\): this entry no longer changes it\. The day’s totals still do\./.test(noteOld) && !noteNew && noteMove.includes(`${sn.other} still changes.`),
+    'an entry dated before a balance was set says it will not move that balance, and which side of a transfer still does: ' + JSON.stringify({ same: sn.same, noteOld, noteNew, noteMove }));
+  await p.evaluate(async () => { const S = await import('./js/store.js'); for (const x of S.transactions().filter((x) => /^Set note/.test(x.note))) S.deleteTransaction(x.id); });
+  await p.goto(base + '#home'); await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
+
   // The app does not zoom: the viewport says so, fields are 16px under a finger, and only panning is allowed.
   const zoom = await p.evaluate(() => ({ meta: document.querySelector('meta[name=viewport]').content, touch: getComputedStyle(document.querySelector('#app')).touchAction, btn: getComputedStyle(document.querySelector('button')).touchAction }));
   check(/maximum-scale=1/.test(zoom.meta) && /user-scalable=no/.test(zoom.meta) && zoom.touch === 'pan-x pan-y' && zoom.btn === 'pan-x pan-y', 'the page cannot be zoomed by a double tap or a pinch: ' + JSON.stringify(zoom));

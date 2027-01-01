@@ -121,6 +121,12 @@ export function TxSheet({ initial, onClose }) {
   // A new expense, income or same-currency transfer can be set to come round again.
   const canRepeat = !d.id && !back && !cost && (d.mode === 'expense' || d.mode === 'income' || (d.mode === 'transfer' && !cross));
   const partOf = d.id ? S.repeatOf({ id: d.id }) : null;
+  // An account whose balance was set by hand after this entry's date no longer depends on it.
+  // Adding, changing or deleting the entry is still right; it just will not move that balance.
+  const touched = [...new Set(d.mode === 'expense' || d.mode === 'income' ? [d.account] : ends(d))].map((id) => S.account(id)).filter(Boolean);
+  const held = touched.map((a) => ({ a, set: S.setAfter(a.id, d.ts) })).filter((x) => x.set);
+  const free = touched.filter((a) => !held.some((x) => x.a.id === a.id));
+  const heldNote = held.length === 0 ? '' : `${held.map((x) => `${x.a.name} had its balance set later (${F.shortDate(x.set.ts)})`).join(', and ')}: this entry no longer changes ${held.length > 1 ? 'them' : 'it'}.${free.length ? ` ${free.map((a) => a.name).join(' and ')} still changes.` : ''}${d.mode === 'expense' || d.mode === 'income' ? ' The day’s totals still do.' : ''}`;
   // Whether the monthly budget counts this expense: its category decides unless this entry says otherwise.
   const usual = S.budgetRule({ type: 'expense', ts: d.ts, category: d.category, subcategory: d.subcategory, bundle: d.bundle, budget: '' });
   const catCounts = usual.counts;
@@ -268,6 +274,7 @@ export function TxSheet({ initial, onClose }) {
       </div>`}
     </div>
 
+    ${heldNote && html`<p class="meta repeatnote setnote" id="tx-setnote" role="note"><${Icon} name="info" size=${14} stroke=${2} /><span>${heldNote}</span></p>`}
     ${partOf && html`<p class="meta repeatnote"><${Icon} name="repeat" size=${14} stroke=${2} />Part of the repeat “${partOf.note || 'Untitled'}” (${F.every(partOf.every, partOf.step).toLowerCase()}). A change here touches this one only. <a href="#repeats" onClick=${onClose}>Open repeats</a></p>`}
     ${error && html`<p class="error" role="alert">${error}</p>`}
 

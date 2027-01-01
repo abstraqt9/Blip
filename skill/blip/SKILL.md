@@ -228,6 +228,14 @@ does not see a note that says "flat white": add the new name to the goal's `word
 
 The owner lives in India; all times are India time.
 
+**An old date and a balance set since.** A `set` row fixes an account's balance from its
+moment on, so an entry dated before it does not change what the account holds now. When you add,
+correct or delete an entry dated before today, look for a later `set` row on the same account
+(for a transfer or a loan, on either side). If there is one, write the entry as usual and say
+so in a line: "HDFC's balance was set on 12 Dec, so this won't change what it holds today; the
+month's spending does change." For a transfer where only one side has a later `set`, name which
+side still moves. If the owner wanted the balance to move, that is a new `set`, not this entry.
+
 ### Guessing and flags
 
 The policy the owner chose:

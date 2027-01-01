@@ -352,7 +352,13 @@ their MoneyThings workflow. Expect large changes.
   are untouched. This is how the owner corrects drift and how an investment's
   market value is recorded. MoneyThings works the same way, and its history
   of such corrections is imported as `set` rows. Do not "fix" a balance by
-  editing `opening` or inventing an entry.
+  editing `opening` or inventing an entry. The other side of that: an entry
+  dated before a correction no longer moves that account's balance. The
+  owner asked to be warned, so the transaction sheet says so (`setAfter`
+  in `store.js`; a quiet line, not a confirmation, since the entry is
+  still right and the month's totals still change), for a new entry with
+  an old date as well as an edit or a delete, naming the account and, for
+  a transfer, which side still moves. The skill tells chat to say the same.
 - **Refunds** are their own ledger type: money in, spending in the category
   down, never income.
 - **A business cost is the mirror of a refund** (ledger type `cost`): money

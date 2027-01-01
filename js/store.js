@@ -876,6 +876,14 @@ function apply(bal, t) {
   }
 }
 // Oldest first. Within one minute, a balance that was set comes after the entries it already accounts for.
+// The first time at or after `ts` that an account's balance was set by hand. From that moment
+// the account's balance rests on the figure set, so nothing dated earlier can change what it
+// holds now. (An entry at the very same minute comes before the figure: see `inOrder`.)
+export function setAfter(accountId, ts) {
+  let first = null;
+  for (const t of transactions()) if (t.type === 'set' && t.account === accountId && t.ts >= ts && (!first || t.ts < first.ts)) first = t;
+  return first;
+}
 const inOrder = () => cached('asc', () => [...transactions()].sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : (a.type === 'set') - (b.type === 'set'))));
 
 // Balance of every account in its own currency, counting rows up to `until`.
