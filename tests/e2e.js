@@ -576,6 +576,24 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('.potrow:has-text("Test bike")');
   await p.click('.sheet button:has-text("Close this pot")'); await p.click('.sheet button:has-text("Tap again")');
   check((await p.locator('.potrow').count()) === 2, 'closing a pot frees its money');
+  // A pot may be below zero: more was taken out than put in. It sets nothing aside and frees nothing.
+  const beforeNeg = await p.evaluate(async () => { const S = await import('./js/store.js'); return { potted: S.potted('main-savings'), nw: Math.round(S.netWorth().total) }; });
+  await p.click('button:has-text("Add a pot")');
+  await p.fill('#pot-name', 'Test jar'); await p.fill('#pot-saved', '3000'); await p.click('#pot-neg');
+  const negLabel = await p.textContent('label[for="pot-saved"]'), negFree = await p.textContent('.sheet .strip b');
+  await p.click('.sheet button[type="submit"]'); await p.waitForTimeout(150);
+  const negState = await p.evaluate(async () => { const S = await import('./js/store.js'); const { problem } = await import('./js/schema.js'); const q = S.pots().find((x) => x.name === 'Test jar');
+    return { saved: q && q.saved, potted: S.potted('main-savings'), nw: Math.round(S.netWorth().total), ok: problem('pots', { ...q }) }; });
+  const negRow = await p.textContent('.potrow:has-text("Test jar")');
+  check(negState.saved === -3000 && negState.potted === beforeNeg.potted && negState.nw === beforeNeg.nw && negState.ok === '' && /Below zero by/.test(negLabel) && !/−/.test(negFree),
+    'a pot can be below zero: it sets nothing aside, frees nothing and leaves net worth alone: ' + JSON.stringify([negState, negLabel, negFree]));
+  check(/−₹3,000/.test(negRow) && /Below zero/.test(negRow), 'and is listed with its minus: ' + negRow);
+  await p.click('.potrow:has-text("Test jar")');
+  check((await p.inputValue('#pot-saved')) === '3000' && (await p.getAttribute('#pot-neg', 'aria-checked')) === 'true', 'opened again, it shows the amount and that it is below zero');
+  await p.click('#pot-neg'); await p.click('.sheet button[type="submit"]'); await p.waitForTimeout(150);
+  check((await p.evaluate(async () => { const S = await import('./js/store.js'); return S.pots().find((x) => x.name === 'Test jar').saved === 3000 && S.potted('main-savings'); })) === beforeNeg.potted + 3000, 'switched back, the same amount is set aside again');
+  await p.click('.potrow:has-text("Test jar")');
+  await p.click('.sheet button:has-text("Close this pot")'); await p.click('.sheet button:has-text("Tap again")');
 
   // Need or want: a default on the category, overruled on one expense.
   const classes = () => p.evaluate(async () => { const S = await import('./js/store.js'); const c = S.monthStats(S.currentMonth()).byClass; return { need: Math.round(c.need), want: Math.round(c.want), none: Math.round(c['']) }; });

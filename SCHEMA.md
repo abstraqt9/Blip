@@ -229,7 +229,11 @@ a ledger entry, so pots have no history.
 | `target` | Optional: how much the pot is meant to reach. |
 | `archived` | TRUE closes the pot and frees its money. |
 
-Free balance of an account = its balance minus the `saved` of its open pots.
+`saved` may be below zero: more was taken from the pot than was put in. A pot
+below zero sets nothing aside and frees nothing.
+
+Free balance of an account = its balance minus the `saved` of its open pots
+that are above zero.
 When a writer has to guess which account paid for something, it compares the
 amount with the free balance, not the full one.
 

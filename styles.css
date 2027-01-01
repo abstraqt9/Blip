@@ -501,6 +501,8 @@ button.col.on:hover .colbar i { background: var(--text); }
 .toprow .tval { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 .more.plain { border: 0; background: none; padding: 0; gap: 4px; }
 .more.plain:hover { color: var(--text); }
+.more.potneg { align-self: flex-start; text-align: left; min-height: 32px; margin-top: -4px; }
+.more.potneg[aria-checked="true"] { color: var(--text); }
 .goalrow { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; color: var(--text); --tone: var(--dim); }
 .goalrow.ahead, .goalstate.ahead { --tone: var(--accent); }
 .goalrow.behind, .goalstate.behind { --tone: var(--warn); }

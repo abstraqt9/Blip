@@ -140,7 +140,7 @@ export function problem(tab, r, accountIds) {
     if (!r.name) return 'no name';
     if (!r.account) return 'no account';
     if (r.saved === '') r.saved = 0;
-    if (!(Number.isFinite(r.saved) && r.saved >= 0)) return 'saved is not a number';
+    if (!Number.isFinite(r.saved)) return 'saved is not a number';   // below zero is allowed: more was taken out than put in
     if (r.target !== '' && !(Number.isFinite(r.target) && r.target >= 0)) return 'target is not a number';
     return '';
   }
@@ -267,7 +267,7 @@ export const SCHEMA_DOC = [
   ['pots', 'name', 'text', 'What the money is for, such as Guitar.'],
   ['pots', 'icon', 'picture name, emoji or blank', 'Picture shown beside the pot: the name of one of the app\'s own pictures, or a single emoji.'],
   ['pots', 'account', 'account id', 'The account that holds the money.'],
-  ['pots', 'saved', 'number', 'How much is set aside now, in the account\'s currency.'],
+  ['pots', 'saved', 'number', 'How much is set aside now, in the account\'s currency. It may be below zero: more was taken from the pot than was put in. Such a pot sets nothing aside and frees nothing: an account\'s free balance is its balance less the pots that are above zero.'],
   ['pots', 'target', 'number or blank', 'How much the pot is meant to reach.'],
   ['pots', 'archived', 'TRUE | FALSE', 'TRUE closes the pot and frees its money.'],
   ['bundles', '(rule)', 'a stretch of days with a name', 'A bundle gathers the spending of a trip, an event or any stretch of days. Every expense dated from its first day to its last belongs to it, unless the ledger row says otherwise in its bundle column. A bundle is not a tag: it has dates, it ends, and nothing needs labelling by hand.'],

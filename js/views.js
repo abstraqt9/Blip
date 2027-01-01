@@ -956,9 +956,9 @@ export function Wallet({ ui }) {
       ${S.pots().length === 0 ? html`<p class="meta para">A pot sets money aside inside one of your accounts for something you are saving towards. The money stays where it is; Blip shows it as not yours to spend.</p>`
         : html`<section class="card list pots">${S.pots().map((p) => { const a = S.account(p.account) || { name: '?', currency: 'INR' }; return html`<button type="button" class="row potrow" onClick=${() => setPot(p)}>
           <span class="tile emoji" aria-hidden="true">${ico(p.icon, ico(DEFAULT_PIC.pot))}</span>
-          <span class="grow"><span class="between"><span class="title">${p.name}</span><span class="title">${F.money(p.saved, a.currency, { whole: true })}</span></span>
-            ${p.target > 0 && html`<${Bar} used=${p.saved} total=${p.target} color="var(--accent)" />`}
-            <span class="between"><span class="meta">in ${a.name}</span><span class="meta">${p.target > 0 ? (p.saved >= p.target ? 'Full' : `${F.percent(p.saved / p.target)} of ${F.money(p.target, a.currency, { whole: true })}`) : 'No target'}</span></span></span>
+          <span class="grow"><span class="between"><span class="title">${p.name}</span><span class=${'title' + (p.saved < 0 ? ' warn' : '')}>${F.money(p.saved, a.currency, { whole: true })}</span></span>
+            ${p.target > 0 && html`<${Bar} used=${Math.max(0, p.saved)} total=${p.target} color="var(--accent)" />`}
+            <span class="between"><span class="meta">in ${a.name}</span><span class="meta">${p.saved < 0 ? 'Below zero' : p.target > 0 ? (p.saved >= p.target ? 'Full' : `${F.percent(p.saved / p.target)} of ${F.money(p.target, a.currency, { whole: true })}`) : 'No target'}</span></span></span>
         </button>`; })}</section>`}
     </div>`;
   const tilesBlock = html`<div class="two tiles">
@@ -995,20 +995,23 @@ export function Wallet({ ui }) {
 // Set money aside inside an account, or change a pot.
 function PotSheet({ pot, onClose }) {
   const holders = S.realAccounts().filter((a) => a.kind !== 'investment');
-  const [f, setF] = useState(pot ? { name: pot.name, icon: pot.icon, account: pot.account, saved: String(pot.saved), target: pot.target === '' ? '' : String(pot.target) }
-    : { name: '', icon: DEFAULT_PIC.pot, account: holders[0] ? holders[0].id : '', saved: '', target: '' });
+  const [f, setF] = useState(pot ? { name: pot.name, icon: pot.icon, account: pot.account, saved: String(Math.abs(pot.saved)), neg: pot.saved < 0, target: pot.target === '' ? '' : String(pot.target) }
+    : { name: '', icon: DEFAULT_PIC.pot, account: holders[0] ? holders[0].id : '', saved: '', neg: false, target: '' });
   const [error, setError] = useState('');
   const acc = S.account(f.account);
-  const others = acc ? S.potted(acc.id) - (pot && pot.account === acc.id ? Number(pot.saved) || 0 : 0) : 0;
+  // The amount is typed without a sign (a phone's number pad has no minus) and a switch says
+  // whether the pot is below zero. Below zero it sets nothing aside, so it cannot fall short.
+  const others = acc ? S.potted(acc.id) - (pot && pot.account === acc.id ? Math.max(0, Number(pot.saved) || 0) : 0) : 0;
   const balance = acc ? S.balances()[acc.id] || 0 : 0;
-  const free = balance - others - (Number(f.saved) || 0);
+  const amount = (Number(f.saved) || 0) * (f.neg ? -1 : 1);
+  const free = balance - others - Math.max(0, amount);
   const save = (e) => {
     e.preventDefault();
     if (!f.name.trim()) return setError('Say what the pot is for.');
     if (!acc) return setError('Choose the account that holds the money.');
-    if (!(Number(f.saved) >= 0)) return setError('Enter how much to set aside.');
+    if (!(Number(f.saved) >= 0)) return setError(f.neg ? 'Enter how far below zero the pot is.' : 'Enter how much to set aside.');
     if (free < -0.004) return setError(`${acc.name} does not hold that much: it would be ${F.money(-free, acc.currency, { whole: true })} short.`);
-    S.savePot(pot, f); toast(pot ? 'Pot updated' : 'Pot added'); onClose();
+    S.savePot(pot, { ...f, saved: amount }); toast(pot ? 'Pot updated' : 'Pot added'); onClose();
   };
   return html`<${Sheet} title=${pot ? 'Pot' : 'New pot'} onClose=${onClose}>
     <form class="form" onSubmit=${save}>
@@ -1019,11 +1022,12 @@ function PotSheet({ pot, onClose }) {
       <span class="formlabel">Kept in</span>
       <${Select} id="pot-acc" label="Account" value=${f.account} onChange=${(account) => setF({ ...f, account })} options=${holders.map((a) => [a.id, iconed(a.icon, a.name)])} />
       <div class="pair">
-        <div class="stack"><label for="pot-saved">Set aside now</label><input id="pot-saved" type="number" inputmode="decimal" min="0" step="any" value=${f.saved} placeholder="5000" onInput=${(e) => setF({ ...f, saved: e.target.value })} /></div>
+        <div class="stack"><label for="pot-saved">${f.neg ? 'Below zero by' : 'Set aside now'}</label><input id="pot-saved" type="number" inputmode="decimal" min="0" step="any" value=${f.saved} placeholder="5000" onInput=${(e) => setF({ ...f, saved: e.target.value })} /></div>
         <div class="stack"><label for="pot-target">Target (optional)</label><input id="pot-target" type="number" inputmode="decimal" min="0" step="any" value=${f.target} placeholder="20000" onInput=${(e) => setF({ ...f, target: e.target.value })} /></div>
       </div>
+      <button type="button" class="more plain potneg" id="pot-neg" role="switch" aria-checked=${f.neg} onClick=${() => setF({ ...f, neg: !f.neg })}>${f.neg ? 'Below zero · set money aside instead' : 'The pot is below zero?'}</button>
       ${acc && html`<div class=${'strip quiet' + (free < 0 ? ' short' : '')}><span>Free in ${acc.name} after this</span><b class=${free < 0 ? 'warn' : 'pos'}>${F.money(free, acc.currency, { whole: true })}</b></div>`}
-      <p class="meta">The money does not move. It stays in the account and in your net worth; Blip just stops counting it as free to spend.</p>
+      <p class="meta">${f.neg ? 'More was taken from the pot than was put in. It sets nothing aside and frees nothing: the account still has only what it holds.' : 'The money does not move. It stays in the account and in your net worth; Blip just stops counting it as free to spend.'}</p>
       ${error && html`<p class="error" role="alert">${error}</p>`}
       <button type="submit" class="btn primary wide">${pot ? 'Save' : 'Add pot'}</button>
       ${pot && html`<${ConfirmButton} label="Close this pot and free the money" confirmLabel="Tap again to close it" onConfirm=${() => { S.archivePot(pot); toast('Pot closed'); onClose(); }} />`}

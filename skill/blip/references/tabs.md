@@ -171,6 +171,11 @@ Money set aside inside a real account for a purpose. Nothing moves and net worth
 the app shows the account's free balance (balance minus its open pots). Putting money into a pot
 is a change to `saved` in place, not a ledger entry.
 
+`saved` may be below zero: more was taken from the pot than was put in ("I took 2,000 more than
+the jar had"). Write it as a minus number. Such a pot sets nothing aside and frees nothing: the
+free balance is the balance minus the pots that are above zero, so it is never more than the
+account holds.
+
 When you have to work out which account can afford something, compare with the free balance.
 
 ## bundles (trips)

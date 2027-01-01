@@ -501,7 +501,9 @@ export function bundleStats(b) {
 // ---- pots: money set aside inside a real account ------------------------
 
 export const pots = () => state.pots.filter((p) => !p.archived);
-export const potted = (accountId) => pots().reduce((s, p) => s + (p.account === accountId ? Number(p.saved) || 0 : 0), 0);
+// A pot below zero has had more taken out of it than was put in. It sets nothing aside, and it
+// frees nothing either: what an account has free can never be more than what it holds.
+export const potted = (accountId) => pots().reduce((s, p) => s + (p.account === accountId ? Math.max(0, Number(p.saved) || 0) : 0), 0);
 export function savePot(pot, f) {
   const values = { name: f.name.trim(), icon: f.icon || '', account: f.account, saved: Number(f.saved) || 0, target: f.target === '' || f.target == null ? '' : Number(f.target) };
   if (pot) Object.assign(pot, values); else state.pots.push({ id: newId(), ...values, archived: false });

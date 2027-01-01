@@ -349,7 +349,12 @@ their MoneyThings workflow. Expect large changes.
 - **Pots** set money aside inside a real account (`pots` tab). Nothing moves
   and net worth is unchanged; the account shows a free balance. A pot is one
   row edited in place, with no history, by the owner's choice of a "virtual"
-  feature. The app warns when an account holds less than its pots.
+  feature. The app warns when an account holds less than its pots. A pot
+  may be below zero (the owner asked: more taken out than put in). It then
+  sets nothing aside and frees nothing: `potted` counts only pots above
+  zero, so an account's free balance never exceeds its balance. In the pot
+  sheet the amount is typed unsigned with a switch for "below zero",
+  because a phone's number pad has no minus key.
 - **Bundles** are stretches of days with a name (`bundles` tab; Insights >
   Bundles). The owner chose them over tags for trips: an expense belongs by
   its date, with a per-entry override in the ledger's `bundle` column, so a
