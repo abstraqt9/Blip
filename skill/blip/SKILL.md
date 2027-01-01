@@ -230,13 +230,13 @@ ledger's `sub` column, and the app works everything out from those rows. You kee
 - A payment for one that is not there yet (they say "subscription", "renewal", "1 year", or it
   is plainly one: Netflix, a gym, iCloud) → add the row to `subs` first, as `references/tabs.md`
   describes (name, how long a payment covers, its picture), then log the payment with that `id`.
-- The owner tells you about a subscription without a payment ("I cancelled Spotify", "Readwise
+- The owner tells you about a subscription without a payment ("I cancelled Spotify", "Netflix
   is yearly") → change that row in `subs`; see `references/tabs.md`.
 - Not a subscription (pay-as-you-go usage such as API credits, a one-off fee) → leave `sub`
   blank. If it sits in a subscription category and could be mistaken for one, write `-`: it
   says "looked at, not a subscription", so nobody asks again.
 
-Say it in the reply line: "linked to YouTube Premium", or "added Jomo as a yearly subscription".
+Say it in the reply line: "linked to YouTube Premium", or "added Netflix as a yearly subscription".
 If you guessed how long the payment covers, say so.
 
 ### When
