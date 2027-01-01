@@ -40,6 +40,7 @@ are equal, the lower one in the tab).
 | `class` | `need` \| `want` \| blank | Blank follows the category's default. Fill it only to overrule the default for this one expense. |
 | `bundle` | bundle id \| `-` \| blank | Blank: the entry belongs to whichever bundle covers its date. An id: it belongs to that bundle whatever its date. `-`: it belongs to none. |
 | `budget` | `out` \| `in` \| blank | Whether an expense counts toward the monthly budget. Blank follows its bundle if it is in one, else its category (most count). `out`: leave this one out, for a one-off such as an exam fee or a laptop. `in`: count it although its category is left out. |
+| `sub` | subscription id \| `-` \| blank | The subscription this payment is for: an `id` from the `subs` tab. Blank: none, or nobody has looked yet. `-`: looked at, and it is not a subscription. On expense, refund and cost rows only. |
 
 ### How each type moves money
 
@@ -251,6 +252,34 @@ one wins. A bundle is not a tag: it has dates and it ends.
 
 When the owner says in chat "I'm in Shangarh from the 20th to the 24th", add
 one row here. Do not tag or mark the individual expenses.
+
+## `subs`
+
+A subscription is something paid for again and again (an app, a streaming
+service, a phone plan, a membership), or bought once for good. A row holds no
+amounts. What a subscription costs comes from the ledger rows that name it in
+their `sub` column: expense and cost rows add, refund rows take off, and rows
+on the same day are one payment.
+
+| Column | Meaning |
+|---|---|
+| `id` | Stable lower-case id (`youtube-premium`). |
+| `name` | What it is called. |
+| `icon` | A picture's name (see "Pictures for icons"), the https address of a square image (an app's icon, a site's favicon), or blank. |
+| `cycle` | How long one payment covers: `month`, `quarter`, `year`; `once` for something bought one time and kept; blank for what is paid as needed. |
+| `ended` | `YYYY-MM-DD`, the day it was cancelled, or blank. |
+| `archived` | TRUE removes it from the app; its payments stay ordinary spending. |
+| `note` | Free text: the plan, what it is for. |
+
+How the app reads it. The last payment and the cycle say whether it runs: paid
+for a month on the 5th, covered until the 5th of next month. Past that date it
+shows "Renewed?" for a while (10 days for a month, 15 for a quarter, 30 for a
+year), then counts as lapsed. Paid as needed: running while a payment is under
+45 days old. What it costs a month while it runs is the last payment over the
+months it covers (a year's price over twelve); for what is paid as needed, the
+last 90 days over three. That monthly rate is a different thing from what was
+paid: the tab shows both, since a yearly plan is one large payment and a small
+monthly cost.
 
 ## `recurring`
 

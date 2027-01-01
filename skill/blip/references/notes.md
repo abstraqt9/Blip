@@ -60,6 +60,31 @@ On a weekly run, also look at `goals`: each carries its rule and what it counted
 that plainly belong are sitting outside a rule (a new name for the same thing), widen the rule
 the same way and say so in a note.
 
+## Subscription payments nobody has linked
+
+`tools/review.js` prints `subscriptions` in every mode (null when the ledger was fetched without
+its `sub` column, U, or without the `subs` tab): `toLink`, recent payments that look like a
+subscription but name none, each with `looksLike` when its note plainly names a known one;
+`known`, every subscription with its cycle, whether it is running and until when; and
+`renewalsWithin14Days`, yearly or quarterly plans about to run out.
+
+Do this only where your instructions for the run let you write to the `subs` tab and append to
+the ledger. Otherwise name the payments in your summary.
+
+For each payment in `toLink`, decide as "Is it a subscription?" in SKILL.md describes:
+
+- It pays for a known subscription → append the entry's latest version again with only `sub`,
+  `updated_at` and `source` changed.
+- It is a new subscription → add its row to `subs` (name, `cycle`, picture: see
+  `references/tabs.md`), then link the payment the same way.
+- It is not a subscription → append it again with `sub` set to `-`, so it is not listed again.
+- You cannot tell what it is ("app subscription") → leave it, and ask in one note what it was.
+
+A new subscription is worth one short note (tag `Subscription`): its name, what it adds a
+month, and the cycle if you guessed it. A payment linked to a known one needs no note. A plan in
+`renewalsWithin14Days` is worth a note once: its name, the day it runs out and what the last
+payment was, so the owner can decide before it renews.
+
 ## The standard to hold
 
 - Every figure comes from a calculation over the rows (see `references/reading.md`), never from

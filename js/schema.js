@@ -3,7 +3,7 @@
 
 export const TABLES = {
   ledger: {
-    cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class', 'bundle', 'budget'],
+    cols: ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class', 'bundle', 'budget', 'sub'],
     numeric: ['amount', 'to_amount'], bool: ['deleted'],
   },
   accounts: { cols: ['id', 'name', 'kind', 'currency', 'opening', 'archived', 'icon', 'sort'], numeric: ['opening', 'sort'], bool: ['archived'] },
@@ -17,10 +17,11 @@ export const TABLES = {
   seen: { cols: ['id', 'at', 'undone'], numeric: [], bool: ['undone'] },
   // Not a table of record: a copy of the headline figures that the app writes for other readers.
   status: { cols: ['key', 'value', 'text'], numeric: ['value'], bool: [] },
+  subs: { cols: ['id', 'name', 'icon', 'cycle', 'ended', 'archived', 'note'], numeric: [], bool: ['archived'] },
   recurring: { cols: ['id', 'type', 'amount', 'account', 'to_account', 'category', 'subcategory', 'note', 'tags', 'every', 'step', 'start', 'until', 'check', 'archived'], numeric: ['amount', 'step'], bool: ['check', 'archived'] },
 };
 export const DATA_TABS = Object.keys(TABLES);
-export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals', 'pots', 'bundles', 'notes', 'recurring', 'seen'];
+export const REFERENCE_TABS = ['accounts', 'categories', 'budgets', 'rates', 'goals', 'pots', 'bundles', 'notes', 'recurring', 'seen', 'subs'];
 const lastCol = (tab) => String.fromCharCode(64 + TABLES[tab].cols.length);
 export const dataRange = (tab) => `${tab}!A2:${lastCol(tab)}`;
 
@@ -39,6 +40,7 @@ export const KEY = {
   notes: (r) => r.id,
   pots: (r) => r.id,
   bundles: (r) => r.id,
+  subs: (r) => r.id,
   recurring: (r) => r.id,
   seen: (r) => r.id,
 };
@@ -142,6 +144,14 @@ export function problem(tab, r, accountIds) {
     if (r.target !== '' && !(Number.isFinite(r.target) && r.target >= 0)) return 'target is not a number';
     return '';
   }
+  if (tab === 'subs') {
+    if (!r.id) return 'no id';
+    if (!r.name) return 'no name';
+    if (!['month', 'quarter', 'year', 'once'].includes(r.cycle)) r.cycle = '';
+    r.ended = r.ended.slice(0, 10);
+    if (r.ended && !/^\d{4}-\d{2}-\d{2}$/.test(r.ended)) r.ended = '';
+    return '';
+  }
   if (tab === 'bundles') {
     if (!r.id) return 'no id';
     if (!r.name) return 'no name';
@@ -212,6 +222,7 @@ export const SCHEMA_DOC = [
   ['ledger', 'class', 'need | want | blank', 'Leave blank to follow the category\'s default. Fill it only to overrule the default for this one expense.'],
   ['ledger', 'bundle', 'bundle id, - or blank', 'Blank: the entry belongs to whichever bundle covers its date, if any. A bundle id: it belongs to that bundle whatever its date. A single minus sign: it belongs to no bundle although its date falls inside one.'],
   ['ledger', 'budget', 'out | in | blank', 'Whether an expense counts toward the monthly budget. Blank follows its bundle if it is in one (a bundle is left out unless it says in), else its category (most count). out: leave this one out, for a one-off such as an exam fee or a laptop. in: count it although its category is left out. It is spending either way: only the budget ignores it.'],
+  ['ledger', 'sub', 'subscription id, - or blank', 'The subscription this payment belongs to: an id from the subs tab. Blank: none, or nobody has looked yet. A single minus sign: looked at, and it is not a subscription (so the review does not ask again). Set on expense, refund and cost rows only.'],
   ['ledger', '(rule)', 'lending and borrowing', 'A person is an account with kind receivable (owes me) or payable (I owe). I lent: my account to person. They repaid: person to my account. I borrowed: person to my account. I repaid: my account to person. All are type transfer, never expense.'],
   ['accounts', '(rule)', 'edited in place', 'One row per account. Add a row to add an account. Never reuse or change an id.'],
   ['accounts', 'id', 'text', 'Stable lower-case id used in the ledger, such as main-savings.'],
@@ -295,6 +306,14 @@ export const SCHEMA_DOC = [
   ['recurring', 'until', 'YYYY-MM-DD or blank', 'The last day it may fall due. Blank means no end.'],
   ['recurring', 'check', 'TRUE | FALSE', 'TRUE when the amount varies (an electricity bill): each added row is flagged for the owner to check.'],
   ['recurring', 'archived', 'TRUE | FALSE', 'TRUE stops the repeat. Rows it already added stay.'],
+  ['subs', '(rule)', 'what is paid for again and again, or once for good', 'One row per subscription: an app, a streaming service, a phone plan, a membership. A row holds no amounts: what a subscription costs is worked out from the ledger rows that name it in their sub column (expense and cost rows add, refund rows take off; rows on the same day are one payment). The app reads whether it is running from the last payment and the cycle: paid for a month on 5 Jan means covered until 5 Feb. Claude keeps this tab: it adds the row when a new subscription shows up in the ledger and links the payments.'],
+  ['subs', 'id', 'text', 'Stable lower-case id, such as youtube-premium.'],
+  ['subs', 'name', 'text', 'What it is called, as the owner would say it.'],
+  ['subs', 'icon', 'picture name, https address or blank', 'The name of one of the app\'s own pictures, or the https address of a square image (an app\'s icon, a site\'s favicon). Blank shows the plain subscription picture.'],
+  ['subs', 'cycle', 'month | quarter | year | once | blank', 'How long one payment covers, on the plan the owner is on now. once: bought one time and kept (a lifetime unlock). Blank: paid as needed with no fixed length, such as data top-ups.'],
+  ['subs', 'ended', 'YYYY-MM-DD or blank', 'The day it was cancelled or stopped mattering. Blank: the app works it out from the last payment.'],
+  ['subs', 'archived', 'TRUE | FALSE', 'TRUE removes it from the app. Its payments stay in the ledger as ordinary spending.'],
+  ['subs', 'note', 'text or blank', 'Anything worth remembering: the plan, what it is for, a share that is a business cost.'],
   ['seen', '(rule)', 'notices the owner has dismissed', 'One row per notice on the app\'s Home card that the owner pressed "Got it" on, so a notice dismissed on one device stays dismissed on the others. The app writes these; read them to know what the owner has already seen, and do not repeat those in a recap. When two copies of a row differ, the one with the later at wins. Rows older than about four months are dropped.'],
   ['seen', 'id', 'text', 'The notice\'s id as the app builds it, such as budget:pace:2026-12:3 or goal:<goal id>:2026-12:behind. Not meant to be written by hand.'],
   ['seen', 'at', 'YYYY-MM-DDTHH:MM:SS', 'When the row last changed.'],
@@ -305,7 +324,7 @@ export const SCHEMA_DOC = [
   ['status', 'text', 'text', 'What the row is, in words; for ledger_as_of and month, the value itself.'],
 ];
 
-const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, pots: 6, bundles: 7, notes: 8, schema: 9, recurring: 10, seen: 11, status: 12 };
+const TAB_IDS = { ledger: 0, accounts: 1, categories: 2, budgets: 3, rates: 4, goals: 5, pots: 6, bundles: 7, notes: 8, schema: 9, recurring: 10, seen: 11, status: 12, subs: 13 };
 const cell = (text, bold) => ({ userEnteredValue: { stringValue: text }, ...(bold ? { userEnteredFormat: { textFormat: { bold: true } } } : {}) });
 
 // Body for spreadsheets.create: one tab per table plus the schema tab, bold frozen header rows, the schema tab filled in.

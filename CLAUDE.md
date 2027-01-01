@@ -297,6 +297,32 @@ their MoneyThings workflow. Expect large changes.
   closing or confirming it goes back to the filters. Opened from the dates
   in the card, it closes instead. Up to 62 days it is drawn by day,
   beyond that by month.
+- **Subscriptions** (the owner asked for a tab of what they pay for again
+  and again, or once, and what it does to their spending; Claude keeps it,
+  from chat and from the scheduled review). It is the fifth tab of
+  Insights, with its own link in the side navigation: the bottom bar is
+  kept for what is opened daily. Choices made:
+  - A subscription is a row in `subs` with no amounts. Payments name it in
+    the ledger's `sub` column, by id, not by matching words: the goals
+    showed what word-matching misses. `-` there means "looked at, not a
+    subscription".
+  - Two figures that must not be mixed: the **rate** (what the running
+    ones cost a month, a year's price over twelve) and what was **paid**
+    (real money, by month). `subStats` and `subsOverview` in `store.js`
+    are the only place either is worked out.
+  - Whether one runs is read from the last payment and the cycle, with a
+    grace period before it counts as lapsed; nobody has to mark anything.
+    The owner pays many of theirs a month at a time, on and off.
+  - Pictures: an https address in `icon` (an app's icon from the App
+    Store, found by Claude) or one of the app's own. The address lives in
+    the Sheet, not in this repository; the image is loaded when shown and
+    falls back to the plain picture offline.
+  - A new entry typed in the app is linked by itself only when its note
+    plainly names exactly one subscription (`guessSub`); the rest is left
+    to Claude. Do not grow that into fuzzy matching.
+  - A charge split between personal and work (an expense row and a cost
+    row) is one subscription; the work share is shown, and only the
+    personal share counts in "of your spending".
 - **Activity's month pill sits beside the range tabs** where both fit on
   one line (the owner asked to try it, on a desktop window). A container
   query on `.rangehead` decides: wide enough, the full month; a little

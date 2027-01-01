@@ -1,9 +1,9 @@
 // The add / edit transaction sheet: keypad, type switch, pickers.
 
-import { html, useState, useEffect, useRef } from '../vendor/htm-preact.js';
+import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, Glyph, Seg, Sheet, ConfirmButton, ico, hasIcon, DEFAULT_PIC } from './components.js';
+import { Icon, Glyph, Seg, Sheet, ConfirmButton, SubIcon, ico, hasIcon, DEFAULT_PIC } from './components.js';
 import { toast, markFresh, buzz } from './motion.js';
 import { afterSave } from './voice.js';
 import * as Quick from './quick.js';
@@ -29,12 +29,12 @@ export function newDraft(patch = {}) {
     id: '', mode: 'expense', expr: '0', ts: S.isoLocal(new Date()), note: '',
     account: lastExpense ? lastExpense.account : first ? first.id : '', to_account: '',
     category: lastExpense ? lastExpense.category : '', subcategory: lastExpense ? lastExpense.subcategory : '',
-    dir: 'lend', person: '', arrives: '', refund: false, cost: false, place: '', flag: '', cls: '', bundle: '', budget: '', repeat: '', rate: '', ...patch,
+    dir: 'lend', person: '', arrives: '', refund: false, cost: false, place: '', flag: '', cls: '', bundle: '', budget: '', sub: '', repeat: '', rate: '', ...patch,
   };
 }
 
 export function draftFrom(t) {
-  const base = { id: t.id, expr: String(t.amount), ts: t.ts, note: t.note || '', to_account: '', category: '', subcategory: '', dir: 'lend', person: '', arrives: '', refund: false, cost: false, place: t.place || '', flag: t.flag || '', cls: t.class || '', bundle: t.bundle || '', budget: t.budget || '' };
+  const base = { id: t.id, expr: String(t.amount), ts: t.ts, note: t.note || '', to_account: '', category: '', subcategory: '', dir: 'lend', person: '', arrives: '', refund: false, cost: false, place: t.place || '', flag: t.flag || '', cls: t.class || '', bundle: t.bundle || '', budget: t.budget || '', sub: t.sub || '' };
   if (t.type === 'expense' || t.type === 'income') return { ...base, mode: t.type, account: t.account, category: t.category, subcategory: t.subcategory };
   if (t.type === 'refund') return { ...base, mode: 'expense', refund: true, account: t.account, category: t.category, subcategory: t.subcategory };
   if (t.type === 'cost') return { ...base, mode: 'income', cost: true, account: t.account, category: t.category, subcategory: t.subcategory };
@@ -56,7 +56,7 @@ export function TxSheet({ initial, onClose }) {
   const [d, setD] = useState(initial);
   const [picking, setPicking] = useState(null);
   const [error, setError] = useState('');
-  const [more, setMore] = useState(!!(initial.id && (initial.place || initial.refund || initial.cost || initial.cls || initial.bundle || initial.budget)));
+  const [more, setMore] = useState(!!(initial.id && (initial.place || initial.refund || initial.cost || initial.cls || initial.bundle || initial.budget || (initial.sub && initial.sub !== '-'))));
   const padRef = useRef(null);
   // The line at the top of a new entry: type what happened and the form fills itself (quick.js).
   // A field the owner then changes by hand is theirs: later typing no longer overrides it.
@@ -70,8 +70,9 @@ export function TxSheet({ initial, onClose }) {
     setD((x) => { const next = { ...initial, ...read.patch }; mine.current.forEach((k) => { next[k] = x[k]; }); return next; });
   };
   // With a keyboard and a mouse the typing line is the natural place to start; on a phone focusing
-  // it would raise the keyboard over the keypad, so there the amount stays first.
-  useEffect(() => {
+  // it would raise the keyboard over the keypad, so there the amount stays first. Done as the
+  // sheet is put on the page, not a frame later: keys typed straight after N must land in it.
+  useLayoutEffect(() => {
     const typing = !initial.id && quickRef.current && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     if (typing) quickRef.current.focus(); else if (padRef.current) padRef.current.focus();
   }, []);
@@ -120,6 +121,12 @@ export function TxSheet({ initial, onClose }) {
 
   // A new expense, income or same-currency transfer can be set to come round again.
   const canRepeat = !d.id && !back && !cost && (d.mode === 'expense' || d.mode === 'income' || (d.mode === 'transfer' && !cross));
+  // The subscription this payment is for. A new entry whose note plainly names one is linked to it
+  // unless the owner says otherwise; everything else is linked by hand here, or by Claude.
+  const linkable = d.mode === 'expense' || cost;
+  const subGuess = !d.id && linkable && !d.sub ? S.guessSub(d.note) : '';
+  const subId = d.sub === '-' ? '' : d.sub || subGuess;
+  const subText = subId ? (S.sub(subId) || { name: 'Removed subscription' }).name + (d.sub ? '' : ' · from the note') : 'None';
   const partOf = d.id ? S.repeatOf({ id: d.id }) : null;
   // An account whose balance was set by hand after this entry's date no longer depends on it.
   // Adding, changing or deleting the entry is still right; it just will not move that balance.
@@ -136,7 +143,7 @@ export function TxSheet({ initial, onClose }) {
     const tags = (d.note.match(/#[\w-]+/g) || []).map((t) => t.slice(1).toLowerCase()).join(',');
     // The entry being saved is the repeat's first: it takes the id the repeat would give that day, so it is not added again.
     const repeats = canRepeat && d.repeat ? { id: S.newId(), every: d.repeat.split(':')[0], step: Number(d.repeat.split(':')[1]), start: S.dayKey(d.ts) } : null;
-    const common = { id: repeats ? S.repeatRowId(repeats.id, repeats.start) : d.id, ts: d.ts, amount, note: d.note.trim(), tags, place: d.mode === 'expense' ? d.place : '', class: d.mode === 'expense' ? d.cls : '', bundle: d.mode === 'expense' ? d.bundle : '', budget: d.mode === 'expense' ? d.budget : '' };
+    const common = { id: repeats ? S.repeatRowId(repeats.id, repeats.start) : d.id, ts: d.ts, amount, note: d.note.trim(), tags, place: d.mode === 'expense' ? d.place : '', class: d.mode === 'expense' ? d.cls : '', bundle: d.mode === 'expense' ? d.bundle : '', budget: d.mode === 'expense' ? d.budget : '', sub: linkable ? (d.sub === '-' ? '-' : subId) : '' };
     let row;
     if (d.mode === 'expense' || d.mode === 'income') {
       if (!d.account) return setError('Choose an account.');
@@ -171,6 +178,15 @@ export function TxSheet({ initial, onClose }) {
     set(patch);
   };
 
+  if (picking && picking.kind === 'sub') {
+    const choose = (sub) => { set({ sub }); setPicking(null); };
+    return html`<${Sheet} title="Subscription" onClose=${() => setPicking(null)}>
+      <div class="picker">
+        <button type="button" class="row" onClick=${() => choose(subGuess ? '-' : '')}><span class="tile">–</span><span class="grow"><span class="title">Not a subscription</span><span class="meta">Ordinary spending</span></span>${!subId && html`<${Icon} name="check" size=${18} stroke=${2.25} />`}</button>
+        ${S.subs().sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1)).map((x) => html`<button type="button" class="row" onClick=${() => choose(x.id)}><span class="tile emoji" aria-hidden="true"><${SubIcon} icon=${x.icon} /></span><span class="grow"><span class="title">${x.name}</span></span>${subId === x.id && html`<${Icon} name="check" size=${18} stroke=${2.25} />`}</button>`)}
+      </div>
+    <//>`;
+  }
   // Which bundle this entry sits in: by its date unless the owner says otherwise.
   const byDate = S.bundleOf({ type: 'expense', ts: d.ts, bundle: '' });
   const bundleText = d.bundle === '-' ? 'None · kept out' : d.bundle ? ((S.bundle(d.bundle) || { name: 'Removed bundle' }).name + ' · put in by hand') : byDate ? byDate.name + ' · from the date' : 'None';
@@ -214,7 +230,7 @@ export function TxSheet({ initial, onClose }) {
       : d.mode === 'people' ? `${nameOf(d.person)} · ${nameOf(d.account)}` : nameOf(d.account),
     whenLabel(d.ts)].filter(Boolean).join(' · ');
   const field = (label, value, open, id) => html`<button type="button" id=${id} class="field" onClick=${open}><span class="meta">${label}</span><span class="strong">${value}</span></button>`;
-  const summary = [whenLabel(d.ts), d.mode === 'expense' && !counted && 'Outside budget', canRepeat && d.repeat && repeatName(d.repeat), d.mode === 'expense' && d.place, d.mode === 'expense' && d.refund && 'Refund', cost && 'Business cost', d.mode === 'expense' && d.cls && CLASS_NAME[d.cls], d.mode === 'expense' && d.bundle && d.bundle !== '-' && (S.bundle(d.bundle) || {}).name].filter(Boolean).join(' · ');
+  const summary = [whenLabel(d.ts), d.mode === 'expense' && !counted && 'Outside budget', canRepeat && d.repeat && repeatName(d.repeat), d.mode === 'expense' && d.place, d.mode === 'expense' && d.refund && 'Refund', cost && 'Business cost', d.mode === 'expense' && d.cls && CLASS_NAME[d.cls], d.mode === 'expense' && d.bundle && d.bundle !== '-' && (S.bundle(d.bundle) || {}).name, linkable && subId && (S.sub(subId) || {}).name].filter(Boolean).join(' · ');
   const hasOp = /[+-]/.test(d.expr.slice(1));
   const keys = ['1', '2', '3', 'del', '4', '5', '6', '+', '7', '8', '9', '-', '.', '0', '00', '='];
   const keyLabel = { del: 'Delete last digit', '+': 'Plus', '-': 'Minus', '=': 'Equals', '.': 'Decimal point' };
@@ -269,6 +285,7 @@ export function TxSheet({ initial, onClose }) {
         ${d.mode === 'expense' && html`<button type="button" id="tx-budget" class="field" role="switch" aria-checked=${counted} aria-label="Counts toward the monthly budget. Tap to change." onClick=${() => set({ budget: counted === catCounts ? (counted ? 'out' : 'in') : '' })}>
           <span class="meta">Monthly budget</span><span class="strong">${counted ? 'Counts' : 'Left out'}${d.budget ? ' · set for this one' : usual.by === 'bundle' ? ` · ${usual.bundle.name} is` : usual.by === 'category' ? ' · from the category' : ''}</span></button>`}
         ${d.mode === 'expense' && S.bundles().length > 0 && field('Bundle', bundleText, () => setPicking({ kind: 'bundle' }), 'tx-bundle')}
+        ${linkable && S.subs().length > 0 && field('Subscription', subText, () => setPicking({ kind: 'sub' }), 'tx-sub')}
         ${d.mode === 'expense' && html`<button type="button" id="tx-refund" class="field" role="switch" aria-checked=${d.refund} onClick=${() => set({ refund: !d.refund })}><span class="meta">Refund</span><span class="strong">${d.refund ? 'Yes: money back, lowers this category' : 'No'}</span></button>`}
         ${d.mode === 'income' && html`<button type="button" id="tx-cost" class="field" role="switch" aria-checked=${d.cost} onClick=${() => set({ cost: !d.cost })}><span class="meta">Business cost</span><span class="strong">${d.cost ? 'Yes: money out, lowers this income' : 'No'}</span></button>`}
       </div>`}

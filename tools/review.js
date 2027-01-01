@@ -17,7 +17,8 @@
 // weekly   the same over 8 days, plus eight weeks of spending, this month against the last three,
 //          notes that keep coming back, net worth and what moved it, goals
 // monthly  the weekly digest plus the month just ended, closed
-// Every mode also lists goals whose rule nobody has checked against the ledger yet (goalsToSharpen).
+// Every mode also lists goals whose rule nobody has checked against the ledger yet (goalsToSharpen),
+// and payments that look like a subscription but name none yet (subscriptions.toLink).
 
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
@@ -117,6 +118,22 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     // Only when the dump carries the `tuned` column: fetched without it, every goal would look unchecked.
     if (!(heads.goals || []).includes('tuned')) out.goalsToSharpen = [];
     else out.goalsToSharpen = S.goals().filter((g) => g.kind !== 'earn' && !g.tuned).map((g) => ({ id: g.id, sheetRow: goalRow[g.id] || null, text: g.text, kind: g.kind, period: g.period || undefined, limit: g.limit || undefined, created: g.created, rule: ruleOf(g), standsAt: (I.goalStatus(g) || {}).line, last90days: trial(S.goalScope(g)) }));
+    // Subscriptions: recent payments that look like one but name none in their `sub` column, beside the
+    // ones already known, so each can be linked or a new subscription added. Only when the dump carries
+    // that column and the subs tab: fetched without them, every payment would look unlinked.
+    if (!(heads.ledger || []).includes('sub') || !heads.subs) out.subscriptions = null;
+    else {
+      const since = S.addDays(today, -45), soon = S.addDays(today, 14);
+      const subCat = (t) => { const c = S.category(t.category); return /subscri/i.test(t.category) || /subscri/i.test((c && c.name) || ''); };
+      const wordy = /subscri|renew|premium|membership|\bplan\b|\bpro\b|\bplus\b|recharge|1 ?(year|month)\b/i;
+      const known = S.subs().map((x) => { const st = S.subStats(x); return { id: x.id, name: x.name, cycle: x.cycle || 'as needed', status: st.status, lastPaid: st.last ? st.last.day : undefined, lastAmount: st.last ? R(st.last.amount) : undefined, paidUntil: st.until || undefined, aMonth: st.rate ? R(st.rate) : undefined }; });
+      out.subscriptions = {
+        toLink: tx.filter((t) => (t.type === 'expense' || t.type === 'cost') && !t.sub && S.dayKey(t.ts) >= since && (subCat(t) || S.guessSub(t.note) || wordy.test(t.note || '')))
+          .map((t) => ({ id: t.id, date: t.ts, type: t.type, amount: t.amount, currency: t.currency, account: accName(t.account), filed: catName(t.category, t.subcategory), note: t.note || undefined, looksLike: S.guessSub(t.note) || undefined })),
+        known,
+        renewalsWithin14Days: S.subsOverview().ahead.filter((x) => x.st.until <= soon).map((x) => ({ id: x.s.id, name: x.s.name, paidUntil: x.st.until, lastAmount: R(x.st.last.amount) })),
+      };
+    }
     if (mode === 'daily') return out;
 
     // Eight full weeks (Monday to Sunday) and the week so far.

@@ -43,7 +43,7 @@ export function starterCategories() {
 }
 
 // Raise this when the sample data changes, so devices still on sample data pick up the new set.
-export const SAMPLE_VERSION = 8;
+export const SAMPLE_VERSION = 9;
 
 export function seed(today) {
   const r = rng(20261212);
@@ -95,7 +95,7 @@ export function seed(today) {
     ledger.push({
       id: 's' + (n++).toString(36).padStart(5, '0'), ts, type, amount, currency: acc.currency, account,
       to_account: '', to_amount: '', category: '', subcategory: '', note: '', tags: '', source: 'sample',
-      updated_at: ts, deleted: false, place: '', flag: '', class: '', bundle: '', ...extra,
+      updated_at: ts, deleted: false, place: '', flag: '', class: '', bundle: '', budget: '', sub: '', ...extra,
     });
   };
   // Pocket accounts are refilled from savings just before they would run dry.
@@ -161,6 +161,10 @@ export function seed(today) {
     if (dom === 2 && ok(9)) add(iso(d, 9, 45), 'transfer', 2000, 'main-savings', { to_account: 'emergency-fund', note: 'Emergency fund' });
     if (dom === 3 && ok(7)) spend(d, 7, 30, 119, 'main-savings', 'subscriptions', 'music', 'Music, monthly');
     if (dom === 5 && ok(7)) spend(d, 7, 10, 800, 'main-savings', 'health', 'gym', 'Gym membership');
+    // Subscriptions beyond the monthly ones: a yearly plan, one bought for good, one given up.
+    if (i === Math.max(2, total - 205) && ok(9)) spend(d, 9, 0, 1499, 'main-savings', 'subscriptions', 'software', 'Password manager, 1 year');
+    if (i === Math.max(1, total - 290) && ok(9)) spend(d, 9, 5, 399, 'main-savings', 'subscriptions', 'software', 'Wallpaper app, lifetime');
+    if (dom === 14 && i > total - 250 && i < total - 130 && ok(9)) spend(d, 9, 10, 199, 'main-savings', 'subscriptions', 'music', 'Video streaming');
     if (dom === 5 && ok(16)) add(iso(d, 16, 20), 'income', round10(between(320, 540)), 'freelance-payouts', { category: 'freelance', subcategory: 'client-projects', note: 'Acme payout', tags: 'client-acme' });
     if (dom === 6 && ok(11)) {
       const waiting = Math.round(bal['freelance-payouts'] * 100) / 100;
@@ -237,6 +241,13 @@ export function seed(today) {
 
   ledger.sort((a, b) => (a.ts < b.ts ? -1 : 1));
 
+  // Each subscription's payments name it in their `sub` column.
+  const subOf = { 'Music, monthly': 'music-streaming', 'Notes app, monthly': 'notes-app', 'Cloud storage': 'cloud-storage', 'Gym membership': 'gym', 'Password manager, 1 year': 'password-manager', 'Wallpaper app, lifetime': 'wallpaper-app', 'Video streaming': 'video-streaming' };
+  for (const row of ledger) if (subOf[row.note]) row.sub = subOf[row.note];
+  const aSub = (id, name, icon, cycle, note = '') => ({ id, name, icon, cycle, ended: '', archived: false, note });
+  const subs = [aSub('music-streaming', 'Music streaming', 'media', 'month'), aSub('notes-app', 'Notes app', 'ai', 'month'), aSub('cloud-storage', 'Cloud storage', 'subscriptions', 'month'), aSub('gym', 'Gym', 'health', 'month', 'Not an app: anything paid for again and again belongs here'),
+    aSub('password-manager', 'Password manager', 'tech', 'year'), aSub('wallpaper-app', 'Wallpaper app', 'fun', 'once'), aSub('video-streaming', 'Video streaming', 'media', 'month')].filter((x) => ledger.some((row) => row.sub === x.id));
+
   // One note of the kind Claude writes after looking through the ledger: its figures are worked out here.
   const since = iso(daysBack(89), 0, 0);
   const spends = ledger.filter((row) => row.type === 'expense' && row.currency === 'INR' && row.ts >= since);
@@ -264,5 +275,5 @@ export function seed(today) {
     rule('r-notes', 10, 'usd-account', 'subscriptions', 'software', 'Notes app, monthly', 11),
     rule('r-cloud', 2.99, 'usd-account', 'subscriptions', 'storage', 'Cloud storage', 20),
   ];
-  return { schema: 1, sample: SAMPLE_VERSION, accounts, categories, budgets, rates, goals, pots, bundles, notes, recurring, ledger };
+  return { schema: 1, sample: SAMPLE_VERSION, accounts, categories, budgets, rates, goals, pots, bundles, subs, notes, recurring, ledger };
 }

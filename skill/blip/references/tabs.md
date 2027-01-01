@@ -20,7 +20,7 @@ After a change, tell the owner it shows in the app at its next sync.
 ## Contents
 
 - [accounts](#accounts) · [categories](#categories) · [budgets](#budgets) · [goals and limits](#goals-and-limits)
-- [recurring (repeats)](#recurring-repeats) · [pots](#pots) · [bundles (trips)](#bundles-trips)
+- [recurring (repeats)](#recurring-repeats) · [pots](#pots) · [bundles (trips)](#bundles-trips) · [subs (subscriptions)](#subs-subscriptions)
 - [tabs you only read](#tabs-you-only-read)
 
 ## accounts
@@ -187,6 +187,46 @@ days will stay out of the monthly budget unless they want this one counted.
   choice for trips. `in`: it counts like any other spending.
 - One ledger row can overrule its dates with its own `bundle` column: a bundle `id` to put it in
   from outside the dates (a ticket booked a week early), or `-` to keep an everyday expense out.
+
+## subs (subscriptions)
+
+Columns: `id`, `name`, `icon`, `cycle`, `ended`, `archived`, `note`.
+
+One row per thing the owner pays for again and again, or bought once for good: an app, a
+streaming service, a phone plan, a gym. The row holds no amounts. Ledger rows name it in their
+`sub` column (expense and cost rows add, refunds take off; rows on the same day are one
+payment), and the app reads everything from those: the price from the last payment, and whether
+it is running from the last payment and the `cycle` (paid for a month on the 5th: covered until
+the 5th of next month; ten days later with no new payment it reads as lapsed).
+
+- `id`: lower-case, like `youtube-premium`. `name`: as the owner says it.
+- `cycle`: how long one payment covers on the plan they are on now. `month`, `quarter`, `year`;
+  `once` for something bought one time and kept (a lifetime unlock); blank for what is paid as
+  needed with no fixed length (data top-ups). Take it from what they say ("1 year"), else from
+  what you know of the service's plans and the amount. If it is a guess, say so in your reply
+  and put "cycle is a guess" in `note`. When they change plan (monthly to yearly), change
+  `cycle`: earlier payments still count toward what was paid.
+- `ended`: the day they cancelled, `YYYY-MM-DD`, when they tell you. Leave it blank otherwise:
+  a subscription that simply stops being paid lapses by itself.
+- `note`: the plan, what it is for, a share that is a business cost. Short.
+- `archived`: TRUE only for a row made by mistake. A subscription they stopped is not
+  archived: the tab keeps past ones on purpose.
+- `icon`: the subscription's picture.
+  - An app or online service: the https address of its square icon. If you can fetch pages,
+    ask the App Store (`https://itunes.apple.com/search?term=<name>&entity=software&country=in&limit=5`),
+    check the result's name and seller are really that app, and use its `artworkUrl100` with
+    `100x100bb` changed to `200x200bb`. Never make up such an address from memory.
+  - No app, or you cannot fetch: the site's favicon, which needs no fetching:
+    `https://www.google.com/s2/favicons?domain=<its domain>&sz=128`.
+  - Not an app at all (a gym, milk, a newspaper), or nothing fits: the name of one of the app's
+    own pictures (`health`, `phone`, `media`, `subscriptions`, ...; the list is in `js/pack.js`
+    of the app's repository, and in the `schema` tab's notes on icons).
+
+A subscription split between personal and work (one charge logged as an `expense` row and a
+`cost` row) is one row here: both ledger rows carry its `id`, and the app shows the work share.
+
+To link payments that are already in the ledger, append each entry's latest version again with
+only `sub` (and `updated_at`, `source`) changed, as for any correction.
 
 ## Tabs you only read
 

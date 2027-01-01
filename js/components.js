@@ -73,6 +73,8 @@ const NAV = {
   // tiles, one of them the blip
   categories: (h) => h`<rect class="nf" x="3.5" y="3.5" width="7.4" height="7.4" rx="2.4" /><rect class="nf" x="13.1" y="3.5" width="7.4" height="7.4" rx="2.4" /><rect class="nf" x="3.5" y="13.1" width="7.4" height="7.4" rx="2.4" />
     <rect x="3.5" y="3.5" width="7.4" height="7.4" rx="2.4" /><rect x="13.1" y="3.5" width="7.4" height="7.4" rx="2.4" /><rect x="3.5" y="13.1" width="7.4" height="7.4" rx="2.4" /><circle class="nr" cx="16.8" cy="16.8" r="2.7" /><circle class="nd" cx="16.8" cy="16.8" r="2.7" />`,
+  // a payment coming round again, the blip at its centre
+  subs: (h) => h`<circle class="nf" cx="12" cy="12" r="8.6" /><path d="M20.4 10.4A8.6 8.6 0 0 0 5.4 6.6" /><path d="M5 3.2v3.8h3.8" /><path d="M3.6 13.6a8.6 8.6 0 0 0 15 3.8" /><path d="M19 20.8V17h-3.8" /><circle class="nr" cx="12" cy="12" r="2.3" /><circle class="nd" cx="12" cy="12" r="2.3" />`,
   // two sliders whose knobs are blips
   prefs: (h) => h`<path d="M3.5 8h3M12.6 8h7.9M3.5 16h7.9M17.5 16h3" /><circle class="nf" cx="9.6" cy="8" r="2.9" /><circle cx="9.6" cy="8" r="2.9" /><circle class="nr" cx="14.4" cy="16" r="2.6" /><circle class="nd" cx="14.4" cy="16" r="2.6" />`,
 };
@@ -94,7 +96,16 @@ export const iconed = (icon, name) => (isPic(icon) ? html`<span class="iconed">$
 // Pictures the app reaches for by itself, when the set has them: the icon of a pot or a trip that
 // has none, and of the rows that belong to no category (a transfer, a balance set by hand, lending).
 const own = (name) => (PACK.has(name) ? name : '');
-export const DEFAULT_PIC = { pot: own('jar'), bundle: own('trips'), transfer: own('transfer'), set: own('balance'), people: own('lending') };
+export const DEFAULT_PIC = { pot: own('jar'), bundle: own('trips'), sub: own('subscriptions'), transfer: own('transfer'), set: own('balance'), people: own('lending') };
+// A subscription's picture: one of the app's own, or an image from the web (an app's icon, a
+// site's favicon) given as an https address. One that cannot be loaded, offline for instance,
+// gives way to the plain subscription picture.
+export function SubIcon({ icon }) {
+  const [bad, setBad] = useState('');
+  const web = /^https:\/\//.test(icon || '');
+  if (web && bad !== icon) return html`<img class="pic web" src=${icon} alt="" decoding="async" referrerpolicy="no-referrer" draggable=${false} onError=${() => setBad(icon)} />`;
+  return ico(web ? '' : icon, ico(DEFAULT_PIC.sub));
+}
 // The first of these that can be drawn: a sub-category's own icon, else its category's.
 export const firstIcon = (...vs) => vs.find(hasIcon) || '';
 

@@ -235,6 +235,18 @@ a.more:hover { color: var(--text); }
    drawn a little past the tile's edges, into the row's own padding. */
 .tile .pic, .cattile .pic { width: 118%; height: 118%; margin: -9%; vertical-align: 0; }
 .tile:has(.pic), .cattile:has(.pic), .daylist .tile:has(.pic) { background: none; border-radius: 0; overflow: visible; }
+/* An image from the web (an app's icon) fills its tile edge to edge, with the tile's own corners. */
+.tile .pic.web, .cattile .pic.web { width: 100%; height: 100%; margin: 0; object-fit: cover; border-radius: 26%; background: var(--raised); }
+.subrow .title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.subrow .subdue { min-height: 22px; padding: 0 8px; font-size: 11px; }
+.subrow .cattile { width: 40px; height: 40px; border-radius: 12px; }
+#subs-ahead .rows .row:last-child { border-bottom: 0; }
+.subshead { display: flex; flex-direction: column; gap: 20px; }
+.subshead > * { min-width: 0; }
+.subshead .between .btn { flex: none; width: auto; }
+/* On a phone the monthly figure takes a line of its own: three large figures do not fit side by side. */
+@media (max-width: 620px) { .stats3.substats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stats3.substats > :first-child { grid-column: 1 / -1; } .stats3.substats > :first-child .num.xl { font-size: 34px; } }
+@media (min-width: 900px) { .subshead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; } }
 .iconed { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .iconed .pic { width: 24px; height: 24px; }
 .chip .pic { width: 22px; height: 22px; margin: -4px 6px -4px -2px; vertical-align: -0.34em; }
@@ -299,6 +311,11 @@ a.more:hover { color: var(--text); }
 .card .monthnav { background: var(--raised); box-shadow: none; align-self: center; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .toolbar .seg { flex: 1 1 280px; max-width: 520px; }
+/* Insights has five tabs. Where they are narrow the last one reads "Subs" and the type is a size down. */
+#insight-tabs { max-width: 600px; }
+#insight-tabs > * { white-space: nowrap; }
+@media (max-width: 620px) { #insight-tabs .mlong { display: none; } #insight-tabs .mshort { display: inline; } #insight-tabs > * { font-size: 13px; padding: 0 2px; } }
+@media (max-width: 372px) { #insight-tabs > * { font-size: 12px; padding: 0; } #insight-tabs { gap: 2px; } }
 .search { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 0 14px; }
 .inlineicon { margin-right: 6px; }
 .meter { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }

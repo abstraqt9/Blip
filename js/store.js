@@ -14,7 +14,7 @@ let state = null;
 let version = 0;
 const memo = new Map();
 
-const blankSync = () => ({ link: null, sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, bundles: 0, notes: 0, recurring: 0, seen: 0 }, dropped: {}, skipped: [] });
+const blankSync = () => ({ link: null, sheetId: '', hint: '', lastSyncAt: '', dirty: { accounts: 0, categories: 0, budgets: 0, rates: 0, goals: 0, pots: 0, bundles: 0, notes: 0, recurring: 0, seen: 0, subs: 0 }, dropped: {}, skipped: [] });
 
 function load() {
   try {
@@ -30,6 +30,7 @@ function load() {
         if (!Array.isArray(s.notes)) s.notes = [];
         if (!Array.isArray(s.pots)) s.pots = [];
         if (!Array.isArray(s.bundles)) s.bundles = [];
+        if (!Array.isArray(s.subs)) s.subs = [];
         if (!Array.isArray(s.recurring)) s.recurring = [];
         if (!s.prefs) s.prefs = {};
         // Dismissed notices used to be kept on the device alone, as { id: day }. They are a table now.
@@ -247,7 +248,7 @@ export function saveTransaction(tx) {
     category: tx.category || '', subcategory: tx.subcategory || '', note: tx.note || '',
     tags: tx.tags || '', source: 'app', updated_at: stamp(), deleted: false,
     class: tx.class === 'need' || tx.class === 'want' ? tx.class : '',
-    bundle: tx.bundle || '', budget: tx.budget === 'in' || tx.budget === 'out' ? tx.budget : '',
+    bundle: tx.bundle || '', budget: tx.budget === 'in' || tx.budget === 'out' ? tx.budget : '', sub: tx.sub || '',
     place: (tx.place || '').trim(), flag: '',   // a row saved here has been seen by the owner, so any flag is cleared
   });
 }
@@ -336,6 +337,104 @@ export function setInBudget(id, value) {
   if (!cur) return;
   const { _p, ...row } = cur;
   append({ ...row, budget: value === 'in' || value === 'out' ? value : '', updated_at: stamp() });
+}
+
+// ---- subscriptions: what is paid for again and again, or once for good ----
+// A subscription holds no amounts. What it costs comes from the ledger rows that name it in their
+// `sub` column, and whether it is running comes from the last payment and the cycle.
+const CYCLE_MONTHS = { month: 1, quarter: 3, year: 12 };
+const GRACE_DAYS = { month: 10, quarter: 15, year: 30 };   // how long a renewal may go unrecorded before it reads as lapsed
+export const subs = () => state.subs.filter((x) => !x.archived);
+export const sub = (id) => state.subs.find((x) => x.id === id && !x.archived);
+export const addMonths = (day, n) => { const [y, m, d] = day.split('-').map(Number); const last = new Date(y, m - 1 + n + 1, 0); return dayStr(new Date(last.getFullYear(), last.getMonth(), Math.min(d, last.getDate()))); };
+const squash = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+// The subscription a note plainly names ("youtube" for YouTube Premium, "chat gpt" for ChatGPT Plus),
+// or '' when none or more than one fits. Used for an entry typed in the app; Claude links the rest.
+export function guessSub(note) {
+  const n = squash(note);
+  if (n.length < 4) return '';
+  const fits = subs().filter((x) => { const name = squash(x.name); return name.length >= 4 && (n.includes(name) || name.startsWith(n)); });
+  return fits.length === 1 ? fits[0].id : '';
+}
+export function saveSub(x, f) {
+  const values = { name: f.name.trim(), icon: f.icon || '', cycle: CYCLE_MONTHS[f.cycle] || f.cycle === 'once' ? f.cycle : '', ended: f.ended || '', note: (f.note || '').trim() };
+  if (x) Object.assign(x, values);
+  else {
+    let id = slug(f.name);
+    while (state.subs.some((y) => y.id === id)) id += '-' + newId().slice(0, 3);
+    x = { id, ...values, archived: false };
+    state.subs.push(x);
+  }
+  dirty('subs'); changed();
+  return x;
+}
+export function archiveSub(x) { x.archived = true; dirty('subs'); changed(); }
+// Say which subscription an entry pays for (its id), that it pays for none ('-'), or nothing ('').
+export function setSub(id, value) {
+  const cur = transactions().find((t) => t.id === id);
+  if (!cur || (cur.sub || '') === value) return;
+  const { _p, ...row } = cur;
+  append({ ...row, sub: value, updated_at: stamp() });
+}
+// One subscription in figures. `rate` is what it costs a month while it runs (a year's price over
+// twelve); `last12` and `thisYear` are what was really paid. The two differ on purpose: a yearly
+// plan is one large payment and a small monthly cost.
+export function subStats(x) {
+  return cached('sub:' + x.id, () => {
+    const t0 = today(), yearAgo = addMonths(t0, -12), year = t0.slice(0, 4);
+    const rows = [], byDay = new Map(), workByDay = new Map();
+    let total = 0, work = 0, last12 = 0, work12 = 0, thisYear = 0;
+    for (const t of transactions()) {
+      if (t.sub !== x.id || (t.type !== 'expense' && t.type !== 'refund' && t.type !== 'cost')) continue;
+      const day = dayKey(t.ts), v = toInr(t.amount, t.currency, day) * (t.type === 'refund' ? -1 : 1);
+      rows.push(t); byDay.set(day, (byDay.get(day) || 0) + v);
+      total += v;
+      if (t.type === 'cost') { work += v; workByDay.set(day, (workByDay.get(day) || 0) + v); }
+      if (day > yearAgo) { last12 += v; if (t.type === 'cost') work12 += v; }
+      if (day.slice(0, 4) === year) thisYear += v;
+    }
+    rows.sort((a, b) => (a.ts < b.ts ? 1 : -1));
+    const payments = [...byDay].filter(([, v]) => v > 0).map(([day, amount]) => ({ day, amount })).sort((a, b) => (a.day < b.day ? -1 : 1));
+    const first = payments[0] || null, last = payments[payments.length - 1] || null;
+    const n = CYCLE_MONTHS[x.cycle] || 0;
+    let status = 'new', until = '', rate = 0;
+    if (x.ended && x.ended <= t0) { status = 'ended'; until = x.ended; }
+    else if (!last) status = 'new';
+    else if (x.cycle === 'once') status = 'owned';
+    else if (n) { until = addMonths(last.day, n); status = t0 <= until ? 'active' : t0 <= addDays(until, GRACE_DAYS[x.cycle]) ? 'due' : 'lapsed'; }
+    else { until = addDays(last.day, 45); status = t0 <= until ? 'active' : 'lapsed'; }
+    const running = status === 'active' || status === 'due';
+    if (running && n) rate = last.amount / n;
+    else if (running) rate = payments.filter((p) => p.day > addDays(t0, -90)).reduce((sum, p) => sum + p.amount, 0) / 3;
+    const workShare = running && last && last.amount > 0 ? (workByDay.get(last.day) || 0) / last.amount : 0;
+    // Bought once: what each month of having it has cost so far.
+    const monthsHeld = first ? Math.max(1, Math.round((dateOf(t0) - dateOf(first.day)) / 86400000 / 30.44)) : 0;
+    return { rows, payments, first, last, total, work, last12, work12, thisYear, status, running, until, rate, rateWork: rate * workShare, months: n, monthsHeld, perMonthHeld: monthsHeld ? total / monthsHeld : 0 };
+  });
+}
+// The whole tab: every subscription with its figures, what the running ones cost a month, what
+// was paid in each of the last twelve months, and what runs out in the next thirty days.
+export function subsOverview() {
+  return cached('subs', () => {
+    const t0 = today(), yearAgo = addMonths(t0, -12);
+    const all = subs().map((x) => ({ s: x, st: subStats(x) }));
+    const by = (f) => (a, b) => (f(a) < f(b) ? 1 : f(a) > f(b) ? -1 : a.s.name < b.s.name ? -1 : 1);
+    const running = all.filter((x) => x.st.running || x.st.status === 'new').sort(by((x) => x.st.rate));
+    const owned = all.filter((x) => x.st.status === 'owned').sort(by((x) => (x.st.last ? x.st.last.day : '')));
+    const past = all.filter((x) => x.st.status === 'ended' || x.st.status === 'lapsed').sort(by((x) => x.st.until));
+    const sum = (list, f) => list.reduce((t, x) => t + f(x), 0);
+    const months = [];
+    for (let i = 11; i >= 0; i--) months.push({ month: addMonths(t0.slice(0, 8) + '01', -i).slice(0, 7), paid: 0, parts: new Map() });
+    const at = new Map(months.map((m) => [m.month, m]));
+    for (const x of all) for (const p of x.st.payments) { const m = at.get(p.day.slice(0, 7)); if (m) { m.paid += p.amount; m.parts.set(x.s.name, (m.parts.get(x.s.name) || 0) + p.amount); } }
+    // The payments large enough to plan for: plans paid by the quarter or the year, soonest first.
+    const ahead = running.filter((x) => x.st.months > 1).sort((a, b) => (a.st.until < b.st.until ? -1 : 1));
+    const last12 = sum(all, (x) => x.st.last12), work12 = sum(all, (x) => x.st.work12);
+    const spent12 = rangeStats(addDays(yearAgo, 1), t0).spent;
+    return { all, running, owned, past, months, ahead,
+      rate: sum(running, (x) => x.st.rate), rateWork: sum(running, (x) => x.st.rateWork),
+      last12, work12, thisYear: sum(all, (x) => x.st.thisYear), spent12, share: spent12 > 0 ? Math.max(0, last12 - work12) / spent12 : 0 };
+  });
 }
 
 // ---- bundles: a stretch of days with a name (a trip, an event) -----------
@@ -525,7 +624,7 @@ export function runRepeats() {
       if (have.has(id)) continue;
       const row = { id, ts: `${day}T00:00`, type: r.type, amount: Number(r.amount), currency: from.currency, account: r.account, to_account: to ? to.id : '', to_amount: '',
         category: r.category || '', subcategory: r.subcategory || '', note: r.note || '', tags: r.tags || '', source: 'repeat', updated_at: `${day}T00:00:00`, deleted: false,
-        place: '', flag: r.check ? 'added by a repeat: check the amount' : '', class: '', bundle: '', budget: '' };
+        place: '', flag: r.check ? 'added by a repeat: check the amount' : '', class: '', bundle: '', budget: '', sub: r.type === 'expense' ? guessSub(r.note) : '' };
       if (state.mode === 'real') row._p = true;
       state.ledger.push(row); have.add(id); added++;
     }
@@ -601,7 +700,7 @@ const OWNERS = { accounts: ['name', 'icon', 'sort', 'archived'], categories: ['n
 export function importFile(file) {
   if (file && file.blip_refile === 1) return refile(file);
   if (!file || file.blip_import !== 1 || !Array.isArray(file.ledger)) throw new Error('That is not a Blip import file.');
-  if (state.mode !== 'real') state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], recurring: [], ledger: [], seen: [], prefs: state.prefs || {}, sync: blankSync() };
+  if (state.mode !== 'real') state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], subs: [], notes: [], recurring: [], ledger: [], seen: [], prefs: state.prefs || {}, sync: blankSync() };
   const result = { added: 0, updated: 0, already: 0, skipped: [] };
   for (const tab of REFERENCE_TABS) {
     const byKey = new Map(state[tab].map((r) => [KEY[tab](r), r]));
@@ -729,7 +828,7 @@ function refile(file) {
 
 // Leave sample mode: empty tables, ready for the first pull or an import.
 export function enterRealMode(sheetId = '') {
-  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], notes: [], recurring: [], ledger: [], seen: [], prefs: state.prefs || {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
+  state = { schema: 1, mode: 'real', accounts: [], categories: [], budgets: [], rates: [], goals: [], pots: [], bundles: [], subs: [], notes: [], recurring: [], ledger: [], seen: [], prefs: state.prefs || {}, sync: { ...blankSync(), sheetId, hint: state.sync.hint } };
   changed();
 }
 
@@ -1018,7 +1117,7 @@ export function allTags() {
 
 // The ledger tab as CSV text, columns in schema order.
 export function ledgerCsv() {
-  const cols = ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class', 'bundle'];
+  const cols = ['id', 'ts', 'type', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'category', 'subcategory', 'note', 'tags', 'source', 'updated_at', 'deleted', 'place', 'flag', 'class', 'bundle', 'budget', 'sub'];
   const esc = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   return [cols.join(','), ...state.ledger.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
 }

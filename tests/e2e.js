@@ -717,6 +717,47 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.evaluate(async () => { const S = await import('./js/store.js'); for (const x of S.transactions().filter((x) => /^Set note/.test(x.note))) S.deleteTransaction(x.id); });
   await p.goto(base + '#home'); await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
 
+  // Subscriptions: what runs and what it costs a month, what was really paid, and how a payment is linked.
+  await p.goto(base + '#subs'); await p.waitForSelector('#subs-head');
+  const so = await p.evaluate(async () => { const S = await import('./js/store.js'); const o = S.subsOverview(), of = (id) => o.all.find((x) => x.s.id === id).st;
+    return { running: o.running.map((x) => x.s.id), rate: o.rate, sumRate: o.running.reduce((t, x) => t + x.st.rate, 0), yRate: of('password-manager').rate, yStatus: of('password-manager').status, mRate: of('music-streaming').rate, mUntil: of('music-streaming').until, wStatus: of('wallpaper-app').status, wHeld: of('wallpaper-app').perMonthHeld, vStatus: of('video-streaming').status, ahead: o.ahead.map((x) => x.s.id),
+      head: document.querySelector('#subs-head .num.xl').textContent, rows: document.querySelectorAll('#subs-running .subrow').length, past: document.querySelector('#subs-past .strip').textContent,
+      guess: [S.guessSub('music streaming, december'), S.guessSub('Music'), S.guessSub('streaming'), S.guessSub('cloud storage, 50 GB'), S.guessSub('chai')] }; });
+  check(so.yStatus === 'active' && Math.abs(so.yRate - 1499 / 12) < 0.01 && so.mRate === 119 && so.mUntil === '2027-01-03' && so.wStatus === 'owned' && so.wHeld > 0 && so.wHeld < 399 && so.vStatus === 'lapsed',
+    'a yearly plan costs a twelfth of its price a month, a monthly one runs a month from its last payment, one bought for good is kept, one no longer paid has lapsed: ' + JSON.stringify(so));
+  check(Math.abs(so.rate - so.sumRate) < 0.01 && so.rows === so.running.length && !so.running.includes('video-streaming') && !so.running.includes('wallpaper-app') && so.ahead.join() === 'password-manager' && /^1 you no longer pay for/.test(so.past),
+    'the monthly figure counts only what is running, the yearly plan is listed as a renewal ahead, and what lapsed is folded away');
+  check(so.guess.join() === 'music-streaming,music-streaming,,cloud-storage,', 'a note that plainly names one subscription is read as it; a vague one is not: ' + so.guess.join());
+  await p.click('#subs-past .strip'); await p.click('#subs-past .subrow'); await p.waitForSelector('#sub-line');
+  check(/Ran out/.test(await p.textContent('#sub-line')) && (await p.locator('.recent .row.tx').count()) >= 2, 'a lapsed one opens with when it ran out and its payments');
+  await p.click('#sub-back'); await p.click('#subs-running .subrow:has-text("Music streaming")'); await p.waitForSelector('#sub-rate');
+  check((await p.textContent('#sub-rate')) === '₹119' && /Monthly · until 3 Jan 2027/.test(await p.textContent('#sub-line')), 'a running one shows what it costs a month and until when it is paid');
+  await p.click('#sub-edit'); await p.click('#sub-cycle button:has-text("A year")'); await p.click('.sheet .btn.primary'); await p.waitForTimeout(150);
+  check((await p.textContent('#sub-rate')) === '₹10' && /Yearly · until 3 Dec 2027/.test(await p.textContent('#sub-line')), 'saying one payment covers a year spreads it over twelve months');
+  await p.click('#sub-edit'); await p.click('#sub-cycle button:has-text("A month")'); await p.click('#sub-end-today'); await p.click('.sheet .btn.primary'); await p.waitForTimeout(150);
+  check(/Ended 18 Dec/.test(await p.textContent('#sub-line')), 'a subscription can be marked as ended');
+  await p.click('#sub-back');
+  check(/^2 you no longer pay for/.test(await p.textContent('#subs-past .strip')) && (await p.locator('#subs-running .subrow').count()) === so.rows - 1, 'and it leaves the running list');
+  await p.evaluate(async () => { const S = await import('./js/store.js'); const x = S.sub('music-streaming'); S.saveSub(x, { ...x, ended: '' }); });
+  // Linking: an entry names its subscription under More details; a new one is linked from its note.
+  await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
+  await p.click('.row.tx:has-text("Internet")'); await p.waitForSelector('.sheet'); await p.click('.morebtn');
+  const subBefore = await p.textContent('#tx-sub');
+  await p.click('#tx-sub'); await p.click('.picker .row:has-text("Gym")'); await p.click('.sheetaction .btn.primary'); await p.waitForTimeout(150);
+  const linkedNow = await p.evaluate(async () => { const S = await import('./js/store.js'); const t = S.transactions().find((x) => x.note === 'Internet' && x.sub === 'gym'); const n = S.subStats(S.sub('gym')).rows.filter((x) => x.note === 'Internet').length; if (t) S.setSub(t.id, ''); return { found: !!t, n }; });
+  check(/None/.test(subBefore) && linkedNow.found && linkedNow.n === 1, 'an entry is linked to a subscription from its More details');
+  await p.goto(base + '#home'); await p.waitForSelector('h1'); await p.keyboard.press('n'); await p.waitForSelector('#tx-quick');
+  await p.fill('#tx-quick', 'music streaming 119 /subscriptions'); await p.click('.morebtn');
+  const guessed = await p.textContent('#tx-sub');
+  await p.click('.sheetaction .btn.primary'); await p.waitForTimeout(150);
+  const newRow = await p.evaluate(async () => { const S = await import('./js/store.js'); const t = S.transactions().find((x) => /^music streaming$/i.test(x.note) && x.amount === 119 && S.dayKey(x.ts) === S.today()); if (t) S.deleteTransaction(t.id); return t ? t.sub : null; });
+  check(/Music streaming · from the note/.test(guessed) && newRow === 'music-streaming', 'a new entry whose note names a subscription is linked to it: ' + JSON.stringify([guessed, newRow]));
+  for (const w of [360, 390]) { await p.setViewportSize({ width: w, height: 800 }); await p.goto(base + '#subs'); await p.waitForSelector('#subs-head');
+    const fit = await p.evaluate(() => [...document.querySelectorAll('#insight-tabs > a')].every((a) => a.scrollWidth <= a.clientWidth + 1) && document.documentElement.scrollWidth <= window.innerWidth);
+    check(fit, `the five Insights tabs fit a phone ${w} wide`); }
+  await p.setViewportSize({ width: 1280, height: 900 });
+  await p.goto(base + '#activity'); await p.waitForSelector('.daylist');
+
   // The app does not zoom: the viewport says so, fields are 16px under a finger, and only panning is allowed.
   const zoom = await p.evaluate(() => ({ meta: document.querySelector('meta[name=viewport]').content, touch: getComputedStyle(document.querySelector('#app')).touchAction, btn: getComputedStyle(document.querySelector('button')).touchAction }));
   check(/maximum-scale=1/.test(zoom.meta) && /user-scalable=no/.test(zoom.meta) && zoom.touch === 'pan-x pan-y' && zoom.btn === 'pan-x pan-y', 'the page cannot be zoomed by a double tap or a pinch: ' + JSON.stringify(zoom));
@@ -912,15 +953,17 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.evaluate(() => document.activeElement && document.activeElement.blur());
   await p.keyboard.press('2');
   check((await routeNow()) === '#activity', 'the key 2 opens Activity');
-  await p.keyboard.press('7');
-  check((await routeNow()) === '#prefs', 'and 7 opens Preferences, the seventh section');
+  await p.keyboard.press('6');
+  check((await routeNow()) === '#subs', 'the key 6 opens Subscriptions');
+  await p.keyboard.press('8');
+  check((await routeNow()) === '#prefs', 'and 8 opens Preferences, the eighth section');
   await p.keyboard.press('Control+1');
   check((await routeNow()) === '#prefs', 'with Ctrl held the key is left to the browser');
   await p.keyboard.press('1');
   await p.keyboard.press('n'); await p.waitForSelector('.sheet');
   check((await routeNow()) === '#home' && (await p.locator('.sheet #tx-quick').count()) === 1 && (await p.inputValue('#tx-quick')) === '', 'N starts a new entry, and the letter itself is not typed into it');
   await p.keyboard.press('3'); await p.keyboard.press('n');
-  check((await routeNow()) === '#home' && (await p.inputValue('#tx-quick')) === '3n', 'while an entry is open the keys are just typing');
+  check((await routeNow()) === '#home' && (await p.inputValue('#tx-quick')) === '3n', 'while an entry is open the keys are just typing: ' + (await routeNow()) + ' ' + (await p.inputValue('#tx-quick')));
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
   await p.goto(base + '#activity'); await p.click('[aria-label="Search"]'); await p.fill('#tx-search', ''); await p.focus('#tx-search');
   await p.keyboard.press('4'); await p.keyboard.press('n');

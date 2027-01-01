@@ -120,7 +120,7 @@ const text = (p) => p.textContent('main');
   google.reset();
   const a = await device(browser, base);
   await connect(a);
-  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,bundles,notes,seen,status,recurring,schema', 'connecting sets up the thirteen tabs in the Sheet');
+  check(google.sheet && Object.keys(google.sheet.tabs).join() === 'ledger,accounts,categories,budgets,rates,goals,pots,bundles,notes,seen,status,subs,recurring,schema', 'connecting sets up the fourteen tabs in the Sheet');
   check(google.tab('schema').length > 30, 'the schema tab is filled in');
   check(ledgerRows().length === 0, 'no sample transaction reaches the Sheet');
   check(google.tab('accounts').length === 1, 'no sample account reaches the Sheet');
@@ -481,6 +481,22 @@ const text = (p) => p.textContent('main');
   check(/Hill trip/.test(await text(e)) && /₹2,250/.test(await e.textContent('.bundlecard')), 'an imported bundle gathers the spending on its days (250 + the 2,000 written off)');
   await e.goto(base + '#wallet');
   check((await text(e)).includes('₹455') && (await text(e)).includes('₹9,000') && !(await text(e)).includes('Old bank'), 'balances set by hand are honoured (−665, then +120 and +1,000), and an archived account is hidden');
+
+  // A subscription, and the payment that names it, reach the Sheet and another device.
+  google.reset();
+  const f = await device(browser, base);
+  await connect(f);
+  await addAccount(f, 'Main Savings', 50000);
+  await f.goto(base + '#home');
+  await addExpense(f, ['9', '9'], 'Plan');
+  const planId = await f.evaluate(async () => { const S = await import('./js/store.js'); const x = S.saveSub(null, { name: 'Test plan', icon: 'media', cycle: 'year', ended: '', note: '' }); S.setSub(S.transactions()[0].id, x.id); return x.id; });
+  await syncNow(f);
+  const planRow = google.tab('subs')[1] || [], paid = ledgerRows().filter((r) => col(r, 'sub') === planId);
+  check(planRow[0] === planId && planRow[3] === 'year' && paid.length === 1 && col(paid[0], 'amount') === 99, 'a subscription is written to the subs tab and its payment names it in the ledger: ' + JSON.stringify([planRow, paid.length]));
+  const g = await device(browser, base);
+  await connect(g);
+  const seenOnG = await g.evaluate(async (id) => { const S = await import('./js/store.js'); const x = S.sub(id); return x ? { total: S.subStats(x).total, rate: S.subStats(x).rate, status: S.subStats(x).status } : null; }, planId);
+  check(seenOnG && seenOnG.total === 99 && seenOnG.status === 'active' && Math.abs(seenOnG.rate - 99 / 12) < 0.01, 'another device reads the subscription and what it costs: ' + JSON.stringify(seenOnG));
 
   check(a.errors.length + b.errors.length + c.errors.length + d.errors.length + e.errors.length === 0, 'no errors in any device' + ([...a.errors, ...b.errors, ...c.errors].length ? ': ' + [...a.errors, ...b.errors, ...c.errors].join(' | ') : ''));
   await browser.close();

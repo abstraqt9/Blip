@@ -103,6 +103,7 @@ Append one row to `ledger`. The columns:
 | `class` | Blank (the category decides need or want), unless the owner says this one was a need or a want. |
 | `bundle` | Blank (a trip is recognised by its dates). |
 | `budget` | Blank, unless the owner says to leave this one out of the monthly budget (`out`), or to count it (`in`). |
+| `sub` | The `id` of the subscription this payment is for, from the `subs` tab; else blank. See "Is it a subscription?". |
 
 Write numbers as numbers and FALSE as a boolean, not as text. If your Sheets tool offers a
 choice of input mode, use raw (store exactly what is sent): it is the mode that cannot turn a
@@ -217,6 +218,27 @@ conversation), check that the goal's rule will count it. A coffee goal that look
 does not see a note that says "flat white": add the new name to the goal's `word`, as
 `references/tabs.md` describes, and mention it.
 
+### Is it a subscription?
+
+The app has a Subscriptions tab: what the owner pays for again and again (an app, a streaming
+service, a phone plan, a membership) or bought once for good, what runs now, and what each
+costs a month. It holds no amounts of its own. Each payment names its subscription in the
+ledger's `sub` column, and the app works everything out from those rows. You keep this up:
+
+- Read the `subs` tab once in a conversation (it is small).
+- A payment for a subscription that is already there → write its `id` in `sub`.
+- A payment for one that is not there yet (they say "subscription", "renewal", "1 year", or it
+  is plainly one: Netflix, a gym, iCloud) → add the row to `subs` first, as `references/tabs.md`
+  describes (name, how long a payment covers, its picture), then log the payment with that `id`.
+- The owner tells you about a subscription without a payment ("I cancelled Spotify", "Readwise
+  is yearly") → change that row in `subs`; see `references/tabs.md`.
+- Not a subscription (pay-as-you-go usage such as API credits, a one-off fee) → leave `sub`
+  blank. If it sits in a subscription category and could be mistaken for one, write `-`: it
+  says "looked at, not a subscription", so nobody asks again.
+
+Say it in the reply line: "linked to YouTube Premium", or "added Jomo as a yearly subscription".
+If you guessed how long the payment covers, say so.
+
 ### When
 
 - A time they state ("at 2am", "last night around 11") → that time. "Last night at 1am" means
@@ -316,7 +338,7 @@ across chats and can be changed by telling you. Two columns: `rule` (plain words
 ## Everything else
 
 - **Changing Blip's set-up** (categories, the monthly budget, goals and limits, repeats, pots,
-  trip bundles, a new account): read `references/tabs.md`.
+  trip bundles, subscriptions, a new account): read `references/tabs.md`.
 - **Moving many entries at once** (a redesign of the categories, merging two of them): do not
   append hundreds of correction rows by hand, and do not re-parent a row in the `categories` tab
   while entries still carry the old parent. Write a refile file (its layout is at the end of

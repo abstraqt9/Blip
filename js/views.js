@@ -3,7 +3,7 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, More, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, ico, iconed, isPic, hasIcon, firstIcon, DEFAULT_PIC } from './components.js';
+import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, More, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, SubIcon, ico, iconed, isPic, hasIcon, firstIcon, DEFAULT_PIC } from './components.js';
 import { PICS } from './pack.js';
 import { Num, reduced, toast } from './motion.js';
 import { newDraft, WhenPicker } from './txsheet.js';
@@ -1202,14 +1202,15 @@ function useCols() {
 
 export function Insights({ tab, ui }) {
   const [month, setMonth] = useState(S.currentMonth());
-  const tabs = [['insights', 'Spending', '#insights'], ['budgets', 'Budgets', '#budgets'], ['networth', 'Net worth', '#networth'], ['bundles', 'Bundles', '#bundles']];
+  const tabs = [['insights', 'Spending', '#insights'], ['budgets', 'Budgets', '#budgets'], ['networth', 'Net worth', '#networth'], ['bundles', 'Bundles', '#bundles'], ['subs', html`<span class="mlong">Subscriptions</span><span class="mshort" aria-hidden="true">Subs</span>`, '#subs']];
   return html`<div class="view">
     <${Header} title="Insights" />
-    <div class="toolbar"><${Seg} options=${tabs} value=${tab} />${(tab === 'insights' || tab === 'budgets') && html`<${MonthNav} month=${month} onChange=${setMonth} />`}</div>
+    <div class="toolbar"><${Seg} id="insight-tabs" options=${tabs} value=${tab} />${(tab === 'insights' || tab === 'budgets') && html`<${MonthNav} month=${month} onChange=${setMonth} />`}</div>
     ${tab === 'insights' && html`<${Spending} month=${month} setMonth=${setMonth} />`}
     ${tab === 'budgets' && html`<${Budgets} month=${month} ui=${ui} />`}
     ${tab === 'networth' && html`<${NetWorthTab} />`}
     ${tab === 'bundles' && html`<${BundlesTab} ui=${ui} />`}
+    ${tab === 'subs' && html`<${SubsTab} ui=${ui} />`}
   </div>`;
 }
 
@@ -1325,6 +1326,155 @@ function BundleSheet({ bundle, onClose, onSaved, onRemoved }) {
       ${error && html`<p class="error" role="alert">${error}</p>`}
       <button type="submit" class="btn primary wide">${bundle ? 'Save' : 'Create bundle'}</button>
       ${bundle && html`<${ConfirmButton} label="Remove this bundle" confirmLabel="Tap again: its entries become ordinary spending" onConfirm=${() => { S.archiveBundle(bundle); toast('Bundle removed. Its entries are untouched.'); onRemoved(); onClose(); }} />`}
+    </form>
+  <//>`;
+}
+
+// ---- subscriptions --------------------------------------------------------
+const CYCLES = [['month', 'Monthly'], ['quarter', 'Every 3 months'], ['year', 'Yearly'], ['once', 'Once'], ['', 'As needed']];
+const cycleName = (c) => (CYCLES.find((x) => x[0] === (c || '')) || CYCLES[4])[1];
+// "5 Feb", or "5 Feb 2026" when that is not this year.
+const dayYear = (day) => F.shortDate(day) + (day.slice(0, 4) === S.today().slice(0, 4) ? '' : ' ' + day.slice(0, 4));
+// Where a subscription stands, in a few words.
+function subLine(x, st) {
+  if (st.status === 'new') return 'No payments linked yet';
+  if (st.status === 'owned') return `Bought once · ${dayYear(st.last.day)}`;
+  if (st.status === 'ended') return `Ended ${dayYear(st.until)}`;
+  if (st.status === 'lapsed') return st.months ? `Ran out ${dayYear(st.until)}` : `Last paid ${dayYear(st.last.day)}`;
+  if (st.status === 'due') return `${cycleName(x.cycle)} · ran out ${dayYear(st.until)}`;
+  return st.months ? `${cycleName(x.cycle)} · until ${dayYear(st.until)}` : `As needed · last paid ${dayYear(st.last.day)}`;
+}
+const paidLine = (st) => `${F.count(st.payments.length, 'payment')}${st.first ? ` since ${dayYear(st.first.day)}` : ''}`;
+
+// What is paid for again and again, or once for good: what runs now and what it costs a month,
+// what was really paid, what runs out soon, and everything that was ever tried.
+function SubsTab({ ui }) {
+  const [openId, setOpenId] = useState('');
+  const [edit, setEdit] = useState(null);   // null, 'new', or a subscription
+  const [monthAt, setMonthAt] = useState(null);
+  const [showPast, setShowPast] = useState(false);
+  const o = S.subsOverview();
+  const x = openId && S.sub(openId);
+  const sheet = edit && html`<${SubSheet} sub=${edit === 'new' ? null : edit} onClose=${() => setEdit(null)} onSaved=${(y) => setOpenId(y.id)} onRemoved=${() => setOpenId('')} />`;
+  const year = S.today().slice(0, 4);
+  const row = ({ s: y, st }, right, small) => html`<button type="button" class="row subrow" aria-label=${'Open ' + y.name} onClick=${() => { setOpenId(y.id); const m = document.querySelector('main'); if (m) m.scrollTop = 0; }}>
+    <span class="cattile" aria-hidden="true"><${SubIcon} icon=${y.icon} /></span>
+    <span class="grow"><span class="title">${y.name}${st.status === 'due' && html`<span class="classchip want subdue">Renewed?</span>`}</span><span class="meta">${subLine(y, st)}</span></span>
+    <span class="amt"><span class="num">${right}</span><span class="tiny dim">${small}</span></span>
+  </button>`;
+
+  if (!x) {
+    // The month shown first is the latest one with a payment in it: on the 1st the new month is still empty.
+    const paidLast = o.months.reduce((k, q, i) => (q.paid > 0 ? i : k), o.months.length - 1);
+    const at = monthAt == null ? paidLast : monthAt, m = o.months[at];
+    const parts = [...m.parts].sort((a, b) => b[1] - a[1]);
+    return html`<div class="dash" style=${{ '--cat': 'var(--accent)' }}>
+      <section class="card big wide subshead" id="subs-head">
+        <div class="stack gap">
+          <div class="between"><h2>Subscriptions</h2><button type="button" class="btn sm" id="sub-new" onClick=${() => setEdit('new')}><${Icon} name="plus" size=${14} stroke=${2.25} />Add</button></div>
+          <div class="stats3 wide3 substats">
+            <div class="stack"><span class="meta withinfo">A month<${More} id="subs-rate" say=${`What the ones running now cost a month. A yearly plan counts as a twelfth of its price, so this is steadier than what leaves your account in any one month.${o.rateWork > 0 ? ` That comes to ${F.rupees(o.rate * 12)} a year, work share included.` : ''}`} /></span><${Num} cls="num xl" value=${o.rate} fmt=${F.rupees} /><span class="tiny dim" id="subs-rate-note">${o.rateWork > 0 ? `${F.rupees(o.rate - o.rateWork)} yours · ${F.rupees(o.rateWork)} work` : `${F.rupees(o.rate * 12)} a year`}</span></div>
+            <div class="stack"><span class="meta">Last 12 months</span><span class="num xl" id="subs-paid">${F.rupees(o.last12)}</span><span class="tiny dim">paid · ${F.rupees(o.thisYear)} in ${year}</span></div>
+            <div class="stack"><span class="meta">Of spending</span><span class="num xl">${o.spent12 > 0 ? F.percent(o.share) : '–'}</span><span class="tiny dim">${o.work12 > 0 ? `${F.rupees(o.work12)} more was work` : 'in those 12 months'}</span></div>
+          </div>
+        </div>
+        ${o.all.length > 0 && html`<div class="stack gap">
+          <${Columns} fill soft items=${o.months.map((q) => ({ label: F.monthShort(q.month)[0], name: F.monthLabel(q.month), value: q.paid }))} on=${at} pick=${setMonthAt} height=${84} />
+          <p class="readline"><span class="strong">Paid in ${F.monthLabel(m.month)}</span><span>${F.rupees(m.paid)}</span></p>
+          <p class="meta" id="subs-month">${parts.length ? parts.slice(0, 4).map(([name, v]) => `${name} ${F.rupees(v)}`).join(' · ') + (parts.length > 4 ? ` · ${parts.length - 4} more` : '') : 'Nothing paid for a subscription that month.'}</p>
+        </div>`}
+      </section>
+
+      ${o.all.length === 0 && html`<section class="card wide"><h2>None yet</h2><p class="meta para">Tell Claude what you pay for ("YouTube Premium, 89 a month") or log the payment as usual: Claude adds the subscription here and links what you paid. You can also add one yourself and link its payments from an entry's "More details".</p></section>`}
+
+      ${o.running.length > 0 && html`<section class=${o.ahead.length ? 'span2' : 'wide'} id="subs-running">
+        <${CardHead} title=${`Running · ${o.running.length}`}><span class="meta">A month, yearly plans spread out</span><//>
+        <div class="card list">${o.running.map((y) => row(y, y.st.status === 'new' ? '–' : F.rupees(y.st.rate), y.st.status === 'new' ? '' : y.st.months === 12 ? `${F.rupees(y.st.last.amount)} a year` : y.st.rateWork > 0 ? `${F.rupees(y.st.rateWork)} of it work` : `${F.rupees(y.st.last12)} in 12 months`))}</div>
+      </section>`}
+
+      ${o.ahead.length > 0 && html`<section class="card" id="subs-ahead">
+        <${CardHead} title="Larger renewals ahead" />
+        <div class="rows">${o.ahead.map(({ s: y, st }) => html`<button type="button" class="row slim subrow" onClick=${() => setOpenId(y.id)}>
+          <span class="tile emoji" aria-hidden="true"><${SubIcon} icon=${y.icon} /></span>
+          <span class="grow"><span class="title">${y.name}</span><span class="meta">${st.status === 'due' ? 'Ran out' : 'Paid until'} ${dayYear(st.until)}</span></span>
+          <span class="num">${F.rupees(st.last.amount)}</span></button>`)}</div>
+        <p class="meta">Plans paid by the year or the quarter: one payment of that size lands if each renews.</p>
+      </section>`}
+
+      ${o.owned.length > 0 && html`<section class="wide" id="subs-owned">
+        <${CardHead} title=${`Bought once · ${o.owned.length}`}><span class="meta">What each has cost</span><//>
+        <div class="card list">${o.owned.map((y) => row(y, F.rupees(y.st.total), `${F.rupees(y.st.perMonthHeld)} a month so far`))}</div>
+      </section>`}
+
+      ${o.past.length > 0 && html`<section class="wide" id="subs-past">
+        <button type="button" class="strip quiet plainbtn" aria-expanded=${showPast} onClick=${() => setShowPast(!showPast)}><span>${o.past.length} you no longer pay for · ${F.rupees(o.past.reduce((t, y) => t + y.st.last12, 0))} in the last 12 months</span><b>${showPast ? 'Hide' : 'Show'}</b></button>
+        ${showPast && html`<div class="card list">${o.past.map((y) => row(y, F.rupees(y.st.total), paidLine(y.st)))}</div>`}
+      </section>`}
+      ${sheet}
+    </div>`;
+  }
+
+  const st = S.subStats(x);
+  const months = o.months.map((q) => ({ month: q.month, paid: st.payments.filter((p) => p.day.slice(0, 7) === q.month).reduce((t, p) => t + p.amount, 0) }));
+  return html`<div class="dash" style=${{ '--cat': 'var(--accent)' }}>
+    <section class="card big wide bundlehead">
+      <div class="between"><button type="button" class="more plain" id="sub-back" onClick=${() => setOpenId('')}><${Icon} name="left" size=${14} stroke=${2} />All subscriptions</button>
+        <button type="button" class="btn sm" id="sub-edit" onClick=${() => setEdit(x)}><${Icon} name="pencil" size=${14} />Edit</button></div>
+      <div class="cathead static"><span class="cattile lg" aria-hidden="true"><${SubIcon} icon=${x.icon} /></span>
+        <span class="grow"><h2 class="bundlename">${x.name}</h2><span class="meta" id="sub-line">${subLine(x, st)}${x.note ? ` · ${x.note}` : ''}</span></span></div>
+      <div class="stats3 wide3 substats">
+        ${st.running ? html`<div class="stack"><span class="meta">A month</span><span class="num xl" id="sub-rate">${F.rupees(st.rate)}</span><span class="tiny dim">${st.rateWork > 0 ? `${F.rupees(st.rateWork)} of it a business cost` : st.months === 12 ? `${F.rupees(st.last.amount)} a year, paid at once` : st.months === 3 ? `${F.rupees(st.last.amount)} every 3 months` : st.months ? `${F.rupees(st.rate * 12)} a year at this price` : 'the last 90 days, evened out'}</span></div>`
+        : st.status === 'owned' ? html`<div class="stack"><span class="meta">A month of having it</span><span class="num xl">${F.rupees(st.perMonthHeld)}</span><span class="tiny dim">over ${F.count(st.monthsHeld, 'month')} so far, and falling</span></div>`
+        : html`<div class="stack"><span class="meta">A month</span><span class="num xl">–</span><span class="tiny dim">${st.status === 'new' ? 'link a payment to see it' : 'not running now'}</span></div>`}
+        <div class="stack"><span class="meta">Last 12 months</span><span class="num xl">${F.rupees(st.last12)}</span><span class="tiny dim">${F.rupees(st.thisYear)} so far in ${year}</span></div>
+        <div class="stack"><span class="meta">In all</span><span class="num xl">${F.rupees(st.total)}</span><span class="tiny dim">${paidLine(st)}</span></div>
+      </div>
+    </section>
+
+    ${months.filter((q) => q.paid > 0).length > 1 && html`<section class="card wide">
+      <${CardHead} title="Paid each month" />
+      <${Columns} fill items=${months.map((q) => ({ label: F.monthShort(q.month)[0], name: F.monthLabel(q.month), value: q.paid }))} height=${72} label="Paid each month" />
+    </section>`}
+
+    <section class="wide recent">
+      <${CardHead} title=${`Payments · ${st.rows.length}`}><span class="meta">Open one to change what it pays for</span><//>
+      ${st.rows.length ? html`<div class="card list">${st.rows.map((t) => html`<${TxRow} t=${t} onOpen=${ui.editTx} day />`)}</div>` : html`<p class="empty">No payments linked yet. Open the entry that paid for it, then "More details", then "Subscription".</p>`}
+    </section>
+    ${sheet}
+  </div>`;
+}
+
+// Name a subscription and say how long one payment covers.
+function SubSheet({ sub, onClose, onSaved, onRemoved }) {
+  const [f, setF] = useState(sub ? { name: sub.name, icon: sub.icon || '', cycle: sub.cycle || '', ended: sub.ended || '', note: sub.note || '' } : { name: '', icon: DEFAULT_PIC.sub, cycle: 'month', ended: '', note: '' });
+  const [picking, setPicking] = useState(false);
+  const [pics, setPics] = useState(false);
+  const [error, setError] = useState('');
+  if (picking) return html`<${Sheet} title="Ended on" onClose=${() => setPicking(false)}>
+    <${WhenPicker} dayOnly value=${(f.ended || S.today()) + 'T12:00'} onDone=${(day) => { setF((y) => ({ ...y, ended: day })); setPicking(false); }} /><//>`;
+  const save = (e) => {
+    e.preventDefault();
+    if (!f.name.trim()) return setError('Give it a name.');
+    const saved = S.saveSub(sub, f); toast(sub ? 'Subscription saved' : `${saved.name} added`); onSaved(saved); onClose();
+  };
+  return html`<${Sheet} title=${sub ? 'Subscription' : 'New subscription'} onClose=${onClose}>
+    <form class="form catform" onSubmit=${save} style=${{ '--cat': 'var(--accent)' }}>
+      <div class="catpreview"><span class="cattile lg" aria-hidden="true"><${SubIcon} icon=${f.icon} /></span>
+        <div class="grow"><label class="sr" for="sub-name">Name</label>
+          <input id="sub-name" class="nameinput" type="text" value=${f.name} placeholder="e.g. YouTube Premium" onInput=${(e) => { setError(''); setF({ ...f, name: e.target.value }); }} />
+          <span class="meta">${cycleName(f.cycle)}${f.ended ? ` · ended ${dayYear(f.ended)}` : ''}</span></div></div>
+      <span class="formlabel">One payment covers</span>
+      <${Seg} small id="sub-cycle" options=${CYCLES.map(([id, label]) => [id, id === 'month' ? 'A month' : id === 'quarter' ? '3 months' : id === 'year' ? 'A year' : id === 'once' ? 'For good' : 'Varies'])} value=${f.cycle} onPick=${(cycle) => setF({ ...f, cycle })} />
+      <p class="meta">${f.cycle === 'once' ? 'Bought one time and kept, like a lifetime unlock. It never runs out.' : f.cycle === '' ? 'No fixed length, like data top-ups. It counts as running while you keep paying.' : 'Blip reads whether it is running from the last payment: paid on the 5th, covered until the 5th a ' + (f.cycle === 'year' ? 'year' : f.cycle === 'quarter' ? 'quarter' : 'month') + ' later.'}</p>
+      <div class="stack"><span class="formlabel">Ended</span>
+        <div class="pair"><button type="button" id="sub-ended" class="selectbtn" onClick=${() => setPicking(true)}><span>${f.ended ? F.dayLong(f.ended) + ' ' + f.ended.slice(0, 4) : 'Not ended'}</span><${Icon} name="right" size=${16} stroke=${2} /></button>
+          ${f.ended ? html`<button type="button" class="btn" onClick=${() => setF({ ...f, ended: '' })}>Clear</button>` : html`<button type="button" class="btn" id="sub-end-today" onClick=${() => setF({ ...f, ended: S.today() })}>Ended today</button>`}</div></div>
+      <label class="stack" for="sub-note"><span class="formlabel">Note (optional)</span><input id="sub-note" type="text" value=${f.note} placeholder="The plan, what it is for" onInput=${(e) => setF({ ...f, note: e.target.value })} /></label>
+      <button type="button" class="field morebtn" aria-expanded=${pics} onClick=${() => setPics(!pics)}><span class="meta">Picture</span><span class="moresum">${/^https:/.test(f.icon) ? 'From the web · Claude finds an app\'s own icon' : 'One of Blip\'s'}<${Icon} name="down" size=${16} stroke=${2} /></span></button>
+      ${pics && html`<${IconChoices} value=${f.icon} onPick=${(icon) => setF({ ...f, icon })} first="categories" />`}
+      ${error && html`<p class="error" role="alert">${error}</p>`}
+      <button type="submit" class="btn primary wide">${sub ? 'Save' : 'Add subscription'}</button>
+      ${sub && html`<${ConfirmButton} label="Remove this subscription" confirmLabel="Tap again: its payments stay as ordinary spending" onConfirm=${() => { S.archiveSub(sub); toast('Removed. Its payments are untouched.'); onRemoved(); onClose(); }} />`}
     </form>
   <//>`;
 }
