@@ -114,7 +114,9 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     out.openQuestionsFromOwner = (tabs.notes || []).filter((r) => r[2] === 'app' && !r[10]).map((r) => ({ id: r[0], asked: r[1], question: r[5] }));
     out.ownersRules = (tabs.claude || []).map((r) => r[0]).filter(Boolean);
     // Goals still on the app's first reading of the owner's sentence: their rule wants checking against how they really write such entries.
-    out.goalsToSharpen = S.goals().filter((g) => g.kind !== 'earn' && !g.tuned).map((g) => ({ id: g.id, sheetRow: goalRow[g.id] || null, text: g.text, kind: g.kind, period: g.period || undefined, limit: g.limit || undefined, created: g.created, rule: ruleOf(g), standsAt: (I.goalStatus(g) || {}).line, last90days: trial(S.goalScope(g)) }));
+    // Only when the dump carries the `tuned` column: fetched without it, every goal would look unchecked.
+    if (!(heads.goals || []).includes('tuned')) out.goalsToSharpen = [];
+    else out.goalsToSharpen = S.goals().filter((g) => g.kind !== 'earn' && !g.tuned).map((g) => ({ id: g.id, sheetRow: goalRow[g.id] || null, text: g.text, kind: g.kind, period: g.period || undefined, limit: g.limit || undefined, created: g.created, rule: ruleOf(g), standsAt: (I.goalStatus(g) || {}).line, last90days: trial(S.goalScope(g)) }));
     if (mode === 'daily') return out;
 
     // Eight full weeks (Monday to Sunday) and the week so far.

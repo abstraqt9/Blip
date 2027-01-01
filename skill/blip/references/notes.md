@@ -40,7 +40,11 @@ A goal the owner types into the app gets the app's first reading of the sentence
 name it recognised, or one word. That is often too narrow ("coffee" misses "cappuccino"). Such a
 goal has a blank `tuned` cell. `tools/review.js` lists them under `goalsToSharpen`, each with its
 row number in the `goals` tab, what its rule counted over 90 days and what it left uncounted in
-the same sub-categories.
+the same sub-categories. (The list is empty when the `goals` tab was fetched without its
+`tuned` column, N.)
+
+Do this only where your instructions for the run let you write to the `goals` tab. If they
+limit you to other tabs, leave the goals alone and name them in your summary instead.
 
 For each, work out the rule the owner meant, as "Setting the rule well" in `references/tabs.md`
 describes, and try it with `node tools/review.js <file> --rule '<json>'` until it counts what
