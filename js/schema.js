@@ -10,7 +10,7 @@ export const TABLES = {
   categories: { cols: ['id', 'name', 'parent', 'type', 'color', 'icon', 'class', 'archived', 'budget'], numeric: [], bool: ['archived'] },
   budgets: { cols: ['category', 'amount'], numeric: ['amount'], bool: [] },
   rates: { cols: ['date', 'usd_inr', 'source'], numeric: ['usd_inr'], bool: [] },
-  goals: { cols: ['id', 'text', 'kind', 'category', 'subcategory', 'word', 'period', 'limit', 'days', 'created', 'archived', 'class'], numeric: ['limit'], bool: ['archived'] },
+  goals: { cols: ['id', 'text', 'kind', 'category', 'subcategory', 'word', 'period', 'limit', 'days', 'created', 'archived', 'class', 'match', 'tuned'], numeric: ['limit'], bool: ['archived'] },
   pots: { cols: ['id', 'name', 'icon', 'account', 'saved', 'target', 'archived'], numeric: ['saved', 'target'], bool: ['archived'] },
   bundles: { cols: ['id', 'name', 'icon', 'from', 'to', 'archived', 'budget'], numeric: [], bool: ['archived'] },
   notes: { cols: ['id', 'created', 'from', 'tone', 'tag', 'title', 'body', 'facts', 'q', 'expires', 'seen'], numeric: [], bool: [] },
@@ -124,6 +124,8 @@ export function problem(tab, r, accountIds) {
     if (!r.text) return 'no text';
     if (!['less', 'cap', 'earn'].includes(r.kind)) return `kind "${r.kind}" is not less, cap or earn`;
     if (r.class !== 'need' && r.class !== 'want') r.class = '';
+    r.match = r.match === 'any' ? 'any' : '';
+    r.tuned = r.tuned || '';
     if (r.kind === 'earn') { r.period = 'month'; if (!(Number.isFinite(r.limit) && r.limit > 0)) return 'limit is not a number above zero'; }
     if (r.kind === 'cap') {
       if (!(Number.isFinite(r.limit) && r.limit > 0)) return 'limit is not a number above zero';
@@ -240,13 +242,15 @@ export const SCHEMA_DOC = [
   ['goals', 'kind', 'less | cap | earn', 'less: spend less on something than usual (usual = average of the previous three months to the same day). cap: stay under a limit. earn: income of at least limit rupees in the month.'],
   ['goals', 'category', 'category id or blank', 'Narrow the goal to one category. Blank with the next two blank means all spending.'],
   ['goals', 'subcategory', 'category id or blank', 'Narrow it further to one sub-category.'],
-  ['goals', 'word', 'text or blank', 'Narrow it to expenses whose note contains this word, such as chocolate.'],
+  ['goals', 'word', 'words, or blank', 'Narrow it to expenses that mention a word. Several are separated by commas and any one is enough: coffee, cappuccino, latte. A word is looked for at the start of a word in the note, the place and the tags, in any case: tea finds "teas" and "Tea stall" but not "steak".'],
   ['goals', 'period', 'day | week | month or blank', 'cap only: the stretch the limit applies to.'],
   ['goals', 'limit', 'number or blank', 'cap only: rupees per period.'],
   ['goals', 'days', 'weekdays or blank', 'cap per day only: count only Monday to Friday. A daily cap is met when most days (seven in ten) are under it.'],
   ['goals', 'created', 'YYYY-MM-DD', 'When the goal was set.'],
   ['goals', 'archived', 'TRUE | FALSE', 'TRUE retires the goal.'],
   ['goals', 'class', 'need | want | blank', 'Narrow the goal to expenses that are a need, or a want (as each expense is classed: its own mark, else its category\'s). Combines with category, sub-category and word.'],
+  ['goals', 'match', 'any | blank', 'Blank: an expense must be in the category (and sub-category) AND mention a word, where both are set. any: being in the category OR mentioning a word is enough. class always applies.'],
+  ['goals', 'tuned', 'YYYY-MM-DD or blank', 'The day Claude last checked this rule against the ledger and set it. Blank: the app\'s first reading of the sentence, not yet checked.'],
   ['pots', '(rule)', 'money set aside inside a real account', 'A pot earmarks part of an account for a purpose. The money stays in the account and in net worth; the app shows it as set aside and the rest as free. Changing a pot is an edit to its row, not a ledger entry.'],
   ['pots', 'id', 'text', 'Unique id, 8 random lower-case letters and digits.'],
   ['pots', 'name', 'text', 'What the money is for, such as Guitar.'],

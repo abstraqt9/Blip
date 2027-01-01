@@ -73,6 +73,9 @@ const col = (row, name) => row[google.tab('ledger')[0].indexOf(name)];
 
 async function device(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
+  // The checks assume a month with some days behind it. On the 1st the sample month is empty, so the
+  // app is given a clock that starts mid-month and runs on from there.
+  await ctx.clock.install({ time: new Date('2026-12-18T14:30:00') });
   await wire(ctx);
   const p = await ctx.newPage();
   p.errors = [];
@@ -273,7 +276,7 @@ const text = (p) => p.textContent('main');
 
   // 8b. A repeat written into the Sheet (as Claude would) is turned into entries by the app: each
   // day once, however many devices are looking, and one that was deleted does not come back.
-  const ago = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const ago = (n) => { const x = new Date('2026-12-18T14:30:00'); x.setDate(x.getDate() - n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
   google.tab('recurring').push(['rule0001', 'expense', 900, 'main-savings', '', 'bills', '', 'Broadband', '', 'month', 1, ago(35), '', false, false]);
   const broadband = () => ledgerRows().filter((r) => col(r, 'note') === 'Broadband');
   const liveIn = (p) => p.evaluate(async () => (await import('./js/store.js')).transactions().filter((x) => x.note === 'Broadband').length);

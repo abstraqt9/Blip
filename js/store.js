@@ -435,6 +435,7 @@ export function addGoal(g) {
     category: earn ? '' : g.category || '', subcategory: earn ? '' : g.subcategory || '', word: earn ? '' : (g.word || '').trim(),
     period: earn ? 'month' : g.kind === 'cap' ? g.period : '', limit: g.kind === 'less' ? '' : Number(g.limit), days: g.kind === 'cap' && g.period === 'day' ? g.days || '' : '',
     created: today(), archived: false, class: !earn && (g.class === 'need' || g.class === 'want') ? g.class : '',
+    match: !earn && g.match === 'any' ? 'any' : '', tuned: g.tuned || '',
   };
   state.goals.push(row);
   dirty('goals');
@@ -941,6 +942,29 @@ export function monthStats(month) {
   });
 }
 
+// The same sums over any stretch of days (both ends included), with its largest expense.
+export function rangeStats(from, to) {
+  return cached(`range:${from}:${to}`, () => {
+    const out = { spent: 0, income: 0, earned: 0, costs: 0, count: 0, outsideCount: 0, largest: null };
+    for (const t of transactions()) {
+      const d = dayKey(t.ts);
+      if (d < from || d > to) continue;
+      const v = toInr(t.amount, t.currency, d);
+      if (t.type === 'expense') { out.spent += v; out.count++; if (!inBudget(t)) out.outsideCount++; if (!out.largest || v > out.largest.value) out.largest = { t, value: v }; }
+      else if (t.type === 'refund') out.spent -= v;
+      else if (t.type === 'income') { out.income += v; out.earned += v; }
+      else if (t.type === 'cost') { out.income -= v; out.costs += v; }
+    }
+    return out;
+  });
+}
+// Each day of a stretch, with what was spent on it.
+export function daysBetween(from, to) {
+  const t = today(), out = [];
+  for (let day = from; day <= to && out.length < 400; day = addDays(day, 1)) out.push({ day, future: day > t, ...dayStats(day) });
+  return out;
+}
+
 export function shiftMonth(month, delta) {
   const [y, m] = month.split('-').map(Number);
   const d = new Date(y, m - 1 + delta, 1);
@@ -1054,13 +1078,34 @@ export function dayparts(month) {
   });
 }
 
-// Does an expense fall inside a goal's scope (category, sub-category, a word in the note)?
+// What a goal counts: its category and sub-category, need or want, and words.
+export const goalScope = (g) => ({ category: g.category, subcategory: g.subcategory, word: g.word, class: g.class, match: g.match });
+export const scopeWords = (list) => String(list || '').split(',').map((w) => w.trim()).filter(Boolean);
+// The words are a list ("coffee, cappuccino, latte"): any one is enough. Each is looked for at
+// the start of a word in the note, the place and the tags, so "tea" finds "teas" and "Tea
+// stall" but not "steak".
+const wordTests = new Map();
+function wordTest(list) {
+  if (!wordTests.has(list)) {
+    const ws = scopeWords(list).map((w) => w.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    wordTests.set(list, ws.length ? new RegExp('(^|[^\\p{L}\\p{N}])(' + ws.join('|') + ')', 'iu') : null);
+  }
+  return wordTests.get(list);
+}
+// Does an expense fall inside a goal's scope? Category and words must both hold, unless the
+// goal says either is enough (`match` any). Need or want always applies.
 export function inScope(t, scope) {
-  if (scope.category && t.category !== scope.category) return false;
-  if (scope.subcategory && t.subcategory !== scope.subcategory) return false;
-  if (scope.word && !(t.note || '').toLowerCase().includes(scope.word.toLowerCase())) return false;
   if (scope.class && classOf(t) !== scope.class) return false;
-  return true;
+  const re = scope.word ? wordTest(scope.word) : null;
+  const inCat = (!scope.category || t.category === scope.category) && (!scope.subcategory || t.subcategory === scope.subcategory);
+  const inWord = !re || re.test(`${t.note || ''} ${t.place || ''} ${t.tags || ''}`);
+  return scope.match === 'any' && scope.category && re ? inCat || inWord : inCat && inWord;
+}
+// The entries a goal adds up, and what each counts for: spending less refunds, or for an
+// earning goal income less business costs. Activity lists exactly these.
+export function goalCounts(g, t) {
+  if (g.kind === 'earn') return t.type === 'income' ? 1 : t.type === 'cost' ? -1 : 0;
+  return (t.type === 'expense' || t.type === 'refund') && inScope(t, goalScope(g)) ? (t.type === 'refund' ? -1 : 1) : 0;
 }
 
 // Spending between two days (inclusive): the total, a count, and both again per 'category/sub-category'.

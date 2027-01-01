@@ -34,6 +34,28 @@ Append a row for each finding worth their attention:
 
 The app shows these on Home marked "From Claude".
 
+## Goals whose rule nobody has checked
+
+A goal the owner types into the app gets the app's first reading of the sentence: a category
+name it recognised, or one word. That is often too narrow ("coffee" misses "cappuccino"). Such a
+goal has a blank `tuned` cell. `tools/review.js` lists them under `goalsToSharpen`, each with its
+row number in the `goals` tab, what its rule counted over 90 days and what it left uncounted in
+the same sub-categories.
+
+For each, work out the rule the owner meant, as "Setting the rule well" in `references/tabs.md`
+describes, and try it with `node tools/review.js <file> --rule '<json>'` until it counts what
+belongs and nothing else. Then update that row's rule cells (`category`, `subcategory`, `word`,
+`class`, `match`) and write today's date in `tuned`. If the first reading was already right,
+write only `tuned`. Never change the goal's `text`, `kind`, `period`, `limit` or `days`.
+
+Tell the owner with one note (tag `Goal`, tone `note`) only when the rule changed: what the goal
+counts now, what that adds, and the total so far this period by the new rule. A goal that was
+only confirmed needs no note.
+
+On a weekly run, also look at `goals`: each carries its rule and what it counted. If entries
+that plainly belong are sitting outside a rule (a new name for the same thing), widen the rule
+the same way and say so in a note.
+
 ## The standard to hold
 
 - Every figure comes from a calculation over the rows (see `references/reading.md`), never from

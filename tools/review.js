@@ -2,6 +2,10 @@
 // own code, so the assistant judges numbers instead of adding up thousands of rows by eye.
 //
 //   node tools/review.js <sheet.json> [--mode daily|weekly|monthly] [--tz Asia/Kolkata]
+//   node tools/review.js <sheet.json> --rule '{"category":"food","subcategory":"","word":"coffee, latte","class":"","match":""}'
+//
+// The second form tries a goal's rule out instead of printing a digest: what it would count over
+// the last 90 days, by note, and what it leaves uncounted in the same sub-categories.
 //
 // <sheet.json> is the Sheet as the Google Sheets connector returns it from one get_spreadsheet call
 // with grid data for every tab ({content:{sheets:[{properties:{title},data:[{rowData:[{values:
@@ -13,6 +17,7 @@
 // weekly   the same over 8 days, plus eight weeks of spending, this month against the last three,
 //          notes that keep coming back, net worth and what moved it, goals
 // monthly  the weekly digest plus the month just ended, closed
+// Every mode also lists goals whose rule nobody has checked against the ledger yet (goalsToSharpen).
 
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
@@ -21,15 +26,18 @@ const args = process.argv.slice(2), opts = {};
 let file = '';
 for (let i = 0; i < args.length; i++) { if (args[i].startsWith('--')) opts[args[i].slice(2)] = args[++i]; else if (!file) file = args[i]; }
 const mode = opts.mode || 'daily', tz = opts.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
+let tryRule = null;
+if (opts.rule) { try { tryRule = JSON.parse(opts.rule); } catch (e) { console.error('--rule is not JSON: ' + e.message); process.exit(2); } }
 if (!file || !['daily', 'weekly', 'monthly'].includes(mode)) { console.error('usage: node tools/review.js <sheet.json> [--mode daily|weekly|monthly] [--tz Area/City]'); process.exit(2); }
 
 // Sheets shows a timestamp it took for a date as "2026-12-15 4:18:00". Spell it back the app's way.
 const stamp = (v) => { const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(v); return m ? `${m[1]}T${m[2].padStart(2, '0')}:${m[3]}${m[4] ? ':' + m[4] : ''}` : v; };
 const dump = JSON.parse(fs.readFileSync(file, 'utf8'));
 const sheets = (dump.content || dump).sheets || [];
-const tabs = {}, heads = {};
+const tabs = {}, heads = {}, goalRow = {};
 for (const s of sheets) {
   const rows = (((s.data || [])[0] || {}).rowData || []).map((r) => (r.values || []).map((c) => stamp(String((c && c.formattedValue) ?? ''))));
+  if (s.properties.title === 'goals') rows.forEach((r, i) => { if (i && r[0]) goalRow[r[0]] = i + 1; });
   heads[s.properties.title] = rows[0] || [];
   tabs[s.properties.title] = rows.slice(1).filter((r) => r.some((c) => c !== ''));
 }
@@ -49,9 +57,9 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
   await page.goto(`http://127.0.0.1:${server.address().port}/#home`);
   await page.waitForSelector('h1');
 
-  const digest = await page.evaluate(async ({ tabs, heads, mode }) => {
+  const digest = await page.evaluate(async ({ tabs, heads, mode, tryRule, goalRow }) => {
     const S = await import('./js/store.js'), I = await import('./js/insights.js'), { TABLES } = await import('./js/schema.js');
-    for (const t of Object.keys(TABLES)) if (heads[t] && heads[t].length && TABLES[t].cols.some((c, i) => heads[t][i] !== c)) return { error: `The ${t} tab's header is not the one this version of the app expects: ${heads[t].join(', ')}` };
+    for (const t of Object.keys(TABLES)) if (heads[t] && heads[t].length && heads[t].some((h, i) => h !== (TABLES[t].cols[i] || '')) ) return { error: `The ${t} tab's header is not the one this version of the app expects: ${heads[t].join(', ')}` };
     S.enterRealMode();
     S.applyPull(tabs);
     const R = (x) => Math.round(x * 100) / 100, R0 = (x) => Math.round(x);
@@ -64,6 +72,15 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     const row = (t) => ({ id: t.id, date: t.ts, added: added.get(t.id), type: t.type, amount: t.amount, currency: t.currency, account: accName(t.account), ...(t.to_account ? { to: accName(t.to_account), to_amount: t.to_amount || undefined } : {}),
       ...(filed(t) ? { filed: catName(t.category, t.subcategory), ids: `${t.category}/${t.subcategory}`, class: S.classOf(t) || undefined, budget: S.inBudget(t) ? undefined : 'left out' } : {}),
       note: t.note || '', place: t.place || undefined, tags: t.tags || undefined, source: t.source, flag: t.flag || undefined, checkedBefore: !t.flag && everFlagged.has(t.id) ? true : undefined, bundle: (S.bundleOf(t) || {}).name });
+
+    // What a goal's rule counts over the last 90 days, by note, and what it leaves out beside it.
+    const from90 = S.addDays(today, -89), spend = tx.filter((t) => (t.type === 'expense' || t.type === 'refund') && S.dayKey(t.ts) >= from90);
+    const byNote = (rows, n) => { const m = new Map(); for (const t of rows) { const k = `${t.category}/${t.subcategory}|${(t.note || '').trim().toLowerCase()}|${t.place || ''}`; const e = m.get(k) || { filed: catName(t.category, t.subcategory), note: (t.note || '').trim(), place: t.place || undefined, tags: t.tags || undefined, times: 0, total: 0 }; e.times++; e.total += inr(t) * (t.type === 'refund' ? -1 : 1); m.set(k, e); }
+      return [...m.values()].sort((a, b) => b.times - a.times || b.total - a.total).slice(0, n).map((e) => ({ ...e, total: R0(e.total) })); };
+    const trial = (scope, n = 30) => { const hit = spend.filter((t) => S.inScope(t, scope)), subs = new Set(hit.map((t) => `${t.category}/${t.subcategory}`)), miss = spend.filter((t) => !S.inScope(t, scope) && subs.has(`${t.category}/${t.subcategory}`));
+      return { days: `${from90} to ${today}`, entries: hit.length, total: R0(hit.reduce((s, t) => s + inr(t) * (t.type === 'refund' ? -1 : 1), 0)), thisMonth: R0(hit.filter((t) => S.monthKey(t.ts) === month).reduce((s, t) => s + inr(t) * (t.type === 'refund' ? -1 : 1), 0)), counted: byNote(hit, n), sameSubcategoriesNotCounted: byNote(miss, n) }; };
+    const ruleOf = (g) => ({ category: g.category || '', subcategory: g.subcategory || '', word: g.word || '', class: g.class || '', match: g.match || '' });
+    if (tryRule) return { rule: ruleOf(tryRule), ...trial(ruleOf(tryRule), 60) };
 
     const out = { mode, today, ledgerRows: S.ledgerRowCount(), entries: tx.length, unreadable: (S.syncMeta().skipped || []).slice(0, 8) };
 
@@ -96,6 +113,8 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     out.notesAlreadyWritten = (tabs.notes || []).filter((r) => r[2] === 'claude').slice(-15).map((r) => ({ created: r[1], tag: r[4], title: r[5], expires: r[9] || undefined, clearedByOwner: r[10] || undefined }));
     out.openQuestionsFromOwner = (tabs.notes || []).filter((r) => r[2] === 'app' && !r[10]).map((r) => ({ id: r[0], asked: r[1], question: r[5] }));
     out.ownersRules = (tabs.claude || []).map((r) => r[0]).filter(Boolean);
+    // Goals still on the app's first reading of the owner's sentence: their rule wants checking against how they really write such entries.
+    out.goalsToSharpen = S.goals().filter((g) => g.kind !== 'earn' && !g.tuned).map((g) => ({ id: g.id, sheetRow: goalRow[g.id] || null, text: g.text, kind: g.kind, period: g.period || undefined, limit: g.limit || undefined, created: g.created, rule: ruleOf(g), standsAt: (I.goalStatus(g) || {}).line, last90days: trial(S.goalScope(g)) }));
     if (mode === 'daily') return out;
 
     // Eight full weeks (Monday to Sunday) and the week so far.
@@ -128,7 +147,8 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
       return { days, from: R0(a.total), to: R0(nw.total), change: R0(change), spending: R0(-spent), income: R0(income), balancesSetByHand: R0(sets), exchangeRateAndConversions: R0(change + spent - income - sets) };
     };
     out.netWorthMoved = [moved(7), moved(30)];
-    out.goals = S.goals().map((g) => { const st = I.goalStatus(g); return { goal: g.text || I.goalText(g), state: st && st.state, detail: st && (st.label || st.line || '') }; });
+    out.goals = S.goals().map((g) => { const st = I.goalStatus(g); return { id: g.id, sheetRow: goalRow[g.id] || null, goal: g.text || I.goalText(g), state: st && st.state, detail: st && (st.label || st.line || ''),
+      ...(g.kind === 'earn' ? {} : { rule: ruleOf(g), ruleCheckedOn: g.tuned || undefined, last90days: trial(S.goalScope(g), 12) }) }; });
     out.largestThisMonth = tx.filter((t) => t.type === 'expense' && S.monthKey(t.ts) === month).sort((a, b) => inr(b) - inr(a)).slice(0, 8).map(row);
     if (mode === 'weekly') return out;
 
@@ -142,7 +162,7 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
       largest: tx.filter((t) => t.type === 'expense' && S.monthKey(t.ts) === m).sort((a, b) => inr(b) - inr(a)).slice(0, 10).map(row),
       netWorthAtEnd: R0(S.netWorth(`${m}-${String(S.daysInMonth(m)).padStart(2, '0')}T23:59`).total), netWorthAtStart: R0(S.netWorth(`${S.shiftMonth(m, -1)}-${String(S.daysInMonth(S.shiftMonth(m, -1))).padStart(2, '0')}T23:59`).total) };
     return out;
-  }, { tabs, heads, mode });
+  }, { tabs, heads, mode, tryRule, goalRow });
 
   await browser.close(); server.close();
   if (digest.error) { console.error(digest.error); process.exit(1); }

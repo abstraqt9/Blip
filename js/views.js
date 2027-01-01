@@ -275,8 +275,10 @@ function GoalSheet({ goal, preset, onClose, ui }) {
         <p class="meta">${goal.kind === 'earn' ? `Met when income recorded in the month reaches ${F.rupees(goal.limit)}. Refunds and transfers between your own accounts do not count.`
           : goal.kind === 'less' ? 'Counts as on track when you spend at least 10% less than your usual by this day of the month.'
           : goal.period === 'day' ? `Counts as on track when at least 7 in 10 ${goal.days === 'weekdays' ? 'weekdays' : 'days'} stay under ${F.rupees(goal.limit)}.`
-          : `Counts as on track while the ${goal.period}'s total stays under ${F.rupees(goal.limit)}.`} Covers: ${I.scopeLabel(goal)}.</p>
-        ${ui && html`<button type="button" class="btn wide" id="goal-entries" onClick=${() => { onClose(); ui.showGoal(goal); }}><${Icon} name="list" size=${16} />See what it counts this month</button>`}
+          : `Counts as on track while the ${goal.period}'s total stays under ${F.rupees(goal.limit)}.`}</p>
+        <div class="stack"><span class="formlabel withinfo">What it counts<${More} id="goal-tuned" say=${goal.tuned ? `Claude checked this rule against your entries on ${F.shortDate(goal.tuned)}` : 'The app’s first reading of your sentence. Claude checks it against your entries at the next review.'} /></span>
+          <p class="rule" id="goal-rule">${I.scopeFull(goal)}</p></div>
+        ${ui && html`<button type="button" class="btn wide" id="goal-entries" onClick=${() => { onClose(); ui.showGoal(goal); }}><${Icon} name="list" size=${16} />See the entries it counts${goal.kind === 'cap' && goal.period === 'week' ? ' this week' : ' this month'}</button>`}
         <${ConfirmButton} label="Remove this goal" confirmLabel="Tap again to remove" onConfirm=${() => { S.archiveGoal(goal); onClose(); }} />
       </div>
     <//>`;
@@ -316,8 +318,8 @@ function GoalSheet({ goal, preset, onClose, ui }) {
         options=${[['', `All of ${S.category(f.category).name}`], ...subs.map((x) => [x.id, iconed(x.icon, x.name)])]} />`}
       <span class="formlabel">Needs or wants</span>
       <${Seg} small id="goal-class" options=${[['', 'Both'], ['need', 'Needs only'], ['want', 'Wants only']]} value=${f.class} onPick=${(cls) => set({ class: cls })} />
-      <label for="goal-word">Only expenses whose note contains (optional)</label>
-      <input id="goal-word" type="text" value=${f.word} placeholder="e.g. chocolate" onInput=${(e) => set({ word: e.target.value })} />`}
+      <label for="goal-word">Only expenses mentioning (optional)</label>
+      <input id="goal-word" type="text" value=${f.word} placeholder="e.g. chocolate, cocoa" onInput=${(e) => set({ word: e.target.value })} />`}
       <p class="meta">${f.kind === 'earn' ? 'Counts income entries in the month. It is only called slipping late in the month, because income arrives in lumps.' : f.kind === 'less' ? 'Compared with what you usually spend on this by the same day of the month, over the last three months.'
         : f.period === 'day' ? '"Most days" means at least 7 in 10.' : 'Checked against the running total.'}${usual != null ? (usual > 0 ? ` You have spent about ${F.rupees(usual)} a month on this over the last three months.` : ' Nothing was spent on this in the last three months.') : ''}${wholeMonth ? ' A limit on all spending for a month is the monthly budget itself: set that in Insights > Budgets instead.' : ''}</p>
       ${error && html`<p class="error" role="alert">${error}</p>`}
@@ -501,15 +503,24 @@ export function Activity({ ui, filters, setFilters }) {
   // How much the screen covers: one month, the calendar year that month is in, or everything.
   const range = filters.range || 'month', year = month.slice(0, 4), thisMonth = S.currentMonth();
   const covered = S.monthsCovered();
-  const months = range === 'month' ? [month] : range === 'year' ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`) : covered;
-  const inRange = (t) => range === 'all' || (range === 'year' ? t.ts.slice(0, 4) === year : S.monthKey(t.ts) === month);
-  const stats = months.reduce((sum, m) => { const s = S.monthStats(m); sum.income += s.income; sum.earned += s.earned; sum.costs += s.costs; sum.spent += s.spent; sum.count += s.count; sum.outsideCount += s.outsideCount; return sum; }, { income: 0, earned: 0, costs: 0, spent: 0, count: 0, outsideCount: 0 });
-  const rangeName = range === 'month' ? F.monthLabel(month) : range === 'year' ? year : 'all time';
+  // Any stretch of days: this week until other dates are chosen. The arrows move it by its own length.
+  const custom = range === 'custom', today0 = S.today();
+  const from = filters.from || S.addDays(today0, -S.weekdayOf(today0)), to = filters.to && filters.to >= from ? filters.to : S.addDays(from, 6);
+  const span = Math.round((new Date(to) - new Date(from)) / 864e5) + 1;
+  const stepDays = (n) => setFilters({ from: S.addDays(from, n * span), to: S.addDays(to, n * span) });
+  const monthsIn = (a, b) => { const out = []; for (let m = a.slice(0, 7); m <= b.slice(0, 7); m = S.shiftMonth(m, 1)) out.push(m); return out; };
+  const months = custom ? monthsIn(from, to) : range === 'month' ? [month] : range === 'year' ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`) : covered;
+  const inRange = (t) => range === 'all' || (custom ? S.dayKey(t.ts) >= from && S.dayKey(t.ts) <= to : range === 'year' ? t.ts.slice(0, 4) === year : S.monthKey(t.ts) === month);
+  const goal = filters.goal ? S.goals().find((g) => g.id === filters.goal) : null;
+  const stats = custom ? S.rangeStats(from, to) : months.reduce((sum, m) => { const s = S.monthStats(m); sum.income += s.income; sum.earned += s.earned; sum.costs += s.costs; sum.spent += s.spent; sum.count += s.count; sum.outsideCount += s.outsideCount; return sum; }, { income: 0, earned: 0, costs: 0, spent: 0, count: 0, outsideCount: 0 });
+  const spanName = (a, b) => { const y = (d) => (d.slice(0, 4) === today0.slice(0, 4) ? '' : ' ' + d.slice(0, 4)); return a === b ? F.shortDate(a) + y(a) : `${F.shortDate(a)}${y(a) === y(b) ? '' : y(a)} to ${F.shortDate(b)}${y(b)}`; };
+  const rangeName = custom ? spanName(from, to) : range === 'month' ? F.monthLabel(month) : range === 'year' ? year : 'all time';
+  const [dating, setDating] = useState(false);
   // A long range can hold thousands of entries: draw them a couple of hundred at a time.
   const [limit, setLimit] = useState(200);
   // Where the filter chips sit on one scrolling line, keep the chosen one in sight.
   useEffect(() => { const on = document.querySelector('.actmain .chips .chip.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [filters.type]);
-  useEffect(() => { setLimit(200); }, [range, month, filters.type, filters.account, filters.category, filters.sub, filters.cls, filters.tag, filters.q, filters.sort]);
+  useEffect(() => { setLimit(200); }, [range, month, from, to, filters.goal, filters.type, filters.account, filters.category, filters.sub, filters.cls, filters.tag, filters.q, filters.sort]);
   const q = filters.q.trim().toLowerCase();
   // "Recently added" is about when an entry arrived, not when the money moved: an expense from
   // last month logged today belongs at the top. So that order looks across every date.
@@ -517,6 +528,8 @@ export function Activity({ ui, filters, setFilters }) {
   const rows = S.transactions().filter((t) => {
     if (filters.type === 'review') return !!t.flag;
     if (!byAdded && !inRange(t)) return false;
+    // Through a goal: exactly the entries it adds up, by the rule that scores it.
+    if (goal && !S.goalCounts(goal, t)) return false;
     // By the monthly budget: what it counts, or what it leaves out. Either still obeys the other filters.
     const byBudget = filters.type === 'budget' || filters.type === 'outside';
     if (byBudget && ((t.type !== 'expense' && t.type !== 'refund') || S.inBudget(t) !== (filters.type === 'budget'))) return false;
@@ -559,7 +572,9 @@ export function Activity({ ui, filters, setFilters }) {
   const fcat = filters.category && S.category(filters.category);
   const fsub = fcat && filters.sub && S.subcategory(filters.category, filters.sub);
   // The filters that are on, each with what turning it off means.
+  const counted = goal ? rows.reduce((sum, t) => sum + S.goalCounts(goal, t) * S.toInr(t.amount, t.currency, S.dayKey(t.ts)), 0) : 0;
   const active = [
+    goal && [`Goal: ${goal.text}`, { goal: '' }],
     acc && [`${acc.name} only`, { account: '' }],
     fcat && [fcat.name, { category: '', sub: '' }],
     fsub && [fsub.name, { sub: '' }],
@@ -587,20 +602,24 @@ export function Activity({ ui, filters, setFilters }) {
   const soon = S.repeatsBetween(S.addDays(S.today(), 1), S.addDays(S.today(), 30)).slice(0, 3);
   const inDays = (day) => { const n = Math.round((new Date(day) - new Date(S.today())) / 864e5); return n === 1 ? 'tomorrow' : `in ${n} days`; };
   // The bars beside the list: the days of a month, or the months of a longer range.
-  const byDay = range === 'month';
-  const strip = byDay ? S.monthDays(month) : (range === 'year' ? months : covered.slice(-36)).map((m) => ({ month: m, spent: S.monthStats(m).spent, future: m > thisMonth }));
+  // Chosen dates are drawn by day up to two months, and by month beyond that.
+  const byDay = range === 'month' || (custom && span <= 62);
+  const lastOf = (m) => `${m}-${String(S.daysInMonth(m)).padStart(2, '0')}`;
+  const strip = custom ? (byDay ? S.daysBetween(from, to) : months.map((m) => ({ month: m, spent: S.rangeStats(`${m}-01` < from ? from : `${m}-01`, lastOf(m) > to ? to : lastOf(m)).spent, future: m > thisMonth })))
+    : byDay ? S.monthDays(month) : (range === 'year' ? months : covered.slice(-36)).map((m) => ({ month: m, spent: S.monthStats(m).spent, future: m > thisMonth }));
+  const dayTick = (d, i) => (!custom ? ([0, 7, 14, 21, 28].includes(i) ? String(i + 1) : '') : span <= 7 ? F.WEEKDAYS[S.weekdayOf(d.day)].slice(0, 1) : span <= 16 || i % 7 === 0 ? String(Number(d.day.slice(8))) : '');
   const elapsed = byDay ? strip.filter((d) => !d.future).length || 1 : 1;
   // A long range is averaged per month, over the days it really covers (from the first entry, up to today).
-  const fromDay = `${months[0] < covered[0] ? covered[0] : months[0]}-01`, lastMonth = months[months.length - 1] > thisMonth ? thisMonth : months[months.length - 1];
-  const toDay = lastMonth === thisMonth ? S.today() : `${lastMonth}-${String(S.daysInMonth(lastMonth)).padStart(2, '0')}`;
+  const fromDay = custom ? from : `${months[0] < covered[0] ? covered[0] : months[0]}-01`, lastMonth = months[months.length - 1] > thisMonth ? thisMonth : months[months.length - 1];
+  const toDay = custom ? (to > today0 ? today0 : to) : lastMonth === thisMonth ? S.today() : `${lastMonth}-${String(S.daysInMonth(lastMonth)).padStart(2, '0')}`;
   const spanDays = Math.max(1, Math.round((new Date(toDay) - new Date(fromDay)) / 864e5) + 1);
-  const big = months.reduce((best, m) => { const b = S.largestExpense(m); return b && (!best || b.value > best.value) ? b : best; }, null);
+  const big = custom ? stats.largest : months.reduce((best, m) => { const b = S.largestExpense(m); return b && (!best || b.value > best.value) ? b : best; }, null);
   // Jumping to a day needs the list to be in days: sorted by amount, go back to by date first.
   const jump = (i) => { const go = () => { const el = document.getElementById('day-' + strip[i].day); if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
     if (byAmount || byAdded) { setFilters({ sort: 'new' }); setTimeout(go, 60); } else go(); };
   // Back to how Activity opens: this month, newest first, everything shown, no search.
-  const changed = range !== 'month' || month !== thisMonth || sort !== 'new' || filters.type !== 'all' || !!(filters.account || filters.category || filters.sub || filters.cls || filters.tag || filters.q);
-  const reset = () => { setSearching(false); setFilters({ type: 'all', account: '', category: '', sub: '', cls: '', tag: '', q: '', month: thisMonth, sort: 'new', range: 'month' }); };
+  const changed = range !== 'month' || month !== thisMonth || sort !== 'new' || filters.type !== 'all' || !!(filters.account || filters.category || filters.sub || filters.cls || filters.tag || filters.q || filters.goal);
+  const reset = () => { setSearching(false); setFilters({ type: 'all', account: '', category: '', sub: '', cls: '', tag: '', q: '', goal: '', from: '', to: '', month: thisMonth, sort: 'new', range: 'month' }); };
   const stepYear = (n) => { const m = S.shiftMonth(month, 12 * n); setFilters({ month: m > thisMonth ? thisMonth : m }); };
   const dayName = (day) => F.dayLabel(day) + (day.slice(0, 4) === thisMonth.slice(0, 4) ? '' : ' ' + day.slice(0, 4));
   return html`<div class="view">
@@ -615,7 +634,12 @@ export function Activity({ ui, filters, setFilters }) {
     <aside class="actside">
       <section class="card tight">
         <div class="rangehead">
-          <${Seg} small tabs id="act-range" options=${[['month', 'Month'], ['year', 'Year'], ['all', 'All time']]} value=${range} onPick=${(r) => setFilters({ range: r })} />
+          <${Seg} small tabs id="act-range" options=${[['month', 'Month'], ['year', 'Year'], ['all', 'All time'], ['custom', 'Dates']]} value=${range} onPick=${(r) => setFilters({ range: r })} />
+          ${custom && html`<div class="monthnav">
+            <button type="button" class="iconbtn ghost sm" id="dates-back" aria-label=${`Back ${F.count(span, 'day')}`} onClick=${() => stepDays(-1)}><${Icon} name="left" size=${18} stroke=${2} /></button>
+            <button type="button" class="monthname datesbtn" id="dates-pick" aria-label=${`${rangeName}. Choose dates`} onClick=${() => setDating(true)}>${rangeName}</button>
+            <button type="button" class="iconbtn ghost sm" id="dates-on" aria-label=${`On ${F.count(span, 'day')}`} disabled=${to >= today0} onClick=${() => stepDays(1)}><${Icon} name="right" size=${18} stroke=${2} /></button>
+          </div>`}
           ${range === 'month' && html`<${MonthNav} month=${month} onChange=${(m) => setFilters({ month: m })} />`}
           ${range === 'year' && html`<div class="monthnav">
             <button type="button" class="iconbtn ghost sm" aria-label="Previous year" disabled=${year <= covered[0].slice(0, 4)} onClick=${() => stepYear(-1)}><${Icon} name="left" size=${18} stroke=${2} /></button>
@@ -637,7 +661,7 @@ export function Activity({ ui, filters, setFilters }) {
       </section>
       <section class="card">
         <${CardHead} title=${byDay ? 'Spending by day' : 'Spending by month'}><span class="meta" id="strip-hint">${byDay ? 'Tap a bar to jump to that day' : 'Tap a bar to open that month'}</span><//>
-        ${byDay ? html`<${Columns} items=${strip.map((d, i) => ({ label: [0, 7, 14, 21, 28].includes(i) ? String(i + 1) : '', name: F.dayLong(d.day), value: d.spent, dim: d.future }))}
+        ${byDay ? html`<${Columns} items=${strip.map((d, i) => ({ label: dayTick(d, i), name: F.dayLong(d.day), value: d.spent, dim: d.future }))}
           on=${strip.findIndex((d) => d.day === S.today())} pick=${jump} height=${56} fill soft />`
         : html`<${Columns} items=${strip.map((d) => ({ label: strip.length <= 12 ? F.monthShort(d.month).slice(0, 1) : d.month.slice(5) === '01' ? "'" + d.month.slice(2, 4) : '', name: F.monthLabel(d.month), value: d.spent, dim: d.future }))}
           on=${strip.findIndex((d) => d.month === thisMonth)} pick=${(i) => setFilters({ range: 'month', month: strip[i].month })} height=${56} fill />`}
@@ -665,8 +689,9 @@ export function Activity({ ui, filters, setFilters }) {
     </div>
     ${active.length > 0 && html`<div class="chips">
       ${active.map(([label, clear]) => html`<button type="button" class="chip on filterchip" aria-label=${'Remove filter: ' + label} onClick=${() => setFilters(clear)}>${label}<${Icon} name="close" size=${14} stroke=${2.25} /></button>`)}
-      ${active.length > 1 && html`<button type="button" class="chip" onClick=${() => setFilters({ account: '', category: '', sub: '', cls: '', tag: '' })}>Clear all</button>`}
+      ${active.length > 1 && html`<button type="button" class="chip" onClick=${() => setFilters({ account: '', category: '', sub: '', cls: '', tag: '', goal: '' })}>Clear all</button>`}
     </div>`}
+    ${dating && html`<${DatesSheet} from=${from} to=${to} onPick=${(a, b) => setFilters({ range: 'custom', from: a, to: b })} onClose=${() => setDating(false)} />`}
     ${filtering && html`<${FilterSheet} filters=${filters} setFilters=${setFilters} count=${rows.length} onClose=${() => setFiltering(false)} />`}
     ${filters.type === 'budget' && html`<p class="meta para">What the monthly budget counts: spending and refunds, less trips and other bundles, one-offs, and categories you left out.</p>`}
     ${filters.type === 'outside' && html`<p class="meta para">Spending the monthly budget leaves out: trips and other bundles, one-offs, and categories you marked. It still counts everywhere else. To change one, open it and use "Monthly budget" under More details.</p>`}
@@ -675,7 +700,7 @@ export function Activity({ ui, filters, setFilters }) {
       <${ConfirmButton} cls="btn primary" label=${`Approve all ${rows.length}`} confirmLabel=${`Tap again: all ${rows.length} look right`} onConfirm=${() => { const n = S.confirmFlags(rows.map((t) => t.id)); toast(`${n} ${n === 1 ? 'entry' : 'entries'} approved`); }} />
     </div>`}
     ${(listed.length > 0 || changed) && html`<div class="listbar">
-      <span class="meta">${listed.length.toLocaleString('en-IN')} ${listed.length === 1 ? 'entry' : 'entries'}${byAdded ? ' · every date, by when it was added' : range === 'month' ? '' : ' · ' + rangeName}</span>
+      <span class="meta">${listed.length.toLocaleString('en-IN')} ${listed.length === 1 ? 'entry' : 'entries'}${goal ? html` · <b id="goal-counted">${F.rupees(counted)}</b> counted` : ''}${byAdded ? ' · every date, by when it was added' : range === 'month' ? '' : ' · ' + rangeName}</span>
       <span class="listacts">
         ${changed && html`<button type="button" class="more plain" id="act-reset" onClick=${reset}>Reset</button>`}
         ${listed.length > 0 && html`<${Select} compact id="act-sort" label="Sort the list" value=${sort} onChange=${(s) => setFilters({ sort: s })} options=${[['new', 'Newest first'], ['old', 'Oldest first'], ['big', 'Largest first'], ['small', 'Smallest first'], ['added', 'Recently added']]} />`}
@@ -695,6 +720,26 @@ export function Activity({ ui, filters, setFilters }) {
     </div>
     </div>
   </div>`;
+}
+
+// Choose the days Activity covers: a ready-made stretch, or a first and a last day.
+function DatesSheet({ from, to, onPick, onClose }) {
+  const [f, setF] = useState({ from, to });
+  const [picking, setPicking] = useState('');
+  const t = S.today(), monday = S.addDays(t, -S.weekdayOf(t));
+  const quick = [['This week', monday, S.addDays(monday, 6)], ['Last week', S.addDays(monday, -7), S.addDays(monday, -1)], ['Last 7 days', S.addDays(t, -6), t], ['Last 30 days', S.addDays(t, -29), t], ['Last 90 days', S.addDays(t, -89), t]];
+  if (picking) return html`<${Sheet} title=${picking === 'from' ? 'First day' : 'Last day'} onClose=${() => setPicking('')}>
+    <${WhenPicker} dayOnly value=${f[picking] + 'T12:00'} onDone=${(day) => { setF((x) => (picking === 'from' ? { from: day, to: x.to < day ? day : x.to } : { to: day, from: x.from > day ? day : x.from })); setPicking(''); }} /><//>`;
+  return html`<${Sheet} title="Dates" onClose=${onClose}>
+    <div class="form">
+      <div class="chips wrap">${quick.map(([label, a, b]) => html`<button type="button" class=${'chip' + (f.from === a && f.to === b ? ' on' : '')} aria-pressed=${f.from === a && f.to === b} onClick=${() => { onPick(a, b); onClose(); }}>${label}</button>`)}</div>
+      <div class="pair">
+        <div class="stack"><span class="formlabel">First day</span><button type="button" id="dates-from" class="selectbtn" onClick=${() => setPicking('from')}><span>${F.dayLong(f.from)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
+        <div class="stack"><span class="formlabel">Last day</span><button type="button" id="dates-to" class="selectbtn" onClick=${() => setPicking('to')}><span>${F.dayLong(f.to)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
+      </div>
+      <button type="button" class="btn primary wide" id="dates-done" onClick=${() => { onPick(f.from, f.to); onClose(); }}>Show ${F.count(Math.round((new Date(f.to) - new Date(f.from)) / 864e5) + 1, 'day')}</button>
+    </div>
+  <//>`;
 }
 
 // Narrow Activity by account, category and its sub-category, need or want, and tag. Changes apply as they are made.

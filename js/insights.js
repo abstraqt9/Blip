@@ -58,7 +58,7 @@ export function goalStatus(g) {
   const today = S.today();
   const month = S.currentMonth();
   const dom = Number(today.slice(8));
-  const scope = { category: g.category, subcategory: g.subcategory, word: g.word, class: g.class };
+  const scope = S.goalScope(g);
   const sum = (m) => { let t = 0; m.forEach((v) => { t += v; }); return t; };
 
   if (g.kind === 'earn') {
@@ -109,7 +109,7 @@ export function monthLimits(month) {
   const to = month === S.currentMonth() ? S.today() : `${month}-${pad(S.daysInMonth(month))}`;
   return S.goals().filter((g) => g.kind === 'cap' && g.period === 'month' && g.limit > 0 && (g.category || g.word || g.class)).map((g) => {
     let spent = 0;
-    S.scopedByDay({ category: g.category, subcategory: g.subcategory, word: g.word, class: g.class }, monthStart(month), to).forEach((v) => { spent += v; });
+    S.scopedByDay(S.goalScope(g), monthStart(month), to).forEach((v) => { spent += v; });
     const c = g.category && S.category(g.category), sub = g.subcategory && S.subcategory(g.category, g.subcategory);
     return { goal: g, label: scopeLabel(g), icon: (sub && sub.icon) || (c && c.icon) || '', spent, limit: g.limit };
   });
@@ -429,6 +429,18 @@ export function guessGoal(text) {
   return out;
 }
 
+// The whole rule, spelled out for the goal's own sheet: every word, and where it is looked for.
+export function scopeFull(g) {
+  if (g.kind === 'earn') return 'Income entered in the month, less business costs.';
+  const c = g.category && S.category(g.category), sub = g.subcategory && S.subcategory(g.category, g.subcategory);
+  const kind = g.class === 'need' ? 'needs' : g.class === 'want' ? 'wants' : '';
+  const ws = S.scopeWords(g.word).map((w) => `“${w}”`);
+  const filed = sub ? `${c.name} › ${sub.name}` : c ? c.name : '';
+  const words = ws.length ? `mentioning ${ws.length > 1 ? ws.slice(0, -1).join(', ') + ' or ' + ws[ws.length - 1] : ws[0]} in the note, place or tags` : '';
+  const what = filed && words ? (g.match === 'any' ? `Expenses in ${filed}, plus any expense ${words}` : `Expenses in ${filed} ${words}`) : filed ? `Expenses in ${filed}` : words ? `Any expense ${words}` : 'All spending';
+  return `${what}${kind ? `, ${kind} only` : ''}. Refunds come off.`;
+}
+
 // What a goal covers, in words.
 export function scopeLabel(g) {
   if (g.kind === 'earn') return 'Income';
@@ -436,5 +448,9 @@ export function scopeLabel(g) {
   // Narrowed to needs or to wants: "Wants" for all spending, "Food (wants)" inside a category.
   const kind = g.class === 'need' ? 'needs' : g.class === 'want' ? 'wants' : '';
   const base = sub || c ? (sub || c).name + (kind ? ` (${kind})` : '') : kind ? kind[0].toUpperCase() + kind.slice(1) : 'All spending';
-  return g.word ? `${base}, notes with “${g.word}”` : base;
+  const ws = S.scopeWords(g.word);
+  if (!ws.length) return base;
+  const said = ws.slice(0, 3).map((w) => `“${w}”`).join(', ') + (ws.length > 3 ? ` and ${ws.length - 3} more` : '');
+  if (base === 'All spending') return `Anything mentioning ${said}`;
+  return g.match === 'any' && c ? `${base}, plus anything mentioning ${said}` : `${base} mentioning ${said}`;
 }

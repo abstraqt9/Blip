@@ -181,13 +181,15 @@ the ledger. The sentence is what is shown; the rule is what is scored.
 | `kind` | `less`: spend less on something than usual. `cap`: stay under a limit. `earn`: income of at least `limit` in the month. |
 | `category` | Category `id` the goal covers. Blank, with the next two blank, means all spending. |
 | `subcategory` | Narrows it to one sub-category. |
-| `word` | Narrows it to expenses whose note contains this word, such as `chocolate`. |
+| `word` | Narrows it to expenses that mention a word. Several are separated by commas and any one is enough: `coffee, cappuccino, latte`. Each is looked for at the start of a word, in any case, in the note, the place and the tags: `tea` finds "teas" and "Tea stall" but not "steak". |
 | `period` | `cap`: `day`, `week` or `month`. `earn`: always `month`. |
 | `limit` | `cap` and `earn`: rupees per period. |
 | `days` | Daily `cap` only: `weekdays` counts Monday to Friday; blank counts every day. |
 | `created` | `YYYY-MM-DD` the goal was set. |
 | `archived` | TRUE retires the goal. |
 | `class` | `need` or `want`: narrows it to expenses classed that way (the expense's own mark, else its category's). Blank covers both. Combines with the three columns above: `category` food with `class` want is "wants within Food". |
+| `match` | Blank: where a category and words are both set, an expense must be in the category AND mention a word. `any`: either is enough (all of the category, plus anything elsewhere that mentions a word). `class` always applies. |
+| `tuned` | `YYYY-MM-DD` Claude last set or checked the rule against the ledger. Blank: the app's first reading of the sentence, not yet checked. |
 
 How the app scores a goal (in `js/insights.js`):
 
@@ -200,8 +202,14 @@ How the app scores a goal (in `js/insights.js`):
   after the 21st with under three quarters reached, since income is lumpy.
 
 Turning a fuzzy sentence into a rule is the judgement step. The app makes a
-first reading as the owner types; Claude in chat can write a better rule
-straight into this tab.
+first reading as the owner types and leaves `tuned` blank. Claude sets the
+rule properly, from how the owner really writes such entries: in chat when
+the goal is given there, and at the next scheduled review for a goal typed
+into the app. Either way `tuned` gets the date.
+
+One function decides what a goal counts (`goalCounts` in `js/store.js`), and
+Activity filters by it when a goal is opened, so the entries listed are
+exactly the ones added up.
 
 ## `pots`
 

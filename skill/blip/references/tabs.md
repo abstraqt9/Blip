@@ -75,10 +75,11 @@ marked `out`. An entry marked `in` always counts.
 ## goals and limits
 
 Columns: `id`, `text`, `kind`, `category`, `subcategory`, `word`, `period`, `limit`, `days`,
-`created`, `archived`, `class`.
+`created`, `archived`, `class`, `match`, `tuned`.
 
 A goal is the owner's sentence plus a rule the app can check. Turning a loose wish into a rule
-is the judgement you are here for.
+is the judgement you are here for. The app's own first reading of a sentence is crude (it knows
+category names and one word); yours should be the rule the owner meant.
 
 - `id`: 8 random lower-case letters and digits. `created`: today. `archived`: FALSE.
 - `text`: the goal as they said it ("Spend less on coffee").
@@ -87,14 +88,53 @@ is the judgement you are here for.
     the same day). `period`, `limit` blank.
   - `cap`: stay under `limit` rupees per `period` (`day`, `week` or `month`). For a daily cap,
     `days` = `weekdays` counts Monday to Friday only; it is met when 7 days in 10 stay under.
-  - `earn`: income of at least `limit` in the month (`period` = `month`).
-- Scope, all optional: `category`, `subcategory` (ids), `word` (only expenses whose note
-  contains it, such as `chocolate`) and `class` (`need` or `want`: only expenses classed that
-  way, so "keep wants in Food under 3,000" is `category` food, `class` want). All blank means all spending. A `subcategory` needs its
-  `category` filled too, since sub-category ids are only unique inside their parent.
-- Sub-category or word? Use the sub-category when the owner files the thing there consistently
-  (check the recent rows). Use `word` when it turns up across categories (a chocolate bought
-  with groceries and another as a snack). Tell them which you chose and what it will miss.
+  - `earn`: income of at least `limit` in the month (`period` = `month`), after business costs.
+    It has no scope: leave the rule columns blank.
+- The rule, all optional. All blank means all spending.
+  - `category`, `subcategory` (ids). A `subcategory` needs its `category` filled too, since
+    sub-category ids are only unique inside their parent.
+  - `word`: one or more words or short phrases separated by commas: `coffee, cappuccino, flat
+    white`. Any one is enough. Each is looked for at the start of a word, in any case, in the
+    entry's note, place and tags: `tea` finds "teas" and "Tea stall" but not "steak".
+  - `class`: `need` or `want`: only expenses classed that way. Always applies.
+  - `match`: blank means an entry must be in the category AND mention a word (where both are
+    set). `any` means either is enough: everything in the category, plus anything elsewhere
+    that mentions a word.
+- `tuned`: the day (`YYYY-MM-DD`) you set or checked the rule. Blank means nobody has checked
+  the app's first reading yet.
+
+### Setting the rule well
+
+The owner says "less than 200 a week on coffee". A rule of `word` = `coffee` misses the day they
+write "cappuccino". Work the rule out from how they really write such entries:
+
+1. Read the last three months of expenses that could belong: search notes, places and tags for
+   the thing and its obvious other names, and look at what sits in the sub-categories those
+   entries are filed under. With the repository at hand, `node tools/review.js <dump> --rule
+   '{"word":"coffee, latte"}'` prints what a rule counts and what it leaves out beside it.
+2. Choose the narrowest rule that catches all of it:
+   - A sub-category, when it holds this thing and nothing else, and they file it there every
+     time.
+   - Words, when the thing sits in a broader sub-category ("Meals & coffee") or across several.
+     List every name it goes by: what they have written so far, and the names they are likely
+     to write next (for coffee: cappuccino, latte, espresso, americano, cold brew). A name
+     they have never used costs nothing to include.
+   - Both with `match` = `any`, when a sub-category holds most of it and strays turn up
+     elsewhere ("Restaurant, plus anything mentioning zomato or swiggy").
+   - Leave out words that pull in something else. "cafe" would count a sandwich at one; "tea"
+     is not coffee unless they say their goal covers it.
+3. Try the rule against the ledger before writing it. Every entry it counts should belong, and
+   nothing that belongs should be left out. Where it is a judgement (a coffee bought for a
+   friend and filed under People), pick one, and say so.
+4. Write the row with `tuned` = today. Tell the owner in one or two lines what the goal counts
+   and what it deliberately does not, and what it comes to so far this period.
+
+When you log an entry that plainly belongs to a goal, make sure the goal's rule catches it:
+word the note the way the rule expects, or add the new name to the goal's `word`.
+
+To sharpen an existing goal, change only its rule cells (`category`, `subcategory`, `word`,
+`class`, `match`) and `tuned`. Never its `text`, `kind`, `period`, `limit` or `days` unless the
+owner asked.
 
 "Keep food under 14,000 a month" is `cap`, `month`, `category` food. It shows on the app's
 Budgets screen as a limit and on Home as a goal: one object, two places.

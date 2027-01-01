@@ -225,8 +225,8 @@ their MoneyThings workflow. Expect large changes.
   category, each opening to its sub-categories, and a sub-category row
   opens those entries in Activity. Activity filters by sub-category (a
   second chooser once a category is picked; it leaves with its category),
-  and an open goal has "See what it counts this month", which opens
-  Activity filtered to the goal's scope.
+  and an open goal has "See the entries it counts", which opens
+  Activity filtered by the goal itself.
 - **The app does not zoom** (the owner asked: quick taps on the keypad were
   taken as a double tap, and a tap on a field zoomed in). The viewport
   forbids it, every element allows panning only (`touch-action`), fields
@@ -258,8 +258,8 @@ their MoneyThings workflow. Expect large changes.
   Activity as the log). The owner has not answered yet. Do not build one,
   and do not treat it as ruled out, until they do.
 - **Goals** are a sentence plus a checkable rule (`goals` tab in `SCHEMA.md`).
-  A rule's scope is a category, a sub-category, a word in the note, and (the
-  owner asked: "keep food wants under 3,000") need or want, in any mix.
+  A rule's scope is a category, a sub-category, words, and (the owner
+  asked: "keep food wants under 3,000") need or want, in any mix.
   The sentence is optional when the owner sets the rule directly: the app
   words it (`goalText` in `insights.js`).
   "Got it" on a notice is shared between the owner's devices through the
@@ -268,6 +268,28 @@ their MoneyThings workflow. Expect large changes.
   same ids, so only the dismissals travel. They are joined, never
   overwritten: for each id the later change wins (`mergeSeen` in
   `store.js`). The voice switch and Activity's filters stay per device.
+- **A goal's rule is set by Claude, not by the app's guess** (the owner:
+  "goals should be smart with whatever prompt I give"). Their coffee goal
+  had been read as the one word "coffee", so a cappuccino would not count.
+  The words are now a list matched in the note, place and tags, and a rule
+  can be a category or words (`match` any). The app's reading of a typed
+  sentence is only a first draft, marked by a blank `tuned`; the scheduled
+  review lists such goals (`goalsToSharpen` in `tools/review.js`), works
+  out the rule from how the owner really writes those entries, tries it
+  (`--rule`), and writes it back with the date. In chat the skill does the
+  same at once. Do not grow `guessGoal` into a synonym engine: the app
+  cannot know that a flat white is a coffee, and Claude can.
+- **One function says what a goal counts** (`goalCounts` in `store.js`),
+  and Activity filters by it (`filters.goal`). The goal's link first
+  translated the rule into Activity's ordinary filters, which was only
+  roughly the same list (search matched more than the note; a weekly goal
+  opened the month). The owner called that a big gap. Never rebuild a
+  goal's list from other filters.
+- **Activity can cover any dates** ("Dates" beside Month, Year and All
+  time; the owner asked, for weekly goals). It opens on this week; the
+  stretch is a button that opens ready-made stretches and a first and last
+  day; the arrows move it by its own length. Up to 62 days it is drawn by
+  day, beyond that by month.
 - **Habits** (something clustering late at night or on one weekday) are found
   with an exact binomial test against all spending, and the bar is divided by
   the number of candidates tested. Do not replace it with a bare percentage
@@ -469,6 +491,10 @@ node tests/e2e.js
 node tests/sync.js
 node tests/review.js
 ```
+
+`e2e.js` and `sync.js` give the app a clock that starts on 18 December 2026:
+the checks assume a month with days behind it, and on the 1st the sample
+month is empty (eleven of them failed on 1 January for that reason alone).
 
 `e2e.js` loads every screen and exercises add, edit, delete, a cross-currency
 transfer, lending, filters, categories, budgets, the notices and goals on Home,

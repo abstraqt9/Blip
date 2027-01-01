@@ -42,7 +42,7 @@ function App() {
   const [, bump] = useState(0);
   const [sheet, setSheet] = useState(null);
   const [balance, setBalance] = useState(null);   // { account, row } while a balance is being set
-  const [filters, setF] = useState({ type: 'all', account: '', category: '', sub: '', cls: '', tag: '', q: '', month: S.currentMonth(), sort: 'new', range: 'month' });
+  const [filters, setF] = useState({ type: 'all', account: '', category: '', sub: '', cls: '', tag: '', goal: '', q: '', goal: '', from: '', to: '', month: S.currentMonth(), sort: 'new', range: 'month' });
 
   useEffect(() => {
     const onHash = () => { setRoute(routeNow()); const m = document.querySelector('main'); if (m) m.scrollTop = 0; };
@@ -75,15 +75,17 @@ function App() {
     openTx: (draft) => setSheet(draft || newDraft()),
     editTx: (t) => (t.type === 'set' ? setBalance({ account: t.account, row: t }) : setSheet(draftFrom(t))),
     setBalance: (account) => setBalance({ account, row: null }),
-    showAccount: (id) => { setFilters({ account: id, type: 'all', q: '', category: '', sub: '', cls: '', tag: '', range: 'month' }); location.hash = 'activity'; },
-    showCategory: (category, q = '', sub = '') => { setFilters({ account: '', type: 'all', q, category, sub, cls: '', tag: '', range: 'month' }); location.hash = 'activity'; },
-    showTag: (tag) => { setFilters({ account: '', type: 'all', q: '', category: '', sub: '', cls: '', tag }); location.hash = 'activity'; },
-    showBudget: (month, sort = 'new', category = '', sub = '') => { setFilters({ account: '', type: 'budget', q: '', category, sub, cls: '', tag: '', month: month || S.currentMonth(), range: 'month', sort }); location.hash = 'activity'; },
-    // The entries a goal counts, this month: its category, sub-category, need or want, and word.
-    showGoal: (g) => { setFilters({ account: '', type: g.kind === 'earn' ? 'income' : 'expense', q: g.word || '', category: g.category || '', sub: g.subcategory || '', cls: g.class || '', tag: '', month: S.currentMonth(), range: 'month', sort: 'new' }); location.hash = 'activity'; },
-    showOutside: (month) => { setFilters({ account: '', type: 'outside', q: '', category: '', sub: '', cls: '', tag: '', month: month || S.currentMonth(), range: 'month' }); location.hash = 'activity'; },
-    review: () => { setFilters({ account: '', type: 'review', q: '', category: '', sub: '', cls: '', tag: '' }); location.hash = 'activity'; },
-    search: (q) => { setFilters({ account: '', type: 'all', q, category: '', sub: '', cls: '', tag: '', month: S.currentMonth(), range: 'month' }); location.hash = 'activity'; },
+    showAccount: (id) => { setFilters({ account: id, type: 'all', q: '', category: '', sub: '', cls: '', tag: '', goal: '', range: 'month' }); location.hash = 'activity'; },
+    showCategory: (category, q = '', sub = '') => { setFilters({ account: '', type: 'all', q, category, sub, cls: '', tag: '', goal: '', range: 'month' }); location.hash = 'activity'; },
+    showTag: (tag) => { setFilters({ account: '', type: 'all', q: '', category: '', sub: '', cls: '', tag, goal: '' }); location.hash = 'activity'; },
+    showBudget: (month, sort = 'new', category = '', sub = '') => { setFilters({ account: '', type: 'budget', q: '', category, sub, cls: '', tag: '', goal: '', month: month || S.currentMonth(), range: 'month', sort }); location.hash = 'activity'; },
+    // The entries a goal adds up, over the stretch it is scored on: this week for a weekly limit,
+    // this month otherwise. Activity filters by the goal's own rule, so the list is exact.
+    showGoal: (g) => { const t = S.today(), monday = S.addDays(t, -S.weekdayOf(t)), week = g.kind === 'cap' && g.period === 'week';
+      setFilters({ account: '', type: 'all', q: '', category: '', sub: '', cls: '', tag: '', goal: g.id, month: S.currentMonth(), range: week ? 'custom' : 'month', from: week ? monday : '', to: week ? S.addDays(monday, 6) : '', sort: 'new' }); location.hash = 'activity'; },
+    showOutside: (month) => { setFilters({ account: '', type: 'outside', q: '', category: '', sub: '', cls: '', tag: '', goal: '', month: month || S.currentMonth(), range: 'month' }); location.hash = 'activity'; },
+    review: () => { setFilters({ account: '', type: 'review', q: '', category: '', sub: '', cls: '', tag: '', goal: '' }); location.hash = 'activity'; },
+    search: (q) => { setFilters({ account: '', type: 'all', q, category: '', sub: '', cls: '', tag: '', goal: '', month: S.currentMonth(), range: 'month' }); location.hash = 'activity'; },
   };
   const here = section(route);
 

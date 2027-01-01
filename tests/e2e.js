@@ -28,6 +28,9 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   const browser = await chromium.launch();
   // Reduced motion makes numbers show their final value at once, so they can be read straight away.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
+  // The checks assume a month with some days behind it. On the 1st the sample month is empty, so the
+  // app is given a clock that starts mid-month and runs on from there.
+  await ctx.clock.install({ time: new Date('2026-12-18T14:30:00') });
   const p = await ctx.newPage();
   const errors = [];
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -285,12 +288,55 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('.goalrow:has-text("Eating out under 2k")');
   check(await p.isVisible('#goal-entries'), 'an open goal offers its entries');
   await p.click('#goal-entries'); await p.waitForSelector('#act-reset');
-  const goalRows = await p.evaluate(async () => { const S = await import('./js/store.js'); const g = S.goals().find((x) => /Eating out under 2k/.test(x.text)); return { want: S.transactions().filter((t) => S.monthKey(t.ts) === S.currentMonth() && (t.type === 'expense' || t.type === 'refund') && S.inScope(t, { category: g.category, subcategory: g.subcategory, word: g.word, class: g.class })).length, shown: document.querySelectorAll('.row.tx').length }; });
+  const goalRows = await p.evaluate(async () => { const S = await import('./js/store.js'); const g = S.goals().find((x) => /Eating out under 2k/.test(x.text)); return { want: S.transactions().filter((t) => S.monthKey(t.ts) === S.currentMonth() && (t.type === 'expense' || t.type === 'refund') && S.inScope(t, S.goalScope(g))).length, shown: document.querySelectorAll('.row.tx').length }; });
   check(/#activity/.test(p.url()) && goalRows.shown === goalRows.want, 'a goal opens the entries it counts this month in Activity: ' + JSON.stringify(goalRows));
   await p.click('#act-reset'); await p.goto(base + '#home'); await p.waitForSelector('.goalrow');
   await p.click('.goalrow:has-text("Eating out under 2k")');
   await p.click('.sheet button:has-text("Remove this goal")'); await p.click('.sheet button:has-text("Tap again")');
   check((await p.locator('.goalrow').count()) === goalsBefore, 'a goal can be removed');
+
+  // A goal's words are a list, looked for at the start of a word in the note, the place and the tags.
+  const words = await p.evaluate(async () => { const S = await import('./js/store.js'); const e = (note, extra) => ({ type: 'expense', category: 'food', subcategory: 'coffee', note, place: '', tags: '', ...extra });
+    const sc = { word: 'coffee, cappuccino, tea' };
+    return { plain: S.inScope(e('Coffee'), sc), other: S.inScope(e('Iced cappuccino'), sc), plural: S.inScope(e('two coffees'), sc), inside: S.inScope(e('steak dinner'), sc), place: S.inScope(e('lunch', { place: 'Tea Stall' }), sc), tag: S.inScope(e('lunch', { tags: 'work,coffee' }), sc), miss: S.inScope(e('lunch'), sc),
+      both: S.inScope(e('lunch', { category: 'food', subcategory: 'eating-out' }), { category: 'food', subcategory: 'coffee', word: 'latte' }),
+      eitherCat: S.inScope(e('lunch'), { category: 'food', subcategory: 'coffee', word: 'latte', match: 'any' }), eitherWord: S.inScope(e('latte', { category: 'gifts', subcategory: '' }), { category: 'food', subcategory: 'coffee', word: 'latte', match: 'any' }),
+      neither: S.inScope(e('lunch', { category: 'gifts', subcategory: '' }), { category: 'food', subcategory: 'coffee', word: 'latte', match: 'any' }) }; });
+  check(words.plain && words.other && words.plural && !words.inside && words.place && words.tag && !words.miss && !words.both && words.eitherCat && words.eitherWord && !words.neither, 'a goal can name several words, found in the note, place or tags, with its category or instead of it: ' + JSON.stringify(words));
+
+  // A weekly goal opens Activity on this week, listing exactly what it adds up.
+  const wk = await p.evaluate(async () => { const S = await import('./js/store.js'), I = await import('./js/insights.js'); const t = S.today(), monday = S.addDays(t, -S.weekdayOf(t));
+    S.saveTransaction({ ts: `${monday}T09:00`, type: 'expense', amount: 140, currency: 'INR', account: 'main-savings', category: 'gifts', subcategory: '', note: 'Flat white for Asha', tags: '' });
+    S.saveTransaction({ ts: `${S.addDays(monday, -2)}T09:00`, type: 'expense', amount: 999, currency: 'INR', account: 'main-savings', category: 'gifts', subcategory: '', note: 'flat white last week', tags: '' });
+    const g = S.addGoal({ text: 'Weekly flat whites', kind: 'cap', period: 'week', limit: 500, word: 'flat white, cortado', tuned: t });
+    return { id: g.id, monday, line: I.goalStatus(g).line, rule: I.scopeFull(g), label: I.scopeLabel(g) }; });
+  await p.goto(base + '#activity'); await p.goto(base + '#home'); await p.waitForSelector('.goalrow');
+  await p.click('.goalrow:has-text("Weekly flat whites")');
+  const sheetRule = await p.textContent('#goal-rule');
+  check(/“flat white” or “cortado” in the note, place or tags/.test(sheetRule) && /this week/.test(await p.textContent('#goal-entries')), 'an open goal spells out its whole rule: ' + sheetRule);
+  await p.click('#goal-entries'); await p.waitForSelector('#goal-counted');
+  const wkShown = await p.evaluate(() => ({ rows: [...document.querySelectorAll('.row.tx')].map((r) => r.textContent), counted: document.querySelector('#goal-counted').textContent, dates: document.querySelector('#dates-pick').textContent, chip: document.querySelector('.filterchip').textContent, bars: document.querySelector('#strip-hint').closest('.card').querySelectorAll('.col').length }));
+  check(wkShown.rows.length === 1 && /Flat white for Asha/.test(wkShown.rows[0]) && wkShown.counted === '₹140' && /₹140 of ₹500 this week/.test(wk.line) && /Goal: Weekly flat whites/.test(wkShown.chip) && wkShown.bars === 7, 'a weekly goal opens this week in Activity with exactly the entries it counts: ' + JSON.stringify(wkShown));
+  // The arrows move the chosen dates by their own length.
+  await p.click('#dates-back'); await p.waitForTimeout(150);
+  const back = await p.evaluate(() => ({ rows: [...document.querySelectorAll('.row.tx')].map((r) => r.textContent), counted: document.querySelector('#goal-counted').textContent, dates: document.querySelector('#dates-pick').textContent, onOff: document.querySelector('#dates-on').disabled }));
+  check(back.rows.length === 1 && /last week/.test(back.rows[0]) && back.counted === '₹999' && back.dates !== wkShown.dates && !back.onOff, 'the arrow steps back one week, and the goal follows: ' + JSON.stringify(back));
+  await p.click('#dates-on'); await p.waitForTimeout(150);
+  check((await p.textContent('#dates-pick')) === wkShown.dates && (await p.isDisabled('#dates-on')), 'and forward again, no further than the stretch that holds today');
+  // Other dates: a ready-made stretch, or a first and last day from the calendar.
+  await p.click('.filterchip'); await p.click('#dates-pick'); await p.click('.sheet .chip:has-text("Last 30 days")'); await p.waitForTimeout(150);
+  const thirty = await p.evaluate(async () => { const S = await import('./js/store.js'); const t = S.today(), from = S.addDays(t, -29); const want = S.transactions().filter((x) => S.dayKey(x.ts) >= from && S.dayKey(x.ts) <= t); const spent = want.reduce((s, x) => s + (x.type === 'expense' ? 1 : x.type === 'refund' ? -1 : 0) * S.toInr(x.amount, x.currency, S.dayKey(x.ts)), 0);
+    const card = document.querySelector('#act-range').closest('.card'); return { bars: document.querySelector('#strip-hint').closest('.card').querySelectorAll('.col').length, out: card.querySelector('.strong.out').textContent, want: '−₹' + Math.round(spent).toLocaleString('en-IN'), listed: document.querySelector('.listbar .meta').textContent, n: Math.min(200, want.length), rows: document.querySelectorAll('.row.tx').length }; });
+  check(thirty.bars === 30 && thirty.out === thirty.want && thirty.rows === thirty.n, 'thirty days of any month: a bar a day, and totals for just those days: ' + JSON.stringify(thirty));
+  await p.click('#dates-pick'); await p.click('.sheet .chip:has-text("This week")'); await p.waitForTimeout(150);
+  await p.click('#dates-pick'); await p.click('#dates-from'); await p.click('.calendar .cell:not([disabled]) >> nth=2'); await p.click('.when .btn.primary'); await p.click('#dates-to'); await p.click('.calendar .cell:not([disabled]) >> nth=4'); await p.click('.when .btn.primary');
+  check(/Show 3 days/.test(await p.textContent('#dates-done')), 'a first and a last day can be picked from the calendar');
+  await p.click('#dates-done'); await p.waitForTimeout(150);
+  check((await p.locator('#strip-hint').locator('xpath=ancestor::section').locator('.col').count()) === 3, 'and Activity then covers those three days');
+  await p.click('#act-reset');
+  check((await p.getAttribute('#act-range [aria-pressed="true"], #act-range [aria-selected="true"], #act-range .on', 'class')) !== null && !(await p.isVisible('#dates-pick')), 'Reset goes back to the month');
+  await p.evaluate(async () => { const S = await import('./js/store.js'); for (const x of S.transactions().filter((x) => /flat white/i.test(x.note))) S.deleteTransaction(x.id); S.archiveGoal(S.goals().find((g) => g.text === 'Weekly flat whites')); });
+  await p.goto(base + '#activity'); await p.goto(base + '#home'); await p.waitForSelector('.goalrow');
   await p.click('.goals button:has-text("Add a goal")');
   await p.fill('#goal-text', 'earn 1L a month');
   check((await p.inputValue('#goal-earn')) === '100000', 'an income goal is read from a sentence, lakhs included');

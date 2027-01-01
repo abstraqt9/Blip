@@ -212,6 +212,11 @@ leave the sub-category blank; that is not a guess and needs no flag.
 If they are clearly asking for a new category ("put it under Gym"), add it (see
 `references/tabs.md`) and then use it.
 
+If the entry belongs to one of their goals (the `goals` tab is small: read it once in a
+conversation), check that the goal's rule will count it. A coffee goal that looks for "coffee"
+does not see a note that says "flat white": add the new name to the goal's `word`, as
+`references/tabs.md` describes, and mention it.
+
 ### When
 
 - A time they state ("at 2am", "last night around 11") → that time. "Last night at 1am" means

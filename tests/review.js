@@ -16,7 +16,7 @@ const sheet = {
     led('aaaa0005', 0.05, 'expense', 2500, { category: 'food', note: 'Dinner out' }), ['aaaa0002', `${day(35)} 9:05`, 'expense', '950', 'INR', 'bank', '', '', 'food', 'coffee', 'Coffee beans', '', 'claude', `${day(34)} 8:00:00`, 'FALSE']],
   accounts: [['bank', 'Bank', 'bank', 'INR', '10000', 'FALSE', '', '']],
   categories: [['food', 'Food', '', 'expense', '#FF9153', '', 'need', 'FALSE', ''], ['coffee', 'Coffee', 'food', 'expense', '', '', 'want', 'FALSE', ''], ['pay', 'Pay', '', 'income', '#C8F250', '', '', 'FALSE', '']],
-  budgets: [['*', '20000']], rates: [], goals: [], pots: [], bundles: [], recurring: [], seen: [],
+  budgets: [['*', '20000']], rates: [], goals: [['g0000001', 'Less coffee', 'less', '', '', 'beans', '', '', '', day(3), 'FALSE', '', '', ''], ['g0000002', 'Food under 9000', 'cap', 'food', '', '', 'month', '9000', '', day(3), 'FALSE', '', '', day(1)]], pots: [], bundles: [], recurring: [], seen: [],
   notes: [['n0000001', day(3), 'claude', 'note', 'Pattern', 'Coffee is most of your small spending', 'b', 'f', '', '', ''], ['n0000002', day(2), 'app', 'note', 'Request', 'Why so much coffee?', '', '', '', '', '']],
   claude: [['Coffee I drink goes under Food › Coffee', day(9)]],
 };
@@ -38,6 +38,11 @@ check(d.notesAlreadyWritten.length === 1 && d.openQuestionsFromOwner.length === 
 const w = run('weekly');
 check(w.weeks.length === 9 && w.monthToDate && w.netWorthMoved.length === 2 && w.netWorthMoved.every((m) => m.spending + m.income + m.balancesSetByHand + m.exchangeRateAndConversions === m.change) && !('monthClosed' in w), 'a weekly digest adds the weeks, the month so far, and what moved net worth (the parts add up)');
 check(w.repeatedNotes.list.length === 0 && Array.isArray(w.goals) && w.largestThisMonth.length >= 1, 'and repeated notes, goals and the largest expenses');
+check(d.goalsToSharpen.length === 1 && d.goalsToSharpen[0].sheetRow === 2 && d.goalsToSharpen[0].rule.word === 'beans' && d.goalsToSharpen[0].last90days.entries === 1 && d.goalsToSharpen[0].last90days.sameSubcategoriesNotCounted.some((e) => e.note === 'Coffee' && e.times === 2),
+  'a goal nobody has checked is listed with what its rule counts and what it leaves out beside it: ' + JSON.stringify(d.goalsToSharpen[0].last90days).slice(0, 300));
+const tried = JSON.parse(execFileSync('node', [path.join(__dirname, '..', 'tools', 'review.js'), file, '--rule', JSON.stringify({ category: 'food', word: 'coffee, dinner' })], { encoding: 'utf8' }));
+check(tried.entries === 4 && tried.total === 950 + 120 + 120 + 2500 && tried.rule.match === '' && tried.sameSubcategoriesNotCounted.length === 0, 'a rule can be tried out before it is written: ' + JSON.stringify({ entries: tried.entries, total: tried.total }));
+check(w.goals.length === 2 && w.goals[1].ruleCheckedOn === day(1) && w.goals[1].last90days.entries === 4, 'the weekly digest shows each goal with its rule and what it counts');
 const m = run('monthly');
 check(m.monthClosed && /^\d{4}-\d{2}$/.test(m.monthClosed.month) && m.monthClosed.previousThree.length === 3, 'a monthly digest closes the month before this one');
 console.log(failed ? `${failed} check(s) failed` : 'All checks passed');

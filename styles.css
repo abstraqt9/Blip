@@ -833,3 +833,8 @@ button.subrow.link:disabled { cursor: default; }
 .coltip { display: none; position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 6; white-space: nowrap; pointer-events: none; background: var(--text); color: var(--bg); padding: 6px 10px; border-radius: 10px; font-size: 12px; font-weight: 500; box-shadow: 0 6px 18px var(--scrim); }
 .coltip.right { left: auto; right: 0; }
 @media (hover: hover) { .col:hover .coltip { display: block; } }
+/* Chosen dates in Activity: the stretch is a button that opens the calendar. */
+.datesbtn { border: 0; background: none; color: var(--text); min-height: 32px; padding: 0 6px; border-radius: 14px; }
+.datesbtn:hover { background: var(--raised); }
+/* A goal's rule, spelled out in its sheet. */
+.rule { margin: 0; padding: 12px 14px; background: var(--raised); border-radius: 14px; font-size: 14px; line-height: 1.45; }
