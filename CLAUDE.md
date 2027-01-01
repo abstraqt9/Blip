@@ -291,7 +291,11 @@ their MoneyThings workflow. Expect large changes.
   out of the card until in use. Once dates are chosen the card shows them
   between two arrows that move the stretch by its own length, with no tab
   marked; a tab or Reset leaves them. The chooser offers ready-made
-  stretches and a first and last day. Up to 62 days it is drawn by day,
+  stretches and a first and last day, and nothing applies until its
+  button is pressed. It is a view of the filter sheet, not a sheet of its
+  own (the owner saw the dimmed background blink between two sheets):
+  closing or confirming it goes back to the filters. Opened from the dates
+  in the card, it closes instead. Up to 62 days it is drawn by day,
   beyond that by month.
 - **Activity's month pill sits beside the range tabs** where both fit on
   one line (the owner asked to try it, on a desktop window). A container

@@ -515,7 +515,6 @@ export function Activity({ ui, filters, setFilters }) {
   const stats = custom ? S.rangeStats(from, to) : months.reduce((sum, m) => { const s = S.monthStats(m); sum.income += s.income; sum.earned += s.earned; sum.costs += s.costs; sum.spent += s.spent; sum.count += s.count; sum.outsideCount += s.outsideCount; return sum; }, { income: 0, earned: 0, costs: 0, spent: 0, count: 0, outsideCount: 0 });
   const spanName = (a, b) => { const y = (d) => (d.slice(0, 4) === today0.slice(0, 4) ? '' : ' ' + d.slice(0, 4)); return a === b ? F.shortDate(a) + y(a) : `${F.shortDate(a)}${y(a) === y(b) ? '' : y(a)} to ${F.shortDate(b)}${y(b)}`; };
   const rangeName = custom ? spanName(from, to) : range === 'month' ? F.monthLabel(month) : range === 'year' ? year : 'all time';
-  const [dating, setDating] = useState(false);
   // A long range can hold thousands of entries: draw them a couple of hundred at a time.
   const [limit, setLimit] = useState(200);
   // Where the filter chips sit on one scrolling line, keep the chosen one in sight.
@@ -625,7 +624,7 @@ export function Activity({ ui, filters, setFilters }) {
   return html`<div class="view">
     <${Header} title="Activity">
       <a class="iconbtn" href="#repeats" aria-label=${`Repeats, ${S.repeats().length} set up`} title="Repeats"><${Icon} name="repeat" /></a>
-      <button type="button" class=${'iconbtn' + (active.length ? ' has' : '')} aria-label=${active.length ? `Filters, ${active.length} on` : 'Filters'} onClick=${() => setFiltering(true)}><${NavIcon} name="prefs" size=${22} />${active.length > 0 && html`<i class="badge">${active.length}</i>`}</button>
+      <button type="button" class=${'iconbtn' + (active.length ? ' has' : '')} aria-label=${active.length ? `Filters, ${active.length} on` : 'Filters'} onClick=${() => setFiltering('filters')}><${NavIcon} name="prefs" size=${22} />${active.length > 0 && html`<i class="badge">${active.length}</i>`}</button>
       <button type="button" class="iconbtn" aria-label="Search" aria-pressed=${searching} onClick=${() => { setSearching(!searching); if (searching) setFilters({ q: '' }); }}><${Icon} name="search" /></button>
     <//>
     ${searching && html`<div><label class="sr" for="tx-search">Search transactions</label>
@@ -637,7 +636,7 @@ export function Activity({ ui, filters, setFilters }) {
           <${Seg} small tabs id="act-range" options=${[['month', 'Month'], ['year', 'Year'], ['all', 'All time']]} value=${range} onPick=${(r) => setFilters({ range: r })} />
           ${custom && html`<div class="monthnav">
             <button type="button" class="iconbtn ghost sm" id="dates-back" aria-label=${`Back ${F.count(span, 'day')}`} onClick=${() => stepDays(-1)}><${Icon} name="left" size=${18} stroke=${2} /></button>
-            <button type="button" class="monthname datesbtn" id="dates-pick" aria-label=${`${rangeName}. Choose dates`} onClick=${() => setDating(true)}>${rangeName}</button>
+            <button type="button" class="monthname datesbtn" id="dates-pick" aria-label=${`${rangeName}. Choose dates`} onClick=${() => setFiltering('dates')}>${rangeName}</button>
             <button type="button" class="iconbtn ghost sm" id="dates-on" aria-label=${`On ${F.count(span, 'day')}`} disabled=${to >= today0} onClick=${() => stepDays(1)}><${Icon} name="right" size=${18} stroke=${2} /></button>
           </div>`}
           ${range === 'month' && html`<${MonthNav} month=${month} onChange=${(m) => setFilters({ month: m })} />`}
@@ -691,8 +690,7 @@ export function Activity({ ui, filters, setFilters }) {
       ${active.map(([label, clear]) => html`<button type="button" class="chip on filterchip" aria-label=${'Remove filter: ' + label} onClick=${() => setFilters(clear)}>${label}<${Icon} name="close" size=${14} stroke=${2.25} /></button>`)}
       ${active.length > 1 && html`<button type="button" class="chip" onClick=${() => setFilters({ account: '', category: '', sub: '', cls: '', tag: '', goal: '' })}>Clear all</button>`}
     </div>`}
-    ${dating && html`<${DatesSheet} from=${from} to=${to} onPick=${(a, b) => setFilters({ range: 'custom', from: a, to: b })} onClose=${() => setDating(false)} />`}
-    ${filtering && html`<${FilterSheet} dates=${custom ? rangeName : ''} onDates=${() => { setFiltering(false); setDating(true); }} filters=${filters} setFilters=${setFilters} count=${rows.length} onClose=${() => setFiltering(false)} />`}
+    ${filtering && html`<${FilterSheet} start=${filtering} from=${from} to=${to} dates=${custom ? rangeName : ''} filters=${filters} setFilters=${setFilters} count=${rows.length} onClose=${() => setFiltering(false)} />`}
     ${filters.type === 'budget' && html`<p class="meta para">What the monthly budget counts: spending and refunds, less trips and other bundles, one-offs, and categories you left out.</p>`}
     ${filters.type === 'outside' && html`<p class="meta para">Spending the monthly budget leaves out: trips and other bundles, one-offs, and categories you marked. It still counts everywhere else. To change one, open it and use "Monthly budget" under More details.</p>`}
     ${filters.type === 'review' && listed.length > 0 && html`<div class="reviewbar">
@@ -722,35 +720,38 @@ export function Activity({ ui, filters, setFilters }) {
   </div>`;
 }
 
-// Choose the days Activity covers: a ready-made stretch, or a first and a last day.
-function DatesSheet({ from, to, onPick, onClose }) {
-  const [f, setF] = useState({ from, to });
-  const [picking, setPicking] = useState('');
-  const t = S.today(), monday = S.addDays(t, -S.weekdayOf(t));
-  const quick = [['This week', monday, S.addDays(monday, 6)], ['Last week', S.addDays(monday, -7), S.addDays(monday, -1)], ['Last 7 days', S.addDays(t, -6), t], ['Last 30 days', S.addDays(t, -29), t], ['Last 90 days', S.addDays(t, -89), t]];
-  if (picking) return html`<${Sheet} title=${picking === 'from' ? 'First day' : 'Last day'} onClose=${() => setPicking('')}>
-    <${WhenPicker} dayOnly value=${f[picking] + 'T12:00'} onDone=${(day) => { setF((x) => (picking === 'from' ? { from: day, to: x.to < day ? day : x.to } : { to: day, from: x.from > day ? day : x.from })); setPicking(''); }} /><//>`;
-  return html`<${Sheet} title="Dates" onClose=${onClose}>
-    <div class="form">
-      <div class="chips wrap">${quick.map(([label, a, b]) => html`<button type="button" class=${'chip' + (f.from === a && f.to === b ? ' on' : '')} aria-pressed=${f.from === a && f.to === b} onClick=${() => { onPick(a, b); onClose(); }}>${label}</button>`)}</div>
-      <div class="pair">
-        <div class="stack"><span class="formlabel">First day</span><button type="button" id="dates-from" class="selectbtn" onClick=${() => setPicking('from')}><span>${F.dayLong(f.from)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
-        <div class="stack"><span class="formlabel">Last day</span><button type="button" id="dates-to" class="selectbtn" onClick=${() => setPicking('to')}><span>${F.dayLong(f.to)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
-      </div>
-      <button type="button" class="btn primary wide" id="dates-done" onClick=${() => { onPick(f.from, f.to); onClose(); }}>Show ${F.count(Math.round((new Date(f.to) - new Date(f.from)) / 864e5) + 1, 'day')}</button>
-    </div>
-  <//>`;
-}
-
-// Narrow Activity by dates, account, category and its sub-category, need or want, and tag. Changes apply as they are made.
-function FilterSheet({ filters, setFilters, count, onClose, dates, onDates }) {
+// Narrow Activity by dates, account, category and its sub-category, need or want, and tag. The
+// filters apply as they are made. Dates are a second view of the same sheet (so the dimmed
+// background never blinks between the two): a ready-made stretch or a first and last day is
+// chosen there, applied with its button, and the sheet returns to the filters. Opened straight on
+// the dates (from the dates shown in the card), it closes instead.
+function FilterSheet({ filters, setFilters, count, onClose, start, from, to, dates }) {
+  const [view, setView] = useState(start);   // 'filters', 'dates', or the calendar for 'from' or 'to'
+  const [d, setD] = useState({ from, to });
   const tags = S.allTags();
   const fcat = filters.category && S.category(filters.category);
   const fsubs = fcat ? S.subcategories(fcat.id).filter((x) => !x.archived || x.id === filters.sub) : [];
+  if (view === 'from' || view === 'to') return html`<${Sheet} title=${view === 'from' ? 'First day' : 'Last day'} onClose=${() => setView('dates')}>
+    <${WhenPicker} key=${view} dayOnly value=${d[view] + 'T12:00'} onDone=${(day) => { setD((x) => (view === 'from' ? { from: day, to: x.to < day ? day : x.to } : { to: day, from: x.from > day ? day : x.from })); setView('dates'); }} /><//>`;
+  if (view === 'dates') {
+    const t = S.today(), monday = S.addDays(t, -S.weekdayOf(t));
+    const quick = [['This week', monday, S.addDays(monday, 6)], ['Last week', S.addDays(monday, -7), S.addDays(monday, -1)], ['Last 7 days', S.addDays(t, -6), t], ['Last 30 days', S.addDays(t, -29), t], ['Last 90 days', S.addDays(t, -89), t]];
+    const leave = () => (start === 'dates' ? onClose() : setView('filters'));
+    return html`<${Sheet} title="Dates" onClose=${leave}>
+      <div class="form">
+        <div class="chips wrap">${quick.map(([label, a, b]) => html`<button type="button" class=${'chip' + (d.from === a && d.to === b ? ' on' : '')} aria-pressed=${d.from === a && d.to === b} onClick=${() => setD({ from: a, to: b })}>${label}</button>`)}</div>
+        <div class="pair">
+          <div class="stack"><span class="formlabel">First day</span><button type="button" id="dates-from" class="selectbtn" onClick=${() => setView('from')}><span>${F.dayLong(d.from)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
+          <div class="stack"><span class="formlabel">Last day</span><button type="button" id="dates-to" class="selectbtn" onClick=${() => setView('to')}><span>${F.dayLong(d.to)}</span><${Icon} name="right" size=${16} stroke=${2} /></button></div>
+        </div>
+        <button type="button" class="btn primary wide" id="dates-done" onClick=${() => { setFilters({ range: 'custom', from: d.from, to: d.to }); leave(); }}>Use these ${F.count(Math.round((new Date(d.to) - new Date(d.from)) / 864e5) + 1, 'day')}</button>
+      </div>
+    <//>`;
+  }
   return html`<${Sheet} title="Filters" onClose=${onClose}>
     <div class="form">
       <span class="formlabel">Dates</span>
-      <button type="button" id="filter-dates" class="selectbtn" onClick=${onDates}><span>${dates || 'Choose dates'}</span><${Icon} name="right" size=${16} stroke=${2} /></button>
+      <button type="button" id="filter-dates" class="selectbtn" onClick=${() => { setD({ from, to }); setView('dates'); }}><span>${dates || 'Choose dates'}</span><${Icon} name="right" size=${16} stroke=${2} /></button>
       <span class="formlabel">Account</span>
       <${Select} id="filter-account" label="Account" value=${filters.account} onChange=${(account) => setFilters({ account })}
         options=${[['', 'Any account'], ...S.realAccounts().map((a) => [a.id, iconed(a.icon, a.name)]), ...S.people().map((a) => [a.id, a.name])]} />

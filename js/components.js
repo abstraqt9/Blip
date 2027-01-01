@@ -449,8 +449,11 @@ function Layer({ children }) {
 }
 
 export function Sheet({ title, onClose, children, action }) {
+  // One sheet can show several views in turn (filters, then dates), each closing its own way:
+  // Escape must do what the view now showing does, not what the first one did.
+  const close = useRef(onClose); close.current = onClose;
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e) => { if (e.key === 'Escape') close.current(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
