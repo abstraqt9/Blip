@@ -342,6 +342,8 @@ a.more:hover { color: var(--text); }
   /* Its caption sits on the line of "Net worth" across the card, and the chart is as tall as the
      figures beside it, so its dates end on the bottom edge of the owed strip. */
   .nwtrend > .between { min-height: 24px; }
+  .nwtrend #nw-span { cursor: pointer; font: inherit; font-size: 12px; }
+  .nwtrend #nw-span svg { opacity: 0.7; }
   .nwtrend .scrub { flex: 1; min-height: 170px; }
   .nwtrend .scrub .plot { flex: 1; min-height: 0; }
   .nwtrend .scrub svg { position: absolute; inset: 0; height: 100%; }
@@ -456,6 +458,7 @@ button.col.on:hover .colbar i { background: var(--text); }
 .linechart, .pacechart, .scrub { display: flex; flex-direction: column; gap: 8px; }
 .scrub .plot { position: relative; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; border-radius: 10px; }
 .scrub svg { display: block; }
+.scrub .plot.opens { cursor: pointer; }
 .scrub .tag { position: absolute; font-size: 11px; color: var(--muted); white-space: nowrap; pointer-events: none; transform: translate(6px, -50%); }
 .scrub .tag.left { transform: translate(calc(-100% - 6px), -50%); }
 .scrub .tag.hi { margin-top: -10px; color: var(--text); }

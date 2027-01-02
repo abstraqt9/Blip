@@ -358,6 +358,9 @@ their MoneyThings workflow. Expect large changes.
   the bottom edge of the owed strip. A quieter chart (no labels, a fading
   tint, a strip hugging the line) was tried and the owner went back to
   this one.
+  Its caption is a button that steps through six months, a year and a
+  month (`TREND_SPANS`); Home always opens on three months, so the choice
+  is not saved. A click or tap on the chart (not a drag) opens Net worth.
 - **Pots** set money aside inside a real account (`pots` tab). Nothing moves
   and net worth is unchanged; the account shows a free balance. A pot is one
   row edited in place, with no history, by the owner's choice of a "virtual"

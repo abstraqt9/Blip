@@ -365,8 +365,10 @@ export function Heatmap({ days, selected, onSelect }) {
 // A daily line you can drag across, like a share-price chart. `index` is the
 // day being read (null = the latest); `onScrub` reports a new one, or null on release.
 // With `fit` the plot takes the height its place gives it (set by the styles around it) in place
-// of a fixed `height`.
-export function ScrubChart({ points, index, onScrub, height = 220, fit = false }) {
+// of a fixed `height`. With `onOpen` a click or tap on the plot (not a drag across it) calls it,
+// as does Enter.
+export function ScrubChart({ points, index, onScrub, height = 220, fit = false, onOpen = null }) {
+  const press = useRef(null);
   const box = useRef(null);
   const dragging = useRef(false);
   const n = points.length;
@@ -387,17 +389,20 @@ export function ScrubChart({ points, index, onScrub, height = 220, fit = false }
     const r = box.current.getBoundingClientRect();
     onScrub(Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (n - 1)));
   };
-  const down = (e) => { dragging.current = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ } pick(e); };
-  const move = (e) => { if (dragging.current || e.pointerType === 'mouse') pick(e); };
-  const up = (e) => { dragging.current = false; if (e.pointerType !== 'mouse') onScrub(null); };
+  const down = (e) => { dragging.current = true; press.current = { x: e.clientX, y: e.clientY, moved: false }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ } pick(e); };
+  const move = (e) => { if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 6) press.current.moved = true;
+    if (dragging.current || e.pointerType === 'mouse') pick(e); };
+  const up = (e) => { const tap = e.type === 'pointerup' && press.current && !press.current.moved; press.current = null;
+    dragging.current = false; if (e.pointerType !== 'mouse') onScrub(null); if (tap && onOpen) onOpen(); };
   const key = (e) => {
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: n - 1 }[e.key];
     if (to != null) { onScrub(Math.max(0, Math.min(n - 1, to))); e.preventDefault(); }
     else if (e.key === 'Escape') onScrub(null);
+    else if (e.key === 'Enter' && onOpen) onOpen();
   };
   const mid = Math.floor((n - 1) / 2);
   return html`<div class="scrub">
-    <div class="plot" ref=${box} style=${fit ? null : { height: height + 'px' }} tabindex="0" role="slider" aria-label="Day on the chart"
+    <div class=${'plot' + (onOpen ? ' opens' : '')} ref=${box} style=${fit ? null : { height: height + 'px' }} tabindex="0" role="slider" aria-label="Day on the chart"
       aria-valuemin="0" aria-valuemax=${n - 1} aria-valuenow=${at} aria-valuetext=${`${F.dayLong(points[at].day)}: ${F.rupees(points[at].v)}`}
       onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onPointerLeave=${(e) => { if (e.pointerType === 'mouse') onScrub(null); }} onKeyDown=${key}>
       <svg class="wipe" aria-hidden="true" width="100%" height=${fit ? '100%' : height} viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" fill="none">

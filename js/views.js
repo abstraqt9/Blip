@@ -342,8 +342,11 @@ export function Home({ ui }) {
   const nw = S.netWorth();
   const series = S.netWorthSeries(12);
   // The trend beside the figure where the card is wide enough: every day of the last three months.
+  // Its caption steps through the other spans; the screen always opens on three months.
   const [trendAt, setTrendAt] = useState(null);
-  const trend = S.netWorthDaily().filter((q) => q.day >= S.addDays(today, -91));
+  const [trendSpan, setTrendSpan] = useState(0);
+  const [trendDays, trendName] = TREND_SPANS[trendSpan];
+  const trend = S.netWorthDaily().filter((q) => q.day >= S.addDays(today, -trendDays));
   const trendDay = trend.length > 1 ? trend[trendAt == null ? trend.length - 1 : Math.min(trendAt, trend.length - 1)] : null;
   const month = S.currentMonth();
   const monthName = F.monthLabel(month).split(' ')[0];
@@ -470,9 +473,11 @@ export function Home({ ui }) {
         <a class="strip" href="#people"><span>Owed to you <b>${F.rupees(nw.owedToYou)}</b></span><span>You owe <b class="warn">${F.rupees(nw.youOwe)}</b></span><${Icon} name="right" size=${16} stroke=${2} /></a>
         </div>
         ${trendDay && html`<div class="nwtrend" id="nw-trend">
-          <div class="between"><span class="meta">${trendAt == null ? 'Past 3 months' : F.dayLong(trendDay.day)}</span>
+          <div class="between">${trendAt == null
+              ? html`<button class="meta more plain" id="nw-span" title="Change the period" onClick=${() => { setTrendSpan((trendSpan + 1) % TREND_SPANS.length); setTrendAt(null); }}>${trendName}<${Icon} name="sort" size=${13} stroke=${2} /></button>`
+              : html`<span class="meta nwday">${F.dayLong(trendDay.day)}</span>`}
             ${trendAt == null ? html`<span class=${'small ' + (trendDay.total - trend[0].total >= 0 ? 'pos' : 'warn')}>${F.rupees(trendDay.total - trend[0].total, { sign: 'always' })}</span>` : html`<span class="strong">${F.rupees(trendDay.total)}</span>`}</div>
-          <${ScrubChart} points=${trend.map((q) => ({ day: q.day, v: q.total }))} index=${trendAt} onScrub=${setTrendAt} fit />
+          <${ScrubChart} points=${trend.map((q) => ({ day: q.day, v: q.total }))} index=${trendAt} onScrub=${setTrendAt} onOpen=${() => { location.hash = '#networth'; }} key=${trendSpan} fit />
         </div>`}
       </div></section>
 
@@ -1698,6 +1703,8 @@ function BudgetSheet({ amount, onClose }) {
   <//>`;
 }
 
+// The spans Home's net worth chart steps through, in the order a click takes them.
+const TREND_SPANS = [[91, 'Past 3 months'], [182, 'Past 6 months'], [365, 'Past year'], [30, 'Past month']];
 const RANGES = [['1W', 7, 'Past week'], ['1M', 30, 'Past month'], ['3M', 91, 'Past 3 months'], ['6M', 182, 'Past 6 months'], ['YTD', 0, 'This year'], ['1Y', 365, 'Past year'], ['MAX', -1, 'All time']];
 const SERIES = [['total', 'Net worth'], ['cash', 'Bank'], ['usd', 'Dollars'], ['inv', 'Invested']];
 const SERIES_NAME = { total: 'Net worth', cash: 'Cash and bank', usd: 'Dollars', inv: 'Investments' };

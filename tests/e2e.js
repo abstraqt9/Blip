@@ -989,6 +989,14 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
     return { top: Math.abs(mid(t.querySelector('.between .meta')) - mid(document.querySelector('.nwside a.more'))),
       foot: Math.abs(t.getBoundingClientRect().bottom - document.querySelector('.nwside .strip').getBoundingClientRect().bottom), plot: Math.round(t.querySelector('.plot').getBoundingClientRect().height) }; });
   check(nwLevel.top < 1.5 && nwLevel.foot < 1.5 && nwLevel.plot > 120, 'its caption is level with "Net worth" and the chart ends on the bottom edge of the owed strip: ' + JSON.stringify(nwLevel));
+  const spanNames = [(await p.textContent('#nw-span')).trim()];
+  for (let i = 0; i < 4; i++) { await p.click('#nw-span'); await p.waitForTimeout(80); spanNames.push((await p.textContent('#nw-span')).trim()); }
+  check(spanNames.join(' > ') === 'Past 3 months > Past 6 months > Past year > Past month > Past 3 months', 'the caption steps through six months, a year and a month and comes back to three: ' + spanNames.join(' > '));
+  await p.click('#nw-span'); await p.goto(base + '#wallet'); await p.goto(base + '#home'); await p.waitForSelector('#nw-span');
+  check((await p.textContent('#nw-span')).trim() === 'Past 3 months', 'and Home always opens on three months');
+  await p.locator('#nw-trend .plot').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
+  const openAt = await p.locator('#nw-trend .plot').boundingBox(); await p.mouse.move(openAt.x + openAt.width * 0.5, openAt.y + openAt.height * 0.8); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(200);
+  check(await p.evaluate(() => location.hash) === '#networth', 'a click on the chart opens Net worth');
   await p.setViewportSize({ width: 1172, height: 900 }); await p.goto(base + '#home'); await p.waitForSelector('#nw-trend .plot'); await p.locator('#nw-trend .plot').scrollIntoViewIfNeeded(); await p.waitForTimeout(700);
   const nwPlot = await p.locator('#nw-trend .plot').boundingBox(); await p.mouse.move(nwPlot.x + nwPlot.width * 0.4, nwPlot.y + nwPlot.height / 2); await p.mouse.move(nwPlot.x + nwPlot.width * 0.41, nwPlot.y + nwPlot.height / 2); await p.waitForTimeout(200);
   const trendRead = await p.textContent('#nw-trend .between'); await p.mouse.move(5, 5); await p.waitForTimeout(100);
