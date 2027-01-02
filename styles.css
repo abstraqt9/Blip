@@ -314,6 +314,11 @@ a.more:hover { color: var(--text); }
 .nowbtn { border: 0; background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; min-height: 32px; padding: 0 12px; border-radius: 16px; margin-left: 4px; }
 .card .monthnav { background: var(--raised); box-shadow: none; align-self: center; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.toolbar > .monthnav { align-self: center; }
+/* On Insights the month's name is a button that steps through month, three months and a year. */
+.monthname.spanbtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 6px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.monthname.spanbtn svg { color: var(--muted); }
+@media (hover: hover) { .monthname.spanbtn:hover { background: var(--raised); } }
 .toolbar .seg { flex: 1 1 280px; max-width: 520px; }
 /* Insights has five tabs. Where they are narrow the last one reads "Subs" and the type is a size down. */
 #insight-tabs { max-width: 600px; }
@@ -418,6 +423,7 @@ button.strip { width: 100%; border: 0; color: inherit; font: inherit; font-size:
 .morebtn[aria-expanded="true"] svg { transform: rotate(180deg); }
 .donut { position: relative; width: 132px; height: 132px; flex: none; }
 .donut .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.donut .center .num.long { font-size: 14px; letter-spacing: -0.02em; }
 .donut circle { transition: stroke-width 0.25s var(--ease), opacity 0.25s; }
 .columns { display: grid; gap: 6px; align-items: end; }
 .columns.fill { flex: 1; align-items: stretch; }
@@ -446,6 +452,18 @@ button.col:hover .colbar i { background: var(--dim); }
 button.col.on:hover .colbar i { background: var(--text); }
 .heat { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
 .heathead { font-size: 11px; color: var(--dim); text-align: center; }
+/* Many days: a column a week, Monday at the top. Squares stop growing at 22px. */
+.weekheat { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: calc(var(--weeks) * 26px); --gap: 4px; }
+.weekheat.dense { --gap: 2px; }
+.weekmonths { display: grid; grid-template-columns: repeat(var(--weeks), minmax(0, 1fr)); gap: var(--gap); font-size: 11px; color: var(--dim); }
+.weekmonths span { grid-row: 1; white-space: nowrap; overflow: visible; min-width: 0; }
+.weekgrid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-template-columns: repeat(var(--weeks), minmax(0, 1fr)); gap: var(--gap); touch-action: pan-y; }
+.wcell { aspect-ratio: 1; min-width: 0; padding: 0; border: 0; border-radius: 5px; background: var(--raised); cursor: pointer; }
+.weekheat.dense .wcell { border-radius: 2px; }
+.wcell.l1 { background: var(--heat1); } .wcell.l2 { background: var(--heat2); } .wcell.l3 { background: var(--heat3); } .wcell.l4 { background: var(--heat4); }
+.wcell.lf { background: none; box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
+.wcell.on { box-shadow: 0 0 0 2px var(--text); position: relative; }
+.weekheat.dense .wcell.on { box-shadow: 0 0 0 1.5px var(--text); }
 .cell { aspect-ratio: 1; min-width: 0; border: 0; border-radius: 9px; background: var(--raised); color: var(--muted); font-size: 11px; display: flex; align-items: center; justify-content: center; padding: 0; transition: transform 0.15s var(--ease), box-shadow 0.2s; }
 .cell.l1 { background: var(--heat1); color: var(--text); }
 .cell.l2 { background: var(--heat2); color: var(--text); }

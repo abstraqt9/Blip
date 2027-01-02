@@ -3,7 +3,7 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, More, PairColumns, Heatmap, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, SubIcon, ico, iconed, isPic, hasIcon, firstIcon, DEFAULT_PIC } from './components.js';
+import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, More, PairColumns, Heatmap, WeekHeat, periodLabel, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, SubIcon, ico, iconed, isPic, hasIcon, firstIcon, DEFAULT_PIC } from './components.js';
 import { PICS } from './pack.js';
 import { Num, reduced, toast } from './motion.js';
 import { newDraft, WhenPicker } from './txsheet.js';
@@ -1014,6 +1014,9 @@ function PotSheet({ pot, onClose }) {
   const [f, setF] = useState(pot ? { name: pot.name, icon: pot.icon, account: pot.account, saved: String(Math.abs(pot.saved)), neg: pot.saved < 0, target: pot.target === '' ? '' : String(pot.target) }
     : { name: '', icon: DEFAULT_PIC.pot, account: holders[0] ? holders[0].id : '', saved: '', neg: false, target: '' });
   const [error, setError] = useState('');
+  // What a pot is for, its icon, its account and its target are set once. On a pot that exists
+  // they stay folded behind its header, so the sheet opens on the amount set aside.
+  const [editing, setEditing] = useState(!pot);
   const acc = S.account(f.account);
   // The amount is typed without a sign (a phone's number pad has no minus) and a switch says
   // whether the pot is below zero. Below zero it sets nothing aside, so it cannot fall short.
@@ -1031,16 +1034,23 @@ function PotSheet({ pot, onClose }) {
   };
   return html`<${Sheet} title=${pot ? 'Pot' : 'New pot'} onClose=${onClose}>
     <form class="form" onSubmit=${save}>
+      ${pot && html`<button type="button" class="row detailrow" id="pot-edit" aria-expanded=${editing} onClick=${() => setEditing(!editing)}>
+        <${Glyph} row=${{ icon: f.icon }} fallback="wallet" /><span class="grow"><span class="title">${f.name.trim() || 'Unnamed'}</span><span class="meta">${acc ? 'Kept in ' + acc.name : 'No account'}${Number(f.target) > 0 && acc ? ' · target ' + F.money(Number(f.target), acc.currency, { whole: true }) : ''}</span></span>
+        <span class="meta">${editing ? 'Close' : 'Edit'}</span><span class=${'chev' + (editing ? ' open' : '')}><${Icon} name="down" size=${16} stroke=${2} /></span></button>`}
+      ${editing && html`
       <label for="pot-name">What it is for</label>
       <input id="pot-name" type="text" value=${f.name} placeholder="e.g. Guitar" onInput=${(e) => setF({ ...f, name: e.target.value })} />
       <span class="formlabel">Icon</span>
       <${IconChoices} value=${f.icon} onPick=${(icon) => setF({ ...f, icon })} first="accounts" />
       <span class="formlabel">Kept in</span>
       <${Select} id="pot-acc" label="Account" value=${f.account} onChange=${(account) => setF({ ...f, account })} options=${holders.map((a) => [a.id, iconed(a.icon, a.name)])} />
-      <div class="pair">
+      ${pot && html`<label for="pot-target">Target (optional)</label><input id="pot-target" type="number" inputmode="decimal" min="0" step="any" value=${f.target} placeholder="20000" onInput=${(e) => setF({ ...f, target: e.target.value })} />`}
+      `}
+      ${pot ? html`<label for="pot-saved">${f.neg ? 'Below zero by' : 'Set aside now'}</label><input id="pot-saved" type="number" inputmode="decimal" min="0" step="any" value=${f.saved} placeholder="5000" onInput=${(e) => setF({ ...f, saved: e.target.value })} />`
+      : html`<div class="pair">
         <div class="stack"><label for="pot-saved">${f.neg ? 'Below zero by' : 'Set aside now'}</label><input id="pot-saved" type="number" inputmode="decimal" min="0" step="any" value=${f.saved} placeholder="5000" onInput=${(e) => setF({ ...f, saved: e.target.value })} /></div>
         <div class="stack"><label for="pot-target">Target (optional)</label><input id="pot-target" type="number" inputmode="decimal" min="0" step="any" value=${f.target} placeholder="20000" onInput=${(e) => setF({ ...f, target: e.target.value })} /></div>
-      </div>
+      </div>`}
       <button type="button" class="more plain potneg" id="pot-neg" role="switch" aria-checked=${f.neg} onClick=${() => setF({ ...f, neg: !f.neg })}>${f.neg ? 'Below zero · set money aside instead' : 'The pot is below zero?'}</button>
       ${acc && html`<div class=${'strip quiet' + (free < 0 ? ' short' : '')}><span>Free in ${acc.name} after this</span><b class=${free < 0 ? 'warn' : 'pos'}>${F.money(free, acc.currency, { whole: true })}</b></div>`}
       <p class="meta">${f.neg ? 'More was taken from the pot than was put in. It sets nothing aside and frees nothing: the account still has only what it holds.' : 'The money does not move. It stays in the account and in your net worth; Blip just stops counting it as free to spend.'}</p>
@@ -1222,11 +1232,14 @@ function useCols() {
 
 export function Insights({ tab, ui }) {
   const [month, setMonth] = useState(S.currentMonth());
+  // Spending can be read for the month, the three months that end with it or the twelve that do.
+  // Budgets are monthly, so there the month's name is not a button.
+  const [span, setSpan] = useState(1);
   const tabs = [['insights', 'Spending', '#insights'], ['budgets', 'Budgets', '#budgets'], ['networth', 'Net worth', '#networth'], ['bundles', 'Bundles', '#bundles'], ['subs', html`<span class="mlong">Subscriptions</span><span class="mshort" aria-hidden="true">Subs</span>`, '#subs']];
   return html`<div class="view">
     <${Header} title="Insights" />
-    <div class="toolbar"><${Seg} id="insight-tabs" options=${tabs} value=${tab} />${(tab === 'insights' || tab === 'budgets') && html`<${MonthNav} month=${month} onChange=${setMonth} />`}</div>
-    ${tab === 'insights' && html`<${Spending} month=${month} setMonth=${setMonth} />`}
+    <div class="toolbar"><${Seg} id="insight-tabs" options=${tabs} value=${tab} />${tab === 'insights' && html`<${MonthNav} month=${month} onChange=${setMonth} span=${span} onSpan=${setSpan} />`}${tab === 'budgets' && html`<${MonthNav} month=${month} onChange=${setMonth} />`}</div>
+    ${tab === 'insights' && html`<${Spending} month=${month} setMonth=${setMonth} span=${span} setSpan=${setSpan} />`}
     ${tab === 'budgets' && html`<${Budgets} month=${month} ui=${ui} />`}
     ${tab === 'networth' && html`<${NetWorthTab} />`}
     ${tab === 'bundles' && html`<${BundlesTab} ui=${ui} />`}
@@ -1499,29 +1512,41 @@ function SubSheet({ sub, onClose, onSaved, onRemoved }) {
   <//>`;
 }
 
-function Spending({ month, setMonth }) {
+function Spending({ month, setMonth, span = 1, setSpan }) {
   const cols = useCols();
   const [open, setOpen] = useState('');
   const [day, setDay] = useState(S.today());
-  const stats = S.monthStats(month);
+  // `win` is the months being read: one, or the three or twelve that end with `month`.
+  const win = S.spanMonths(month, span), many = span > 1;
+  const stats = many ? S.spanStats(win) : S.monthStats(month);
   const cats = S.categories('expense').map((c) => ({ ...c, value: stats.byCat[c.id] || 0 })).filter((c) => c.value > 0).sort((a, b) => b.value - a.value);
   const months = [];
-  for (let i = 5; i >= 0; i--) { const m = S.shiftMonth(month, -i); months.push({ m, v: S.monthStats(m).spent }); }
-  const past = months.slice(0, 5).filter((x) => x.v > 0);
+  for (let i = Math.max(6, span) - 1; i >= 0; i--) { const m = S.shiftMonth(month, -i); months.push({ m, v: S.monthStats(m).spent }); }
+  const past = months.slice(0, -1).filter((x) => x.v > 0);
   const avg = past.length ? past.reduce((s, x) => s + x.v, 0) / past.length : 0;
-  const heat = S.monthDays(month);
-  const sel = heat.find((d) => d.day === day) || heat.find((d) => d.day === S.today()) || heat[0];
+  const isNowMonth = month === S.currentMonth();
+  const spanDays = isNowMonth ? new Date().getDate() : S.daysInMonth(month);
+  // Every day read: a month's calendar, or for a longer stretch each day from its first month
+  // (no earlier than the first entry) to the end of `month`, or today.
+  const lastDay = `${month}-${String(spanDays).padStart(2, '0')}`;
+  const firstOf = win[0] + '-01', fromDay = firstOf < S.firstDay() && S.firstDay() <= lastDay ? S.firstDay() : firstOf;
+  const heat = many ? S.daysBetween(fromDay, lastDay) : S.monthDays(month);
+  const sel = heat.find((d) => d.day === day) || heat.find((d) => d.day === S.today()) || (many ? heat[heat.length - 1] : heat[0]);
   const selStats = S.dayStats(sel.day);
-  const wk = S.weekdayAverages();
+  const wk = many ? [0, 1, 2, 3, 4, 5, 6].map((w) => { const on = heat.filter((d) => S.weekdayOf(d.day) === w); return on.length ? on.reduce((t, d) => t + d.spent, 0) / on.length : 0; }) : S.weekdayAverages();
   const wkTop = wk.indexOf(Math.max(...wk));
   const [wkPick, setWkAt] = useState(null);
   const wkAt = wkPick == null ? wkTop : wkPick;
-  const parts = S.dayparts(month);
-  const isNowMonth = month === S.currentMonth();
-  const spanDays = isNowMonth ? new Date().getDate() : S.daysInMonth(month);
-  const prevSame = S.statsThrough(S.shiftMonth(month, -1), spanDays).spent;
-  const notes = S.topNotes(month, 4);
+  const parts = S.dayparts(many ? win : month);
+  // Like for like: the month before through the same day, or the stretch of the same length
+  // before this one, its last month through the same day.
+  const before = S.spanMonths(S.shiftMonth(month, -span), span);
+  // A stretch that begins before the first entry is not a whole one, so it is not compared with.
+  const prevSame = many && before[0] + '-01' < S.firstDay() ? 0 : before.slice(0, -1).reduce((t, m) => t + S.monthStats(m).spent, 0) + S.statsThrough(before[before.length - 1], spanDays).spent;
+  const perDay = stats.spent / (many ? heat.length : spanDays);
+  const notes = S.topNotes(many ? win : month, 4);
   const noteMax = notes.length ? notes[0].total : 1;
+  const period = many ? (span === 3 ? 'these three months' : 'these twelve months') : F.monthLabel(month);
   // The sub-categories (or categories with none) that count as wants by default, largest first.
   const wants = Object.entries(stats.bySub).map(([k, value]) => { const [c, sub] = k.split('/'); const row = (sub && S.subcategory(c, sub)) || S.category(c); return { name: row ? row.name : 'Other', value, cls: S.defaultClass(c, sub) }; })
     .filter((w) => w.cls === 'want' && w.value > 0).sort((a, b) => b.value - a.value).slice(0, 3);
@@ -1529,16 +1554,16 @@ function Spending({ month, setMonth }) {
       <div class="charttop">
         <${Donut} parts=${cats.map((c) => ({ id: c.id, name: c.name, value: c.value, color: c.color }))} total=${stats.spent} label="Spent" active=${open} />
         <div class="chartstats">
-          <div class="stack"><span class="meta">Against ${F.monthShort(S.shiftMonth(month, -1))}, same days</span><span class="strong lg">${prevSame > 0 ? F.rupees(stats.spent - prevSame, { sign: 'always' }) : '–'}</span></div>
-          <div class="stack"><span class="meta">A day, on average</span><span class="strong lg">${F.rupees(stats.spent / spanDays)}</span></div>
+          <div class="stack"><span class="meta">${many ? `Against the ${span === 3 ? '3 months' : 'year'} before` : `Against ${F.monthShort(S.shiftMonth(month, -1))}, same days`}</span><span class="strong lg">${prevSame > 0 ? F.rupees(stats.spent - prevSame, { sign: 'always' }) : '–'}</span></div>
+          <div class="stack"><span class="meta">A day, on average</span><span class="strong lg">${F.rupees(perDay)}</span></div>
           <div class="stack"><span class="meta">Biggest slice</span><span class="strong lg">${cats.length ? `${cats[0].name} · ${F.percent(cats[0].value / stats.spent)}` : '–'}</span></div>
         </div>
       </div>
-      <div class="between"><span class="meta">Six months · tap a bar to open that month</span><span class="meta">${avg ? 'avg ' + F.compactRupees(avg) : ''}</span></div>
-      <${Columns} fill items=${months.map((x) => ({ label: F.monthShort(x.m), name: F.monthLabel(x.m), value: x.v }))} on=${5} pick=${(i) => setMonth(months[i].m)} height=${84} />
+      <div class="between"><span class="meta">${months.length > 6 ? 'Twelve months · tap a bar to open it' : 'Six months · tap a bar to open that month'}</span><span class="meta">${avg ? 'avg ' + F.compactRupees(avg) : ''}</span></div>
+      <${Columns} fill items=${months.map((x) => ({ label: months.length > 6 ? F.monthShort(x.m).slice(0, 1) : F.monthShort(x.m), name: F.monthLabel(x.m), value: x.v }))} on=${many ? months.map((_, i) => i).slice(-span) : months.length - 1} pick=${(i) => { setMonth(months[i].m); if (many && setSpan) setSpan(1); }} height=${84} />
     </section>`;
   const listCard = html`<section class="elastic card list">
-      ${cats.length === 0 && html`<p class="empty">No spending recorded in ${F.monthLabel(month)}.</p>`}
+      ${cats.length === 0 && html`<p class="empty">No spending recorded in ${period}.</p>`}
       ${cats.map((c) => {
         const subs = S.subcategories(c.id).map((s) => ({ ...s, value: stats.bySub[c.id + '/' + s.id] || 0 })).filter((s) => s.value > 0).sort((a, b) => b.value - a.value);
         const direct = stats.bySub[c.id + '/'] || 0;
@@ -1566,11 +1591,11 @@ function Spending({ month, setMonth }) {
     </section>`;
   const dayCard = html`<section class="card">
       <${CardHead} title="Day by day" />
-      <${Heatmap} days=${heat} selected=${sel.day} onSelect=${setDay} />
-      <p class="readline"><span class="strong">${F.dayLong(sel.day)}</span><span>${F.rupees(selStats.spent)} · ${F.count(selStats.count, 'expense')}</span></p>
+      ${many ? html`<${WeekHeat} days=${heat} selected=${sel.day} onSelect=${setDay} />` : html`<${Heatmap} days=${heat} selected=${sel.day} onSelect=${setDay} />`}
+      <p class="readline"><span class="strong">${F.dayLong(sel.day)}${many ? ' ' + sel.day.slice(0, 4) : ''}</span><span>${F.rupees(selStats.spent)} · ${F.count(selStats.count, 'expense')}</span></p>
     </section>`;
   const weekdayCard = html`<section class="elastic card">
-      <${CardHead} title="By weekday"><span class="meta">average, last 12 weeks</span><//>
+      <${CardHead} title="By weekday"><span class="meta">${many ? 'average over the period' : 'average, last 12 weeks'}</span><//>
       <${Columns} fill items=${wk.map((v, i) => ({ label: F.WEEKDAYS[i], name: F.WEEKDAYS[i], value: v }))} on=${wkAt} pick=${setWkAt} height=${96} />
       <p class="readline"><span class="strong">${F.WEEKDAYS[wkAt]}s${wkAt === wkTop ? ' cost most' : ''}</span><span>${F.rupees(wk[wkAt])} on average${wkAt !== wkTop && wk[wkTop] > 0 ? ` · ${F.percent(wk[wkAt] / wk[wkTop])} of ${F.WEEKDAYS[wkTop]}s` : ''}</span></p>
     </section>`;
@@ -1584,12 +1609,12 @@ function Spending({ month, setMonth }) {
   const notesCard = html`<section class="card">
       <${CardHead} title="What it went on"><span class="meta">by note</span><//>
       <div class="rows">
-        ${notes.length === 0 && html`<p class="meta">Nothing yet this month.</p>`}
+        ${notes.length === 0 && html`<p class="meta">${many ? 'Nothing in this period.' : 'Nothing yet this month.'}</p>`}
         ${notes.map((x) => html`<div class="meter"><span class="between"><span class="title">${x.label}</span><span class="title">${F.rupees(x.total)}</span></span>
           <${Bar} used=${x.total} total=${noteMax} color=${x.color || 'var(--text)'} /><span class="meta">${F.count(x.count, 'time')}</span></div>`)}
       </div>
     </section>`;
-  return html`<${Stack} cols=${cols} cards=${[['chart', chartCard, 380], ['list', listCard, 450], ['needs', needsCard, 200], ['day', dayCard, 320], ['weekday', weekdayCard, 215], ['time', timeCard, 330], ['notes', notesCard, 330]]} />`;
+  return html`<${Stack} cols=${cols} cards=${[['chart', chartCard, 380], ['list', listCard, 450], ['needs', needsCard, 200], ['day', dayCard, many ? 230 : 320], ['weekday', weekdayCard, 215], ['time', timeCard, 330], ['notes', notesCard, 330]]} />`;
 }
 
 // The month's plan: one total, the pace against it, and the limits set inside it. A limit on one

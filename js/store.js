@@ -1051,6 +1051,30 @@ export function monthStats(month) {
   });
 }
 
+// The `n` months that end with `month`, oldest first.
+export const spanMonths = (month, n) => Array.from({ length: n }, (_, i) => shiftMonth(month, i - n + 1));
+// monthStats added up over several months: what Insights reads for three months or a year.
+export function spanStats(months) {
+  return cached('span:' + months.join(','), () => {
+    const out = { spent: 0, count: 0, byCat: {}, bySub: {}, byClass: { need: 0, want: 0, '': 0 } };
+    for (const m of months) {
+      const x = monthStats(m);
+      out.spent += x.spent; out.count += x.count;
+      for (const k of Object.keys(x.byCat)) out.byCat[k] = (out.byCat[k] || 0) + x.byCat[k];
+      for (const k of Object.keys(x.bySub)) out.bySub[k] = (out.bySub[k] || 0) + x.bySub[k];
+      for (const k of Object.keys(x.byClass)) out.byClass[k] += x.byClass[k];
+    }
+    return out;
+  });
+}
+// The day of the earliest entry, or today when there is none.
+export function firstDay() {
+  return cached('firstday', () => transactions().reduce((min, t) => { const d = dayKey(t.ts); return d < min ? d : min; }, today()));
+}
+// Several months may be given where one is expected, as a list.
+const monthSet = (m) => new Set(Array.isArray(m) ? m : [m]);
+const monthsKey = (m) => (Array.isArray(m) ? m.join(',') : m);
+
 // The same sums over any stretch of days (both ends included), with its largest expense.
 export function rangeStats(from, to) {
   return cached(`range:${from}:${to}`, () => {
@@ -1168,9 +1192,10 @@ export function weekdayAverages(span = 84) {
   return sums.map((s, i) => (counts[i] ? s / counts[i] : 0));
 }
 
-// Spending in a month split by the time of day it happened.
+// Spending in a month (or a list of months) split by the time of day it happened.
 export function dayparts(month) {
-  return cached('parts:' + month, () => {
+  return cached('parts:' + monthsKey(month), () => {
+    const has = monthSet(month);
     const parts = [
       { label: 'Morning', hint: '5am to noon', from: 5, to: 12, total: 0, count: 0 },
       { label: 'Afternoon', hint: 'noon to 5pm', from: 12, to: 17, total: 0, count: 0 },
@@ -1178,7 +1203,7 @@ export function dayparts(month) {
       { label: 'Night', hint: '10pm to 5am', from: 22, to: 29, total: 0, count: 0 },
     ];
     for (const t of transactions()) {
-      if (t.type !== 'expense' || monthKey(t.ts) !== month) continue;
+      if (t.type !== 'expense' || !has.has(monthKey(t.ts))) continue;
       let h = Number(t.ts.slice(11, 13)); if (h < 5) h += 24;
       const p = parts.find((x) => h >= x.from && h < x.to);
       p.total += toInr(t.amount, t.currency, dayKey(t.ts)); p.count++;
@@ -1254,10 +1279,10 @@ export function scopedByDay(scope, from, to) {
 
 // What the money went on, grouped by the note written on each expense.
 export function topNotes(month, n = 5) {
-  return cached(`notes:${month}:${n}`, () => {
-    const m = new Map();
+  return cached(`notes:${monthsKey(month)}:${n}`, () => {
+    const m = new Map(), has = monthSet(month);
     for (const t of transactions()) {
-      if (t.type !== 'expense' || monthKey(t.ts) !== month) continue;
+      if (t.type !== 'expense' || !has.has(monthKey(t.ts))) continue;
       const c = category(t.category);
       const label = t.note || (c ? c.name : 'Other');
       const e = m.get(label) || { label, total: 0, count: 0, color: c ? c.color : '' };

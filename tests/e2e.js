@@ -594,6 +594,11 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(/−₹3,000/.test(negRow) && /Below zero/.test(negRow), 'and is listed with its minus: ' + negRow);
   await p.click('.potrow:has-text("Test jar")');
   check((await p.inputValue('#pot-saved')) === '3000' && (await p.getAttribute('#pot-neg', 'aria-checked')) === 'true', 'opened again, it shows the amount and that it is below zero');
+  check((await p.locator('#pot-name').count()) === 0 && (await p.locator('.sheet .picgrid').count()) === 0 && (await p.locator('#pot-target').count()) === 0 && /Test jar/.test(await p.textContent('#pot-edit')) && /Edit/.test(await p.textContent('#pot-edit')),
+    'a pot that exists opens on its amount, with what it is for, its icon, account and target folded behind Edit');
+  await p.click('#pot-edit');
+  check((await p.inputValue('#pot-name')) === 'Test jar' && (await p.locator('.sheet .picgrid').count()) === 1 && (await p.locator('#pot-target').count()) === 1, 'and Edit unfolds them');
+  await p.click('#pot-edit');
   await p.click('#pot-neg'); await p.click('.sheet button[type="submit"]'); await p.waitForTimeout(150);
   check((await p.evaluate(async () => { const S = await import('./js/store.js'); return S.pots().find((x) => x.name === 'Test jar').saved === 3000 && S.potted('main-savings'); })) === beforeNeg.potted + 3000, 'switched back, the same amount is set aside again');
   await p.click('.potrow:has-text("Test jar")');
@@ -1005,6 +1010,30 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   const nwPlot = await p.locator('#nw-trend .plot').boundingBox(); await p.mouse.move(nwPlot.x + nwPlot.width * 0.4, nwPlot.y + nwPlot.height / 2); await p.mouse.move(nwPlot.x + nwPlot.width * 0.41, nwPlot.y + nwPlot.height / 2); await p.waitForTimeout(200);
   const trendRead = await p.textContent('#nw-trend .between'); await p.mouse.move(5, 5); await p.waitForTimeout(100);
   check(/₹/.test(trendRead) && !/Past 3 months/.test(trendRead) && /Past 3 months/.test(await p.textContent('#nw-trend .between')), 'pointing at a day reads its net worth, and moving away returns to the three months: ' + trendRead);
+  await p.setViewportSize({ width: 390, height: 844 });
+
+  // Insights: Spending can be read for the month, the three months that end with it, or twelve.
+  await p.setViewportSize({ width: 1172, height: 900 }); await p.goto(base + '#insights'); await p.waitForSelector('#span-pick');
+  const pillLevel = await p.evaluate(() => { const mid = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return (r.top + r.bottom) / 2; }; return Math.abs(mid('#insight-tabs') - mid('.toolbar .monthnav')); });
+  check(pillLevel < 1.5, 'the month control sits level with the tabs: ' + pillLevel);
+  const sumOf = (n) => p.evaluate(async (k) => { const S = await import('./js/store.js'); return Math.round(S.spanMonths(S.currentMonth(), k).reduce((t, m) => t + S.monthStats(m).spent, 0)); }, n);
+  const ringNow = async () => (await p.textContent('.donut .center .num')).replace(/[^0-9]/g, '');
+  const spanSeen = [(await p.textContent('#span-pick')).trim()];
+  await p.click('#span-pick'); await p.waitForTimeout(150); spanSeen.push((await p.textContent('#span-pick')).trim());
+  const ring3 = await ringNow(), want3 = await sumOf(3), grid3 = await p.locator('.weekheat .wcell').count(), cal3 = await p.locator('.heat').count();
+  const head3 = await p.textContent('.chartstats');
+  await p.click('#span-pick'); await p.waitForTimeout(150); spanSeen.push((await p.textContent('#span-pick')).trim());
+  const ring12 = await ringNow(), want12 = await sumOf(12), bars12 = await p.locator('.chartcard .columns .col').count();
+  check(spanSeen.join(' > ') === 'December 2026 > 3 months to Dec 2026 > Year to Dec 2026', 'the month\'s name steps through three months and a year: ' + spanSeen.join(' > '));
+  check(ring3 === String(want3) && grid3 > 70 && cal3 === 0 && /Against the 3 months before/.test(head3), 'three months adds the three up, compares with the three before and shows every day as a grid of weeks: ' + JSON.stringify([ring3, want3, grid3]));
+  check(ring12 === String(want12) && bars12 === 12, 'a year adds up twelve and shows twelve bars: ' + JSON.stringify([ring12, want12, bars12]));
+  const cell = await p.locator('.weekheat .wcell:not([disabled])').nth(40).boundingBox(); await p.locator('.weekheat').scrollIntoViewIfNeeded();
+  const cellDay = await p.locator('.weekheat .wcell:not([disabled])').nth(40).getAttribute('data-day'); await p.locator('.weekheat .wcell:not([disabled])').nth(40).hover(); await p.waitForTimeout(100);
+  check((await p.locator('.weekheat .wcell.on').getAttribute('data-day')) === cellDay, 'pointing at a day in the grid reads it');
+  await p.click('.chartcard .columns .col >> nth=5'); await p.waitForTimeout(150);
+  check(/^[A-Z][a-z]+ 2026$/.test((await p.textContent('#span-pick')).trim()) && (await p.locator('.heat').count()) === 1, 'tapping a bar opens that month on its own: ' + (await p.textContent('#span-pick')).trim());
+  await p.click('#insight-tabs a[href="#budgets"]'); await p.waitForTimeout(150);
+  check((await p.locator('#span-pick').count()) === 0 && (await p.locator('.toolbar .monthname').count()) === 1, 'Budgets stays by the month');
   await p.setViewportSize({ width: 390, height: 844 });
 
   // Keys: N for a new entry, 1 to 7 for the sections, and neither while a key means something else.

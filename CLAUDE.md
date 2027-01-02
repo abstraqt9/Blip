@@ -361,6 +361,18 @@ their MoneyThings workflow. Expect large changes.
   Its caption is a button that steps through six months, a year and a
   month (`TREND_SPANS`); Home always opens on three months, so the choice
   is not saved. A click or tap on the chart (not a drag) opens Net worth.
+- **Insights, Spending** reads one month, the three months that end with
+  it, or the twelve that do (`SPANS`). The month's name in the month
+  control is the button that steps through them, and the arrows always
+  move by one month, so the calendar year 2026 is "Year to Dec 2026". For
+  the longer spans the sums are `spanStats`, the calendar becomes a grid of
+  weeks (`WeekHeat`), the weekday averages are over the period, and the
+  comparison is with the stretch of the same length before (left blank
+  when that stretch starts before the first entry). Budgets are monthly, so
+  there the name is not a button.
+- **A pot's sheet**, for a pot that exists, opens on the amount set aside;
+  what it is for, its icon, its account and its target are folded behind
+  its header, as on a category and an account.
 - **A category's sheet** opens, for a category that exists, on its header
   (picture, name, need or want, entries), its sub-categories, its
   transactions and hiding. Name, icon, colour, need or want and the budget

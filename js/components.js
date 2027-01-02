@@ -235,11 +235,17 @@ export function Seg({ options, value, onPick, small, tabs, id }) {
   </div>`;
 }
 
-export function MonthNav({ month, onChange }) {
+// The spans Insights can read, in the order a click on the month's name takes them: the month,
+// the three months that end with it, the twelve that end with it.
+export const SPANS = [1, 3, 12];
+export const periodLabel = (month, span) => (span === 1 ? F.monthLabel(month) : `${span === 3 ? '3 months' : 'Year'} to ${F.monthShort(month)} ${month.slice(0, 4)}`);
+// With `onSpan` the month's name is a button that steps through SPANS.
+export function MonthNav({ month, onChange, span = 1, onSpan = null }) {
   const atNow = month >= S.currentMonth();
   return html`<div class="monthnav">
     <button type="button" class="iconbtn ghost sm" aria-label="Previous month" onClick=${() => onChange(S.shiftMonth(month, -1))}><${Icon} name="left" size=${18} stroke=${2} /></button>
-    <span class="monthname" key=${month}><span class="mlong">${F.monthLabel(month)}</span><span class="mshort" aria-hidden="true">${F.monthShort(month)} ${month.slice(0, 4)}</span></span>
+    ${onSpan ? html`<button type="button" class="monthname spanbtn" id="span-pick" key=${month + span} title="Month, three months or a year" onClick=${() => onSpan(SPANS[(SPANS.indexOf(span) + 1) % SPANS.length])}>${periodLabel(month, span)}<${Icon} name="sort" size=${13} stroke=${2} /></button>`
+      : html`<span class="monthname" key=${month}><span class="mlong">${F.monthLabel(month)}</span><span class="mshort" aria-hidden="true">${F.monthShort(month)} ${month.slice(0, 4)}</span></span>`}
     <button type="button" class="iconbtn ghost sm" aria-label="Next month" disabled=${atNow} onClick=${() => onChange(S.shiftMonth(month, 1))}><${Icon} name="right" size=${18} stroke=${2} /></button>
     ${!atNow && html`<button type="button" class="nowbtn" aria-label="This month" title="This month" onClick=${() => onChange(S.currentMonth())}><${Icon} name="undo" size=${15} stroke=${2} /><span>This month</span></button>`}
   </div>`;
@@ -292,7 +298,7 @@ export function Donut({ parts, total, label, active }) {
         })}
       </g>
     </svg>
-    <div class="center"><span class="meta">${label}</span><span class="num">${F.rupees(total)}</span></div>
+    <div class="center"><span class="meta">${label}</span><span class=${'num' + (F.rupees(total).length > 7 ? ' long' : '')}>${F.rupees(total)}</span></div>
   </div>`;
 }
 
@@ -326,9 +332,10 @@ export function Columns({ items, on, pick, height = 84, label, fill, soft }) {
     ${items.map((x, i) => {
       const bar = html`<span class="colbar" style=${fill ? { minHeight: height + 'px' } : { height: height + 'px' }}><i style=${{ height: Math.max(3, tall(x.value) * 100) + '%', animationDelay: i * 35 + 'ms' }}></i></span><span class="collabel">${x.label}</span>
         <span class=${'coltip' + (i >= items.length / 2 ? ' right' : '')} aria-hidden="true">${x.name || x.label} · ${F.rupees(x.value)}</span>`;
-      const cls = 'col' + (on === i ? ' on' : '') + (x.dim ? ' dim' : '');
+      const isOn = Array.isArray(on) ? on.includes(i) : on === i;
+      const cls = 'col' + (isOn ? ' on' : '') + (x.dim ? ' dim' : '');
       return pick
-        ? html`<button type="button" class=${cls} aria-pressed=${on === i} aria-label=${`${x.name || x.label}: ${F.rupees(x.value)}`} onClick=${() => pick(i)}>${bar}</button>`
+        ? html`<button type="button" class=${cls} aria-pressed=${isOn} aria-label=${`${x.name || x.label}: ${F.rupees(x.value)}`} onClick=${() => pick(i)}>${bar}</button>`
         : html`<div class=${cls}>${bar}</div>`;
     })}
   </div>`;
@@ -359,6 +366,27 @@ export function Heatmap({ days, selected, onSelect }) {
     ${days.map((d, i) => html`<button type="button" class=${`cell l${level(d)}` + (d.day === today ? ' today' : '') + (d.day === selected ? ' on' : '')} disabled=${d.future}
       aria-pressed=${d.day === selected} aria-label=${`${F.dayLong(d.day)}: ${d.future ? 'not yet' : F.rupees(d.spent)}`} style=${{ animationDelay: i * 14 + 'ms' }}
       onClick=${() => onSelect(d.day)}>${Number(d.day.slice(8))}</button>`)}
+  </div>`;
+}
+
+// Many days at once: a column for each week, Monday at the top, each day a small square shaded
+// by what was spent on it. Pointing at or dragging over a square reads that day. The shading
+// follows the square root of the amount, so one very large day does not wash out the rest.
+export function WeekHeat({ days, selected, onSelect }) {
+  const max = Math.max(...days.map((d) => d.spent), 1);
+  const lead = S.weekdayOf(days[0].day);
+  const weeks = Math.ceil((lead + days.length) / 7);
+  const level = (d) => (d.future ? 'f' : d.spent <= 0 ? 0 : Math.min(4, 1 + Math.floor(Math.sqrt(d.spent / max) * 3.999)));
+  const read = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY); if (el && el.dataset && el.dataset.day) onSelect(el.dataset.day); };
+  const starts = days.map((d, i) => (d.day.slice(8) === '01' || i === 0 ? { at: Math.floor((lead + i) / 7), name: F.monthShort(d.day.slice(0, 7)) } : null)).filter(Boolean)
+    .filter((m, i, all) => i === all.length - 1 || all[i + 1].at - m.at >= (weeks > 30 ? 3 : 1));
+  return html`<div class=${'weekheat' + (weeks > 30 ? ' dense' : '')} style=${{ '--weeks': weeks }}>
+    <div class="weekmonths" aria-hidden="true">${starts.map((m) => html`<span style=${{ gridColumn: m.at + 1 }}>${m.name}</span>`)}</div>
+    <div class="weekgrid" onPointerDown=${read} onPointerMove=${read}>
+      ${Array.from({ length: lead }, () => html`<span></span>`)}
+      ${days.map((d) => html`<button type="button" class=${`wcell l${level(d)}` + (d.day === selected ? ' on' : '')} data-day=${d.day} disabled=${d.future}
+        aria-pressed=${d.day === selected} aria-label=${`${F.dayLong(d.day)}: ${d.future ? 'not yet' : F.rupees(d.spent)}`} onClick=${() => onSelect(d.day)}></button>`)}
+    </div>
   </div>`;
 }
 
