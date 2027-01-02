@@ -1014,6 +1014,10 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
 
   // Insights: Spending can be read for the month, the three months that end with it, or its year.
   await p.setViewportSize({ width: 1172, height: 900 }); await p.goto(base + '#insights'); await p.waitForSelector('#span-pick');
+  const monthCal = await p.evaluate(() => { const cells = [...document.querySelectorAll('.heat .cell')]; const r = cells[10].getBoundingClientRect();
+    const bg = (q) => { const e = document.querySelector(q); return e ? getComputedStyle(e).backgroundColor : ''; };
+    return { n: cells.length, square: Math.abs(r.width - r.height) < 1.5 && r.width > 24, plain: bg('.heat .cell.l0'), spent: bg('.heat .cell.l4'), dashed: getComputedStyle(document.querySelector('.heat .cell.lf')).borderTopStyle }; });
+  check(monthCal.n === 31 && monthCal.square && monthCal.spent && monthCal.spent !== monthCal.plain && monthCal.dashed === 'dashed', 'the month\'s calendar has square days, shaded by what was spent, with days to come dashed: ' + JSON.stringify(monthCal));
   const pillLevel = await p.evaluate(() => { const mid = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return (r.top + r.bottom) / 2; }; return Math.abs(mid('#insight-tabs') - mid('.toolbar .monthnav')); });
   check(pillLevel < 1.5, 'the month control sits level with the tabs: ' + pillLevel);
   const sumOf = (n) => p.evaluate(async (k) => { const S = await import('./js/store.js'); return Math.round(S.spanMonths(S.currentMonth(), k).reduce((t, m) => t + S.monthStats(m).spent, 0)); }, n);

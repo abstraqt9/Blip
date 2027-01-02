@@ -323,6 +323,7 @@ a.more:hover { color: var(--text); }
 .monthname.spanbtn svg { color: var(--dim); transition: color 0.15s; }
 @media (hover: hover) { .monthname.spanbtn:hover svg { color: var(--text); } }
 .monthnav .backnow { color: var(--muted); }
+.toolbar .seg { flex: 1 1 280px; max-width: 520px; }
 /* Insights has five tabs. Where they are narrow the last one reads "Subs" and the type is a size down. */
 #insight-tabs { max-width: 600px; }
 #insight-tabs > * { white-space: nowrap; }
@@ -455,6 +456,15 @@ button.col:hover .colbar i { background: var(--dim); }
 button.col.on:hover .colbar i { background: var(--text); }
 .heat { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
 .heathead { font-size: 11px; color: var(--dim); text-align: center; }
+.cell { aspect-ratio: 1; min-width: 0; border: 0; border-radius: 9px; background: var(--raised); color: var(--muted); font-size: 11px; display: flex; align-items: center; justify-content: center; padding: 0; transition: transform 0.15s var(--ease), box-shadow 0.2s; }
+.cell.l1 { background: var(--heat1); color: var(--text); }
+.cell.l2 { background: var(--heat2); color: var(--text); }
+.cell.l3 { background: var(--heat3); color: var(--heat-ink); }
+.cell.l4 { background: var(--heat4); color: var(--heat-ink); font-weight: 600; }
+.cell.lf { background: none; border: 1px dashed var(--line); color: var(--dim); cursor: default; }
+.cell.today { box-shadow: 0 0 0 2px var(--usd); }
+.cell.on { box-shadow: 0 0 0 2px var(--text); }
+.cell:not(.lf):active { transform: scale(0.9); }
 /* Several months, each a small calendar six weeks deep: three in a row, or four in a row for a year. */
 .minimonths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; touch-action: pan-y; }
 .minimonths.year { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 16px; }
