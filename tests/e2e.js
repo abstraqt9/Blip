@@ -975,6 +975,20 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.click('.fab'); await p.click('.row.tx >> nth=0').catch(() => {});
   await p.keyboard.press('Escape');
 
+  // Home's net worth card: where it is wide the last three months are drawn beside the figures.
+  const nwShape = async (w) => { await p.setViewportSize({ width: w, height: 900 }); await p.goto(base + '#home'); await p.waitForSelector('.nwcard');
+    return p.evaluate(() => { const vis = (q) => { const e = document.querySelector(q); return !!e && e.getBoundingClientRect().width > 0; };
+      const s = document.querySelector('.nwside').getBoundingClientRect(), t = document.querySelector('#nw-trend').getBoundingClientRect();
+      return { chart: vis('#nw-trend .plot'), spark: vis('.nwcard .spark'), beside: t.width > 0 && t.left >= s.right && t.width > s.width, fits: document.documentElement.scrollWidth <= window.innerWidth }; }); };
+  const nwWide = await nwShape(1172), nwPhone = await nwShape(390);
+  check(nwWide.chart && !nwWide.spark && nwWide.beside && nwWide.fits, 'on a wide screen the net worth card draws three months beside the figures, the larger share of the card: ' + JSON.stringify(nwWide));
+  check(!nwPhone.chart && nwPhone.spark && nwPhone.fits, 'on a phone it keeps the small line by the figure: ' + JSON.stringify(nwPhone));
+  await p.setViewportSize({ width: 1172, height: 900 }); await p.goto(base + '#home'); await p.waitForSelector('#nw-trend .plot'); await p.locator('#nw-trend .plot').scrollIntoViewIfNeeded(); await p.waitForTimeout(700);
+  const nwPlot = await p.locator('#nw-trend .plot').boundingBox(); await p.mouse.move(nwPlot.x + nwPlot.width * 0.4, nwPlot.y + nwPlot.height / 2); await p.mouse.move(nwPlot.x + nwPlot.width * 0.41, nwPlot.y + nwPlot.height / 2); await p.waitForTimeout(200);
+  const trendRead = await p.textContent('#nw-trend .between'); await p.mouse.move(5, 5); await p.waitForTimeout(100);
+  check(/₹/.test(trendRead) && !/Past 3 months/.test(trendRead) && /Past 3 months/.test(await p.textContent('#nw-trend .between')), 'pointing at a day reads its net worth, and moving away returns to the three months: ' + trendRead);
+  await p.setViewportSize({ width: 390, height: 844 });
+
   // Keys: N for a new entry, 1 to 7 for the sections, and neither while a key means something else.
   const routeNow = () => p.evaluate(() => location.hash);
   await p.goto(base + '#home'); await p.waitForSelector('h1');

@@ -331,6 +331,16 @@ a.more:hover { color: var(--text); }
 .tl span:last-child { color: var(--text); }
 
 /* ---- home ---- */
+/* Net worth on Home. Where the card is wide the figures keep to the left and the last three
+   months are drawn beside them; where it is narrow there is only the small line by the figure. */
+.nwcard { container-type: inline-size; }
+.nwgrid, .nwside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.nwtrend { display: none; }
+@container (min-width: 590px) {
+  .nwgrid { display: grid; grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr); gap: 32px; align-items: start; }
+  .nwtrend { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .nwside .spark { display: none; }
+}
 .splitbar { display: flex; height: 6px; gap: 3px; }
 .splitbar span { border-radius: 3px; min-width: 6px; }
 .strip { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; background: var(--raised); border-radius: 14px; font-size: 13px; }

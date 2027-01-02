@@ -341,6 +341,10 @@ export function Home({ ui }) {
   const [goalSheet, setGoalSheet] = useState(null);   // null, 'new', or a goal
   const nw = S.netWorth();
   const series = S.netWorthSeries(12);
+  // The trend beside the figure where the card is wide enough: every day of the last three months.
+  const [trendAt, setTrendAt] = useState(null);
+  const trend = S.netWorthDaily().filter((q) => q.day >= S.addDays(today, -91));
+  const trendDay = trend.length > 1 ? trend[trendAt == null ? trend.length - 1 : Math.min(trendAt, trend.length - 1)] : null;
   const month = S.currentMonth();
   const monthName = F.monthLabel(month).split(' ')[0];
   const stats = S.monthStats(month);
@@ -448,7 +452,8 @@ export function Home({ ui }) {
     <div class="dash">
       ${!empty && html`<${NoticeCard} ui=${ui} />`}
 
-      <section class="card big span2">
+      <section class="card big span2 nwcard"><div class="nwgrid">
+        <div class="nwside">
         <div class="split">
           <div class="stack">
             <a class="meta more" href="#networth">Net worth<${Icon} name="right" size=${14} stroke=${2} /></a>
@@ -463,7 +468,13 @@ export function Home({ ui }) {
           <div class="stack"><span class="meta"><i class="dot" style=${{ background: 'var(--usd)' }}></i>Held in USD</span><span class="strong lg">${F.money(nw.usd, 'USD')}</span>${S.hasRate() && html`<span class="meta dim">≈ ${F.rupees(nw.usdInInr)} at ${S.rateNow()}</span>`}</div>
         </div>
         <a class="strip" href="#people"><span>Owed to you <b>${F.rupees(nw.owedToYou)}</b></span><span>You owe <b class="warn">${F.rupees(nw.youOwe)}</b></span><${Icon} name="right" size=${16} stroke=${2} /></a>
-      </section>
+        </div>
+        ${trendDay && html`<div class="nwtrend" id="nw-trend">
+          <div class="between"><span class="meta">${trendAt == null ? 'Past 3 months' : F.dayLong(trendDay.day)}</span>
+            ${trendAt == null ? html`<span class=${'small ' + (trendDay.total - trend[0].total >= 0 ? 'pos' : 'warn')}>${F.rupees(trendDay.total - trend[0].total, { sign: 'always' })}</span>` : html`<span class="strong">${F.rupees(trendDay.total)}</span>`}</div>
+          <${ScrubChart} points=${trend.map((q) => ({ day: q.day, v: q.total }))} index=${trendAt} onScrub=${setTrendAt} height=${196} />
+        </div>`}
+      </div></section>
 
       ${!todayBelow && todayCard}
 

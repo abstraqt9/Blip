@@ -347,6 +347,12 @@ their MoneyThings workflow. Expect large changes.
   with an exact binomial test against all spending, and the bar is divided by
   the number of candidates tested. Do not replace it with a bare percentage
   threshold: with dozens of candidates that reports chance as habit.
+- **Home's net worth card** is two columns where the card itself is wide
+  enough (a container query, 590px of content): the figures keep to the
+  left two fifths and the last three months, day by day, are drawn on the
+  right with the same chart as the Net worth tab (the owner asked: the
+  INR and USD split "don't need to take up so much space"). Narrower, and
+  on a phone, it is the old card with the small line by the figure.
 - **Pots** set money aside inside a real account (`pots` tab). Nothing moves
   and net worth is unchanged; the account shows a free balance. A pot is one
   row edited in place, with no history, by the owner's choice of a "virtual"
