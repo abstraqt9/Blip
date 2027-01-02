@@ -153,6 +153,10 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(/Vet visits/.test(await p.textContent('.catcard:has-text("Pets")')) && /Need/.test(await p.textContent('.catcard:has-text("Pets") .cathead')), 'a category and a sub-category can be added, with a colour and need or want');
 
   await p.click('[aria-label="Edit Pets"]');
+  check((await p.locator('#cat-name').count()) === 0 && (await p.locator('.sheet .picgrid').count()) === 0 && (await p.locator('.sheet .swatch').count()) === 0 && (await p.locator('#cat-class').count()) === 0
+    && /Pets/.test(await p.textContent('#cat-edit')) && /Edit/.test(await p.textContent('#cat-edit')) && (await p.locator('.sheet .sublist').count()) === 1,
+    'a category opens on its sub-categories, with name, icon, colour and the rest folded behind Edit');
+  await p.click('#cat-edit');
   await p.click('.sheet [aria-label="Use the hobbies picture"]');
   await p.fill('#cat-sub', 'Food and treats'); await p.click('.subadd .btn');
   check((await p.locator('.sublist .row').count()) === 2, 'sub-categories can be added from inside the category');
@@ -160,7 +164,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check((await p.getAttribute('[aria-label="Edit Pets & co"] .cattile img.pic', 'src')).includes('hobbies') && (await p.locator('.sheet input[placeholder*="emoji"]').count()) === 0 && /Food and treats/.test(await p.textContent('.catcard:has-text("Pets & co")')), 'a category can be renamed and given an icon');
 
   // An icon can be one of the app's own pictures instead of an emoji: stored by its name, drawn as an image.
-  await p.click('[aria-label="Edit Pets & co"]');
+  await p.click('[aria-label="Edit Pets & co"]'); await p.click('#cat-edit');
   await p.click('.sheet [aria-label="Use the groceries picture"]');
   await p.click('.sheet button[type="submit"]');
   await p.waitForSelector('[aria-label="Edit Pets & co"] .cattile img.pic');
@@ -181,7 +185,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   await p.waitForFunction(() => !document.querySelector('[aria-label="Edit Pets & co"] .cattile img'));
   check(!/no-such-picture/.test(await p.textContent('main')) && (await p.textContent('[aria-label="Edit Pets & co"] .cattile')).trim() === 'P', 'an icon naming a picture this version lacks shows as no icon, never as a word');
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.setIcon(S.categories('expense').find((c) => c.name === 'Pets & co'), '🐾'); });
-  await p.click('[aria-label="Edit Food and treats"]');
+  await p.click('[aria-label="Edit Food and treats"]'); await p.click('#cat-edit');
   check(/Same as Pets & co \(Need\)/.test(await p.textContent('#cat-class')), 'a sub-category follows its category for need or want until set');
   await p.click('.sheet button:has-text("Hide this sub-category")'); await p.click('.sheet button:has-text("Tap again")');
   check(!/Food and treats/.test(await p.textContent('.catcols')) && /Hidden · 1/.test(await p.textContent('.hiddencats')), 'a sub-category can be hidden');
@@ -613,7 +617,7 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   const c1 = await classes();
   check(c1.want - c0.want === 400 && c1.need === c0.need, 'the overruled expense counts as a want');
   await p.goto(base + '#categories'); await p.waitForSelector('h1');
-  await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-class button >> nth=0'); await p.click('.sheet button[type="submit"]');
+  await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-edit'); await p.click('#cat-class button >> nth=0'); await p.click('.sheet button[type="submit"]');
   const c2 = await classes();
   check(c2.none > c1.none && c2.want < c1.want, 'changing a category from want changes how its spending is counted');
 
@@ -642,11 +646,11 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   check(near((await budgetNow()).budgeted - bud0.budgeted, 9000), 'an entry can be put back inside the budget');
   await p.click('.chip:has-text("All")');
   await p.goto(base + '#categories'); await p.waitForSelector('h1');
-  await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-budget button >> nth=1'); await p.click('.sheet button[type="submit"]');
+  await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-edit'); await p.click('#cat-budget button >> nth=1'); await p.click('.sheet button[type="submit"]');
   check(/Outside budget/.test(await p.textContent('.catcard:has-text("Gifts")')), 'a whole category can be left out of the budget');
   const bud2 = await budgetNow();
   check(bud2.outside > 0 && Math.abs(bud2.spent - bud2.budgeted - bud2.outside) < 0.01, 'its spending moves outside the budget, and the two parts still add up to all spending');
-  await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-budget button >> nth=0'); await p.click('.sheet button[type="submit"]');
+  await p.click('[aria-label="Edit Gifts"]'); await p.click('#cat-edit'); await p.click('#cat-budget button >> nth=0'); await p.click('.sheet button[type="submit"]');
   await p.evaluate(async () => { const S = await import('./js/store.js'); S.deleteTransaction(S.transactions().find((x) => x.note === 'Exam fee test').id); });
 
   // A bundle (a trip) is left out of the monthly budget unless it says otherwise.

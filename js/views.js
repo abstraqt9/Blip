@@ -1887,6 +1887,12 @@ function CategorySheet({ target, type, ui, amountOf, entriesOf, onSwitch, onClos
     : { name: '', icon: '', color: CAT_COLORS[S.categories(kind).length % CAT_COLORS.length], class: '', budget: '' });
   const [sub, setSub] = useState('');
   const [error, setError] = useState('');
+  // A category is set up once. On one that exists, its name, icon, colour, need or want and budget
+  // setting stay folded behind its header (as on an account), so the sheet opens on what one comes
+  // for: its sub-categories, its transactions, hiding it.
+  const [editing, setEditing] = useState(!row);
+  const shownClass = f.class || (isSub ? parent.class : '') || '';
+  const leftOut = f.budget === 'out' || (isSub && parent.budget === 'out');
   const set = (patch) => { setError(''); setF((x) => ({ ...x, ...patch })); };
   const tint = isSub ? parent.color || 'var(--muted)' : f.color;
   const subs = row && !isSub ? S.subcategories(row.id).filter((x) => !x.archived) : [];
@@ -1901,13 +1907,20 @@ function CategorySheet({ target, type, ui, amountOf, entriesOf, onSwitch, onClos
   const inherit = isSub && parent.class ? `Same as ${parent.name} (${CLASS_LABEL[parent.class]})` : isSub ? `Same as ${parent.name}` : 'Not set';
   return html`<${Sheet} title=${row ? (isSub ? 'Sub-category' : 'Category') : isSub ? 'New sub-category in ' + parent.name : `New ${kind} category`} onClose=${onClose}>
     <form class="form catform" onSubmit=${save} style=${{ '--cat': tint }}>
-      <div class="catpreview">
+      ${row ? html`<button type="button" class="catpreview fold" id="cat-edit" aria-expanded=${editing} onClick=${() => setEditing(!editing)}>
+        <span class="cattile lg" aria-hidden="true">${ico(f.icon, f.name.trim().slice(0, 1).toUpperCase() || '?')}</span>
+        <span class="grow"><span class="catname">${f.name.trim() || 'Unnamed'}${shownClass && html`<span class=${'classchip ' + shownClass}>${CLASS_LABEL[shownClass]}</span>`}</span>
+          <span class="meta">${amountOf(row) > 0 ? F.rupees(amountOf(row)) + ' this month · ' : ''}${entriesOf(row)} ${entriesOf(row) === 1 ? 'entry' : 'entries'} in all${isSub ? ' · in ' + parent.name : ''}${leftOut ? ' · left out of the budget' : ''}</span></span>
+        <span class="meta">${editing ? 'Close' : 'Edit'}</span><span class=${'chev' + (editing ? ' open' : '')}><${Icon} name="down" size=${16} stroke=${2} /></span></button>`
+      : html`<div class="catpreview">
         <span class="cattile lg" aria-hidden="true">${ico(f.icon, f.name.trim().slice(0, 1).toUpperCase() || '?')}</span>
         <div class="grow"><label class="sr" for="cat-name">Name</label>
-          <input id="cat-name" class="nameinput" type="text" value=${f.name} placeholder=${isSub ? 'e.g. Coffee' : 'e.g. Food'} onInput=${(e) => set({ name: e.target.value })} />
-          ${row && html`<span class="meta">${amountOf(row) > 0 ? F.rupees(amountOf(row)) + ' this month · ' : ''}${entriesOf(row)} ${entriesOf(row) === 1 ? 'entry' : 'entries'} in all${isSub ? ' · in ' + parent.name : ''}</span>`}</div>
-      </div>
+          <input id="cat-name" class="nameinput" type="text" value=${f.name} placeholder=${isSub ? 'e.g. Coffee' : 'e.g. Food'} onInput=${(e) => set({ name: e.target.value })} /></div>
+      </div>`}
 
+      ${editing && html`
+      ${row && html`<label for="cat-name">Name</label>
+        <input id="cat-name" type="text" value=${f.name} onInput=${(e) => set({ name: e.target.value })} />`}
       <span class="formlabel">Icon</span>
       <${IconChoices} value=${f.icon} onPick=${(e) => set({ icon: f.icon === e ? '' : e })} />
 
@@ -1920,6 +1933,9 @@ function CategorySheet({ target, type, ui, amountOf, entriesOf, onSwitch, onClos
         ${isSub && parent.budget === 'out' ? html`<p class="meta">Left out, because all of ${parent.name} is.</p>`
           : html`<${Seg} small id="cat-budget" options=${[['', 'Counts toward it'], ['out', 'Left out']]} value=${f.budget} onPick=${(v) => set({ budget: v })} />
             ${f.budget === 'out' && html`<p class="meta">For spending that is not part of an ordinary month, such as fees or big one-off purchases. It still shows everywhere as spending; only the monthly budget ignores it. One expense can be counted anyway from its "More details".</p>`}`}`}
+      `}
+      ${error && html`<p class="error" role="alert">${error}</p>`}
+      ${editing && html`<button type="submit" class="btn primary wide">${row ? 'Save changes' : 'Add'}</button>`}
 
       ${row && !isSub && html`<span class="formlabel">Sub-categories</span>
         <div class="card list sublist">
@@ -1931,8 +1947,6 @@ function CategorySheet({ target, type, ui, amountOf, entriesOf, onSwitch, onClos
             <button type="button" class="btn" onClick=${addSub}>Add</button></div>
         </div>`}
 
-      ${error && html`<p class="error" role="alert">${error}</p>`}
-      <button type="submit" class="btn primary wide">${row ? 'Save' : 'Add'}</button>
       ${row && entriesOf(row) > 0 && html`<button type="button" class="btn wide" onClick=${() => { onClose(); ui.showCategory(isSub ? parent.id : row.id, isSub ? row.name : ''); }}>See its transactions this month</button>`}
       ${row && isSub && html`<button type="button" class="btn wide" onClick=${() => onSwitch({ row: parent })}>Back to ${parent.name}</button>`}
       ${row && html`<${ConfirmButton} label=${'Hide this ' + (isSub ? 'sub-category' : 'category')} confirmLabel="Tap again to hide it" onConfirm=${() => { S.archiveCategory(row, true); toast('Hidden. Its history stays.'); onClose(); }} />

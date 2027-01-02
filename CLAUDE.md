@@ -361,6 +361,12 @@ their MoneyThings workflow. Expect large changes.
   Its caption is a button that steps through six months, a year and a
   month (`TREND_SPANS`); Home always opens on three months, so the choice
   is not saved. A click or tap on the chart (not a drag) opens Net worth.
+- **A category's sheet** opens, for a category that exists, on its header
+  (picture, name, need or want, entries), its sub-categories, its
+  transactions and hiding. Name, icon, colour, need or want and the budget
+  setting are folded behind the header, which is the Edit button, as on an
+  account (the owner: "categories once set aren't usually edited"). A new
+  category opens with everything showing.
 - **Pots** set money aside inside a real account (`pots` tab). Nothing moves
   and net worth is unchanged; the account shows a free balance. A pot is one
   row edited in place, with no history, by the owner's choice of a "virtual"
