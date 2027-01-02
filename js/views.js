@@ -472,7 +472,7 @@ export function Home({ ui }) {
         ${trendDay && html`<div class="nwtrend" id="nw-trend">
           <div class="between"><span class="meta">${trendAt == null ? 'Past 3 months' : F.dayLong(trendDay.day)}</span>
             ${trendAt == null ? html`<span class=${'small ' + (trendDay.total - trend[0].total >= 0 ? 'pos' : 'warn')}>${F.rupees(trendDay.total - trend[0].total, { sign: 'always' })}</span>` : html`<span class="strong">${F.rupees(trendDay.total)}</span>`}</div>
-          <${ScrubChart} points=${trend.map((q) => ({ day: q.day, v: q.total }))} index=${trendAt} onScrub=${setTrendAt} height=${196} />
+          <${ScrubChart} points=${trend.map((q) => ({ day: q.day, v: q.total }))} index=${trendAt} onScrub=${setTrendAt} fit />
         </div>`}
       </div></section>
 

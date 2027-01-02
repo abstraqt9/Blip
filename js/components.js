@@ -364,7 +364,9 @@ export function Heatmap({ days, selected, onSelect }) {
 
 // A daily line you can drag across, like a share-price chart. `index` is the
 // day being read (null = the latest); `onScrub` reports a new one, or null on release.
-export function ScrubChart({ points, index, onScrub, height = 220 }) {
+// With `fit` the plot takes the height its place gives it (set by the styles around it) in place
+// of a fixed `height`.
+export function ScrubChart({ points, index, onScrub, height = 220, fit = false }) {
   const box = useRef(null);
   const dragging = useRef(false);
   const n = points.length;
@@ -395,10 +397,10 @@ export function ScrubChart({ points, index, onScrub, height = 220 }) {
   };
   const mid = Math.floor((n - 1) / 2);
   return html`<div class="scrub">
-    <div class="plot" ref=${box} style=${{ height: height + 'px' }} tabindex="0" role="slider" aria-label="Day on the chart"
+    <div class="plot" ref=${box} style=${fit ? null : { height: height + 'px' }} tabindex="0" role="slider" aria-label="Day on the chart"
       aria-valuemin="0" aria-valuemax=${n - 1} aria-valuenow=${at} aria-valuetext=${`${F.dayLong(points[at].day)}: ${F.rupees(points[at].v)}`}
       onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onPointerLeave=${(e) => { if (e.pointerType === 'mouse') onScrub(null); }} onKeyDown=${key}>
-      <svg class="wipe" aria-hidden="true" width="100%" height=${height} viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" fill="none">
+      <svg class="wipe" aria-hidden="true" width="100%" height=${fit ? '100%' : height} viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" fill="none">
         <path d=${`M0 ${y(avg).toFixed(1)}H${W}`} stroke="var(--dim)" stroke-width="1" stroke-dasharray="2 6" vector-effect="non-scaling-stroke" />
         <path d=${`${line}L${W} ${H}L0 ${H}Z`} fill="var(--accent)" fill-opacity="0.12" />
         <path d=${line} stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />

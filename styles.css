@@ -337,8 +337,14 @@ a.more:hover { color: var(--text); }
 .nwgrid, .nwside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .nwtrend { display: none; }
 @container (min-width: 590px) {
-  .nwgrid { display: grid; grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr); gap: 32px; align-items: start; }
+  .nwgrid { display: grid; grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr); gap: 32px; align-items: stretch; }
   .nwtrend { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  /* Its caption sits on the line of "Net worth" across the card, and the chart is as tall as the
+     figures beside it, so its dates end on the bottom edge of the owed strip. */
+  .nwtrend > .between { min-height: 24px; }
+  .nwtrend .scrub { flex: 1; min-height: 170px; }
+  .nwtrend .scrub .plot { flex: 1; min-height: 0; }
+  .nwtrend .scrub svg { position: absolute; inset: 0; height: 100%; }
   .nwside .spark { display: none; }
 }
 .splitbar { display: flex; height: 6px; gap: 3px; }

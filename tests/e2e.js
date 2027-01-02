@@ -983,6 +983,12 @@ const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
   const nwWide = await nwShape(1172), nwPhone = await nwShape(390);
   check(nwWide.chart && !nwWide.spark && nwWide.beside && nwWide.fits, 'on a wide screen the net worth card draws three months beside the figures, the larger share of the card: ' + JSON.stringify(nwWide));
   check(!nwPhone.chart && nwPhone.spark && nwPhone.fits, 'on a phone it keeps the small line by the figure: ' + JSON.stringify(nwPhone));
+  await p.setViewportSize({ width: 1172, height: 900 }); await p.goto(base + '#home'); await p.waitForSelector('#nw-trend .plot');
+  const nwLevel = await p.evaluate(() => { const mid = (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+    const t = document.querySelector('#nw-trend');
+    return { top: Math.abs(mid(t.querySelector('.between .meta')) - mid(document.querySelector('.nwside a.more'))),
+      foot: Math.abs(t.getBoundingClientRect().bottom - document.querySelector('.nwside .strip').getBoundingClientRect().bottom), plot: Math.round(t.querySelector('.plot').getBoundingClientRect().height) }; });
+  check(nwLevel.top < 1.5 && nwLevel.foot < 1.5 && nwLevel.plot > 120, 'its caption is level with "Net worth" and the chart ends on the bottom edge of the owed strip: ' + JSON.stringify(nwLevel));
   await p.setViewportSize({ width: 1172, height: 900 }); await p.goto(base + '#home'); await p.waitForSelector('#nw-trend .plot'); await p.locator('#nw-trend .plot').scrollIntoViewIfNeeded(); await p.waitForTimeout(700);
   const nwPlot = await p.locator('#nw-trend .plot').boundingBox(); await p.mouse.move(nwPlot.x + nwPlot.width * 0.4, nwPlot.y + nwPlot.height / 2); await p.mouse.move(nwPlot.x + nwPlot.width * 0.41, nwPlot.y + nwPlot.height / 2); await p.waitForTimeout(200);
   const trendRead = await p.textContent('#nw-trend .between'); await p.mouse.move(5, 5); await p.waitForTimeout(100);

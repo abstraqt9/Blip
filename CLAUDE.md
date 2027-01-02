@@ -353,6 +353,11 @@ their MoneyThings workflow. Expect large changes.
   right with the same chart as the Net worth tab (the owner asked: the
   INR and USD split "don't need to take up so much space"). Narrower, and
   on a phone, it is the old card with the small line by the figure.
+  The chart's caption is level with "Net worth" and the chart is as tall
+  as the figures beside it (`ScrubChart` with `fit`), so its dates end on
+  the bottom edge of the owed strip. A quieter chart (no labels, a fading
+  tint, a strip hugging the line) was tried and the owner went back to
+  this one.
 - **Pots** set money aside inside a real account (`pots` tab). Nothing moves
   and net worth is unchanged; the account shows a free balance. A pot is one
   row edited in place, with no history, by the owner's choice of a "virtual"
