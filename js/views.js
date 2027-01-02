@@ -3,7 +3,7 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/htm-preact.js';
 import * as S from './store.js';
 import * as F from './format.js';
-import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, More, PairColumns, Heatmap, WeekHeat, periodLabel, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, SubIcon, ico, iconed, isPic, hasIcon, firstIcon, DEFAULT_PIC } from './components.js';
+import { Icon, NavIcon, Glyph, Mark, TxRow, txView, MARKS, Seg, Select, MonthNav, Bar, StackBar, Ring, Donut, Columns, More, PairColumns, Heatmap, MiniMonths, ScrubChart, PaceChart, Sparkline, Sheet, ConfirmButton, SubIcon, ico, iconed, isPic, hasIcon, firstIcon, DEFAULT_PIC } from './components.js';
 import { PICS } from './pack.js';
 import { Num, reduced, toast } from './motion.js';
 import { newDraft, WhenPicker } from './txsheet.js';
@@ -1232,13 +1232,14 @@ function useCols() {
 
 export function Insights({ tab, ui }) {
   const [month, setMonth] = useState(S.currentMonth());
-  // Spending can be read for the month, the three months that end with it or the twelve that do.
+  // Spending can be read for the month, the three months that end with it, or its calendar year.
   // Budgets are monthly, so there the month's name is not a button.
   const [span, setSpan] = useState(1);
+  const backNow = () => { setMonth(S.currentMonth()); setSpan(1); };
   const tabs = [['insights', 'Spending', '#insights'], ['budgets', 'Budgets', '#budgets'], ['networth', 'Net worth', '#networth'], ['bundles', 'Bundles', '#bundles'], ['subs', html`<span class="mlong">Subscriptions</span><span class="mshort" aria-hidden="true">Subs</span>`, '#subs']];
   return html`<div class="view">
     <${Header} title="Insights" />
-    <div class="toolbar"><${Seg} id="insight-tabs" options=${tabs} value=${tab} />${tab === 'insights' && html`<${MonthNav} month=${month} onChange=${setMonth} span=${span} onSpan=${setSpan} />`}${tab === 'budgets' && html`<${MonthNav} month=${month} onChange=${setMonth} />`}</div>
+    <div class="toolbar"><${Seg} id="insight-tabs" options=${tabs} value=${tab} />${tab === 'insights' && html`<${MonthNav} steady month=${month} onChange=${setMonth} span=${span} onSpan=${setSpan} onReset=${backNow} />`}${tab === 'budgets' && html`<${MonthNav} steady month=${month} onChange=${setMonth} />`}</div>
     ${tab === 'insights' && html`<${Spending} month=${month} setMonth=${setMonth} span=${span} setSpan=${setSpan} />`}
     ${tab === 'budgets' && html`<${Budgets} month=${month} ui=${ui} />`}
     ${tab === 'networth' && html`<${NetWorthTab} />`}
@@ -1516,37 +1517,41 @@ function Spending({ month, setMonth, span = 1, setSpan }) {
   const cols = useCols();
   const [open, setOpen] = useState('');
   const [day, setDay] = useState(S.today());
-  // `win` is the months being read: one, or the three or twelve that end with `month`.
-  const win = S.spanMonths(month, span), many = span > 1;
+  // `win` is the months being read: the month, the three that end with it, or its calendar year.
+  const many = span > 1, isYear = span === 12, year = month.slice(0, 4), now = S.currentMonth(), today = S.today();
+  const win = isYear ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`) : S.spanMonths(month, span);
   const stats = many ? S.spanStats(win) : S.monthStats(month);
   const cats = S.categories('expense').map((c) => ({ ...c, value: stats.byCat[c.id] || 0 })).filter((c) => c.value > 0).sort((a, b) => b.value - a.value);
-  const months = [];
-  for (let i = Math.max(6, span) - 1; i >= 0; i--) { const m = S.shiftMonth(month, -i); months.push({ m, v: S.monthStats(m).spent }); }
-  const past = months.slice(0, -1).filter((x) => x.v > 0);
+  // The bars: the year's twelve months, or the six months that end with this one.
+  const months = (isYear ? win : S.spanMonths(month, 6)).map((m) => ({ m, v: S.monthStats(m).spent }));
+  const past = months.filter((x) => x.v > 0 && (isYear ? x.m < now : x.m !== month));
   const avg = past.length ? past.reduce((s, x) => s + x.v, 0) / past.length : 0;
-  const isNowMonth = month === S.currentMonth();
-  const spanDays = isNowMonth ? new Date().getDate() : S.daysInMonth(month);
-  // Every day read: a month's calendar, or for a longer stretch each day from its first month
-  // (no earlier than the first entry) to the end of `month`, or today.
-  const lastDay = `${month}-${String(spanDays).padStart(2, '0')}`;
+  // The last month read, and how far into it: all of it, or up to today.
+  const last = isYear ? (year === now.slice(0, 4) ? now : `${year}-12`) : month;
+  const spanDays = last === now ? new Date().getDate() : S.daysInMonth(last);
+  const lastDay = `${last}-${String(spanDays).padStart(2, '0')}`;
+  // Every day read: no earlier than the first entry, no later than today.
   const firstOf = win[0] + '-01', fromDay = firstOf < S.firstDay() && S.firstDay() <= lastDay ? S.firstDay() : firstOf;
-  const heat = many ? S.daysBetween(fromDay, lastDay) : S.monthDays(month);
-  const sel = heat.find((d) => d.day === day) || heat.find((d) => d.day === S.today()) || (many ? heat[heat.length - 1] : heat[0]);
+  const heat = S.monthDays(month);
+  const calendars = many ? win.map((m) => ({ month: m, days: S.monthDays(m) })) : [];
+  const read = many ? calendars.flatMap((c) => c.days).filter((d) => d.day >= fromDay && d.day <= lastDay) : heat;
+  const sel = read.find((d) => d.day === day && !d.future) || read.find((d) => d.day === today) || (many ? read[read.length - 1] : heat[0]);
   const selStats = S.dayStats(sel.day);
-  const wk = many ? [0, 1, 2, 3, 4, 5, 6].map((w) => { const on = heat.filter((d) => S.weekdayOf(d.day) === w); return on.length ? on.reduce((t, d) => t + d.spent, 0) / on.length : 0; }) : S.weekdayAverages();
+  const wk = many ? [0, 1, 2, 3, 4, 5, 6].map((w) => { const on = read.filter((d) => S.weekdayOf(d.day) === w); return on.length ? on.reduce((t, d) => t + d.spent, 0) / on.length : 0; }) : S.weekdayAverages();
   const wkTop = wk.indexOf(Math.max(...wk));
   const [wkPick, setWkAt] = useState(null);
   const wkAt = wkPick == null ? wkTop : wkPick;
   const parts = S.dayparts(many ? win : month);
-  // Like for like: the month before through the same day, or the stretch of the same length
-  // before this one, its last month through the same day.
-  const before = S.spanMonths(S.shiftMonth(month, -span), span);
-  // A stretch that begins before the first entry is not a whole one, so it is not compared with.
+  // Like for like: the stretch of the same length before this one (for a year, the year before),
+  // its last month through the same day. One that begins before the first entry is not whole,
+  // so it is not compared with.
+  const before = isYear ? win.filter((m) => m <= last).map((m) => S.shiftMonth(m, -12)) : S.spanMonths(S.shiftMonth(month, -span), span);
   const prevSame = many && before[0] + '-01' < S.firstDay() ? 0 : before.slice(0, -1).reduce((t, m) => t + S.monthStats(m).spent, 0) + S.statsThrough(before[before.length - 1], spanDays).spent;
-  const perDay = stats.spent / (many ? heat.length : spanDays);
+  const against = isYear ? `Against ${Number(year) - 1}${last === now ? ', same days' : ''}` : many ? 'Against the 3 months before' : `Against ${F.monthShort(S.shiftMonth(month, -1))}, same days`;
+  const perDay = stats.spent / (many ? Math.max(1, read.length) : spanDays);
   const notes = S.topNotes(many ? win : month, 4);
   const noteMax = notes.length ? notes[0].total : 1;
-  const period = many ? (span === 3 ? 'these three months' : 'these twelve months') : F.monthLabel(month);
+  const period = isYear ? year : many ? 'these three months' : F.monthLabel(month);
   // The sub-categories (or categories with none) that count as wants by default, largest first.
   const wants = Object.entries(stats.bySub).map(([k, value]) => { const [c, sub] = k.split('/'); const row = (sub && S.subcategory(c, sub)) || S.category(c); return { name: row ? row.name : 'Other', value, cls: S.defaultClass(c, sub) }; })
     .filter((w) => w.cls === 'want' && w.value > 0).sort((a, b) => b.value - a.value).slice(0, 3);
@@ -1554,13 +1559,13 @@ function Spending({ month, setMonth, span = 1, setSpan }) {
       <div class="charttop">
         <${Donut} parts=${cats.map((c) => ({ id: c.id, name: c.name, value: c.value, color: c.color }))} total=${stats.spent} label="Spent" active=${open} />
         <div class="chartstats">
-          <div class="stack"><span class="meta">${many ? `Against the ${span === 3 ? '3 months' : 'year'} before` : `Against ${F.monthShort(S.shiftMonth(month, -1))}, same days`}</span><span class="strong lg">${prevSame > 0 ? F.rupees(stats.spent - prevSame, { sign: 'always' }) : '–'}</span></div>
+          <div class="stack"><span class="meta">${against}</span><span class="strong lg">${prevSame > 0 ? F.rupees(stats.spent - prevSame, { sign: 'always' }) : '–'}</span></div>
           <div class="stack"><span class="meta">A day, on average</span><span class="strong lg">${F.rupees(perDay)}</span></div>
           <div class="stack"><span class="meta">Biggest slice</span><span class="strong lg">${cats.length ? `${cats[0].name} · ${F.percent(cats[0].value / stats.spent)}` : '–'}</span></div>
         </div>
       </div>
-      <div class="between"><span class="meta">${months.length > 6 ? 'Twelve months · tap a bar to open it' : 'Six months · tap a bar to open that month'}</span><span class="meta">${avg ? 'avg ' + F.compactRupees(avg) : ''}</span></div>
-      <${Columns} fill items=${months.map((x) => ({ label: months.length > 6 ? F.monthShort(x.m).slice(0, 1) : F.monthShort(x.m), name: F.monthLabel(x.m), value: x.v }))} on=${many ? months.map((_, i) => i).slice(-span) : months.length - 1} pick=${(i) => { setMonth(months[i].m); if (many && setSpan) setSpan(1); }} height=${84} />
+      <div class="between"><span class="meta">${isYear ? `${year} · tap a bar to open that month` : 'Six months · tap a bar to open that month'}</span><span class="meta">${avg ? 'avg ' + F.compactRupees(avg) : ''}</span></div>
+      <${Columns} fill items=${months.map((x) => ({ label: months.length > 6 ? F.monthShort(x.m).slice(0, 1) : F.monthShort(x.m), name: F.monthLabel(x.m), value: x.v }))} on=${isYear ? months.map((_, i) => i) : many ? [3, 4, 5] : 5} pick=${(i) => { setMonth(months[i].m); if (many && setSpan) setSpan(1); }} height=${84} />
     </section>`;
   const listCard = html`<section class="elastic card list">
       ${cats.length === 0 && html`<p class="empty">No spending recorded in ${period}.</p>`}
@@ -1591,7 +1596,7 @@ function Spending({ month, setMonth, span = 1, setSpan }) {
     </section>`;
   const dayCard = html`<section class="card">
       <${CardHead} title="Day by day" />
-      ${many ? html`<${WeekHeat} days=${heat} selected=${sel.day} onSelect=${setDay} />` : html`<${Heatmap} days=${heat} selected=${sel.day} onSelect=${setDay} />`}
+      ${many ? html`<${MiniMonths} months=${calendars.map((c) => ({ month: c.month, days: c.days.map((d) => ({ ...d, before: d.day < fromDay })) }))} selected=${sel.day} onSelect=${setDay} />` : html`<${Heatmap} days=${heat} selected=${sel.day} onSelect=${setDay} />`}
       <p class="readline"><span class="strong">${F.dayLong(sel.day)}${many ? ' ' + sel.day.slice(0, 4) : ''}</span><span>${F.rupees(selStats.spent)} · ${F.count(selStats.count, 'expense')}</span></p>
     </section>`;
   const weekdayCard = html`<section class="elastic card">
@@ -1614,7 +1619,7 @@ function Spending({ month, setMonth, span = 1, setSpan }) {
           <${Bar} used=${x.total} total=${noteMax} color=${x.color || 'var(--text)'} /><span class="meta">${F.count(x.count, 'time')}</span></div>`)}
       </div>
     </section>`;
-  return html`<${Stack} cols=${cols} cards=${[['chart', chartCard, 380], ['list', listCard, 450], ['needs', needsCard, 200], ['day', dayCard, many ? 230 : 320], ['weekday', weekdayCard, 215], ['time', timeCard, 330], ['notes', notesCard, 330]]} />`;
+  return html`<${Stack} cols=${cols} cards=${[['chart', chartCard, 380], ['list', listCard, 450], ['needs', needsCard, 200], ['day', dayCard, isYear ? 360 : many ? 220 : 320], ['weekday', weekdayCard, 215], ['time', timeCard, 330], ['notes', notesCard, 330]]} />`;
 }
 
 // The month's plan: one total, the pace against it, and the limits set inside it. A limit on one

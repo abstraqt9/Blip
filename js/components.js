@@ -236,18 +236,32 @@ export function Seg({ options, value, onPick, small, tabs, id }) {
 }
 
 // The spans Insights can read, in the order a click on the month's name takes them: the month,
-// the three months that end with it, the twelve that end with it.
+// the three months that end with it, and the calendar year it is in.
 export const SPANS = [1, 3, 12];
-export const periodLabel = (month, span) => (span === 1 ? F.monthLabel(month) : `${span === 3 ? '3 months' : 'Year'} to ${F.monthShort(month)} ${month.slice(0, 4)}`);
-// With `onSpan` the month's name is a button that steps through SPANS.
-export function MonthNav({ month, onChange, span = 1, onSpan = null }) {
-  const atNow = month >= S.currentMonth();
-  return html`<div class="monthnav">
-    <button type="button" class="iconbtn ghost sm" aria-label="Previous month" onClick=${() => onChange(S.shiftMonth(month, -1))}><${Icon} name="left" size=${18} stroke=${2} /></button>
+export function periodLabel(month, span) {
+  if (span === 12) return month.slice(0, 4);
+  if (span === 1) return F.monthLabel(month);
+  const from = S.shiftMonth(month, -2), y = month.slice(0, 4);
+  return from.slice(0, 4) === y ? `${F.monthShort(from)} – ${F.monthShort(month)} ${y}` : `${F.monthShort(from)} ${from.slice(2, 4)} – ${F.monthShort(month)} ${y.slice(2)}`;
+}
+// With `onSpan` the month's name is a button that steps through SPANS, and on a year the arrows
+// move a year. `steady` is the form Insights uses: the name keeps one width whatever it says and
+// the way back to this month is an icon that keeps its place when there is nothing to go back
+// from, so nothing beside the control moves. `onReset` is what that icon does.
+export function MonthNav({ month, onChange, span = 1, onSpan = null, steady = false, onReset = null }) {
+  const now = S.currentMonth(), year = span === 12;
+  const atNow = year ? month.slice(0, 4) >= now.slice(0, 4) : month >= now;
+  const step = year ? 12 : 1, unit = year ? 'year' : 'month';
+  const next = () => { const to = S.shiftMonth(month, step); onChange(to > now ? now : to); };
+  const away = month !== now || span !== 1;
+  const reset = onReset || (() => onChange(now));
+  return html`<div class=${'monthnav' + (steady ? ' steady' : '')}>
+    <button type="button" class="iconbtn ghost sm" aria-label=${'Previous ' + unit} onClick=${() => onChange(S.shiftMonth(month, -step))}><${Icon} name="left" size=${18} stroke=${2} /></button>
     ${onSpan ? html`<button type="button" class="monthname spanbtn" id="span-pick" key=${month + span} title="Month, three months or a year" onClick=${() => onSpan(SPANS[(SPANS.indexOf(span) + 1) % SPANS.length])}>${periodLabel(month, span)}<${Icon} name="sort" size=${13} stroke=${2} /></button>`
       : html`<span class="monthname" key=${month}><span class="mlong">${F.monthLabel(month)}</span><span class="mshort" aria-hidden="true">${F.monthShort(month)} ${month.slice(0, 4)}</span></span>`}
-    <button type="button" class="iconbtn ghost sm" aria-label="Next month" disabled=${atNow} onClick=${() => onChange(S.shiftMonth(month, 1))}><${Icon} name="right" size=${18} stroke=${2} /></button>
-    ${!atNow && html`<button type="button" class="nowbtn" aria-label="This month" title="This month" onClick=${() => onChange(S.currentMonth())}><${Icon} name="undo" size=${15} stroke=${2} /><span>This month</span></button>`}
+    <button type="button" class="iconbtn ghost sm" aria-label=${'Next ' + unit} disabled=${atNow} onClick=${next}><${Icon} name="right" size=${18} stroke=${2} /></button>
+    ${steady ? html`<button type="button" class="iconbtn ghost sm backnow" aria-label="Back to this month" title="Back to this month" disabled=${!away} onClick=${reset}><${Icon} name="undo" size=${16} stroke=${2} /></button>`
+      : !atNow && html`<button type="button" class="nowbtn" aria-label="This month" title="This month" onClick=${() => onChange(now)}><${Icon} name="undo" size=${15} stroke=${2} /><span>This month</span></button>`}
   </div>`;
 }
 
@@ -369,24 +383,25 @@ export function Heatmap({ days, selected, onSelect }) {
   </div>`;
 }
 
-// Many days at once: a column for each week, Monday at the top, each day a small square shaded
-// by what was spent on it. Pointing at or dragging over a square reads that day. The shading
-// follows the square root of the amount, so one very large day does not wash out the rest.
-export function WeekHeat({ days, selected, onSelect }) {
-  const max = Math.max(...days.map((d) => d.spent), 1);
-  const lead = S.weekdayOf(days[0].day);
-  const weeks = Math.ceil((lead + days.length) / 7);
+// Several months at once, each a small calendar of its own: three in a row for three months,
+// four in a row for a year. Every one is drawn six weeks deep, so the block keeps its shape
+// whichever months it shows. A square is a day, shaded by what was spent on it; pointing at or
+// dragging over one reads that day. The shading follows the square root of the amount, so one
+// very large day does not wash out the rest.
+export function MiniMonths({ months, selected, onSelect }) {
+  const max = Math.max(...months.flatMap((m) => m.days.map((d) => d.spent)), 1);
   const level = (d) => (d.future ? 'f' : d.spent <= 0 ? 0 : Math.min(4, 1 + Math.floor(Math.sqrt(d.spent / max) * 3.999)));
-  const read = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY); if (el && el.dataset && el.dataset.day) onSelect(el.dataset.day); };
-  const starts = days.map((d, i) => (d.day.slice(8) === '01' || i === 0 ? { at: Math.floor((lead + i) / 7), name: F.monthShort(d.day.slice(0, 7)) } : null)).filter(Boolean)
-    .filter((m, i, all) => i === all.length - 1 || all[i + 1].at - m.at >= (weeks > 30 ? 3 : 1));
-  return html`<div class=${'weekheat' + (weeks > 30 ? ' dense' : '')} style=${{ '--weeks': weeks }}>
-    <div class="weekmonths" aria-hidden="true">${starts.map((m) => html`<span style=${{ gridColumn: m.at + 1 }}>${m.name}</span>`)}</div>
-    <div class="weekgrid" onPointerDown=${read} onPointerMove=${read}>
-      ${Array.from({ length: lead }, () => html`<span></span>`)}
-      ${days.map((d) => html`<button type="button" class=${`wcell l${level(d)}` + (d.day === selected ? ' on' : '')} data-day=${d.day} disabled=${d.future}
-        aria-pressed=${d.day === selected} aria-label=${`${F.dayLong(d.day)}: ${d.future ? 'not yet' : F.rupees(d.spent)}`} onClick=${() => onSelect(d.day)}></button>`)}
-    </div>
+  const read = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY); if (el && el.dataset && el.dataset.day && !el.disabled) onSelect(el.dataset.day); };
+  return html`<div class=${'minimonths' + (months.length > 3 ? ' year' : '')} onPointerDown=${read} onPointerMove=${read}>
+    ${months.map((m) => { const lead = S.weekdayOf(m.days[0].day); return html`<div class="minimonth">
+      <span class="minihead">${F.monthShort(m.month)}</span>
+      <div class="minigrid">
+        ${Array.from({ length: lead }, () => html`<span class="wcell none"></span>`)}
+        ${m.days.map((d) => html`<button type="button" class=${`wcell l${level(d)}` + (d.day === selected ? ' on' : '')} data-day=${d.day} disabled=${d.future || d.before}
+          aria-pressed=${d.day === selected} aria-label=${`${F.dayLong(d.day)}: ${d.future ? 'not yet' : F.rupees(d.spent)}`} onClick=${() => onSelect(d.day)}></button>`)}
+        ${Array.from({ length: 42 - lead - m.days.length }, () => html`<span class="wcell none"></span>`)}
+      </div>
+    </div>`; })}
   </div>`;
 }
 

@@ -362,14 +362,20 @@ their MoneyThings workflow. Expect large changes.
   month (`TREND_SPANS`); Home always opens on three months, so the choice
   is not saved. A click or tap on the chart (not a drag) opens Net worth.
 - **Insights, Spending** reads one month, the three months that end with
-  it, or the twelve that do (`SPANS`). The month's name in the month
-  control is the button that steps through them, and the arrows always
-  move by one month, so the calendar year 2026 is "Year to Dec 2026". For
-  the longer spans the sums are `spanStats`, the calendar becomes a grid of
-  weeks (`WeekHeat`), the weekday averages are over the period, and the
-  comparison is with the stretch of the same length before (left blank
-  when that stretch starts before the first entry). Budgets are monthly, so
-  there the name is not a button.
+  it, or its calendar year (`SPANS`). The month's name in the month
+  control is the button that steps through them; on a year the arrows move
+  a year. The control is `steady` there: the name keeps one width and the
+  way back to this month is an icon that is always in its place (faint when
+  there is nothing to go back from), because the owner asked that "the
+  table structure should stay fixed". The days are three fixed layouts,
+  not one grid that adapts: the month's calendar, three small calendars,
+  twelve smaller ones (`MiniMonths`, each six weeks deep). A grid of week
+  columns was tried first and looked ragged. For the longer spans the sums
+  are `spanStats`, the weekday averages are over the period, and the
+  comparison is with the stretch of the same length before (for a year,
+  the year before, through the same day when the year is this one), left
+  blank when that stretch starts before the first entry. Budgets are
+  monthly, so there the name is not a button.
 - **A pot's sheet**, for a pot that exists, opens on the amount set aside;
   what it is for, its icon, its account and its target are folded behind
   its header, as on a category and an account.
